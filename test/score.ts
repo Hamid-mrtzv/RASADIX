@@ -76,7 +76,10 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
     };
     for (const column of ['truth', 'predicted']) {
       const known = [...RULES, 'none', 'unknown'];
-      if (names(row[column]).some((it) => !known.includes(it))) refuse(column);
+      const values = names(row[column]);
+      const mixed =
+        values.length > 1 && values.some((it) => !RULES.includes(it));
+      if (mixed || values.some((it) => !known.includes(it))) refuse(column);
     }
     if (!['', 'yes', 'no'].includes(row.first_check_helpful ?? '')) {
       refuse('first_check_helpful');

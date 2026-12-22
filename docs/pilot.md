@@ -47,7 +47,8 @@ of the app.
 **Traefik** writes the log itself, with `accesslog.format=json`,
 `accesslog.fields.headers.names.Date=keep` and no buffering. A minute is sent 15 seconds after
 it ends; a request that takes longer is not counted. After a rotation, the minutes that may be
-split between two files are not sent: they are unknown, not quiet.
+split between two files are not sent: they are unknown, not quiet. The same goes for the minutes
+around a damaged line, until the next request is logged.
 
 **The other files** hold one JSON object per line, appended by monitoring you already have.
 Other fields are ignored. Only append to them: cutting lines from the front would send exits
@@ -109,7 +110,8 @@ BACKUP_KEY_FILE=~/rasadix-backup.key sh ops/restore.sh /srv/backups/<file> drill
 ```
 
 Run the backup daily. It deletes backups of 7 days and older from that folder. The restore only
-creates a new database and refuses an existing one. While it runs, a decrypted copy is in the
+creates a new database and refuses an existing one. If you interrupt it, drop that database
+before you try again. While it runs, a decrypted copy is in the
 temporary folder.
 
 A restored database holds records that expired since. Start an app on it with detection, the
