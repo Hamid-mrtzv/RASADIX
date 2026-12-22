@@ -129,7 +129,10 @@ export async function createApp(
         { provide: PrismaClient, useValue: db },
         { provide: Intake, useValue: new Intake(db, clock) },
         { provide: Sessions, useValue: new Sessions(db, clock) },
-        { provide: Incidents, useValue: new Incidents(db, clock) },
+        {
+          provide: Incidents,
+          useValue: new Incidents(db, clock, model !== null),
+        },
         { provide: IncidentReader, useValue: reader },
         {
           provide: ExplainSchedule,

@@ -137,8 +137,11 @@ evidence or about an older result is dropped, and the fixed report, which never 
 alone. The page says why. Nothing is asked twice. Switching the model off hides its
 suggestions and cancels what waits.
 
-`pnpm compare` prints both modes for the replay cases in the format of the pilot scorecard. It
-uses the fake model, so it shows that the facts stay equal, not that a model helps.
+A correction from late data is not asked about again. The page then says that the result
+changed.
+
+`pnpm compare` prints what each mode tells the operator for the replay cases, in the format of
+the pilot scorecard. It uses the fake model, so it does not show whether a real one helps.
 
 ## Adapters
 

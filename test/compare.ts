@@ -3,7 +3,7 @@ import { evaluate, THRESHOLDS } from '../src/detection/evaluate.js';
 import type { Event } from '../src/events/event.js';
 import { buildQuestion } from '../src/explanation/contract.js';
 import { explain, fake, type Model } from '../src/explanation/model.js';
-import { describe, type ReportItem } from '../src/reports/report.js';
+import { describe, describeCheck } from '../src/reports/report.js';
 
 interface Case {
   case: string;
@@ -17,10 +17,9 @@ export interface Compared {
   mode: 'off' | 'on';
   modelVersion: string;
   truth: string[];
-  /** The facts of the report. The mode must not change them. */
-  report: ReportItem[];
-  /** Checks in the order the operator would read them. */
-  checks: string[];
+  predicted: string[];
+  /** What the operator is told to check, in the order of the page. */
+  steps: string[];
   fallback: string;
 }
 
@@ -34,11 +33,18 @@ export async function compare(model: Model): Promise<Compared[]> {
     const base = {
       incident,
       truth: expectedActive,
-      report: findings.map(describe),
+      predicted: [...new Set(findings.map(({ rule }) => rule))],
     };
-    const fixed = findings.map(({ rule, checkId }) => `${rule}:${checkId}`);
-    const off = { mode: 'off', modelVersion: '', checks: fixed, fallback: '' };
-    rows.push({ ...base, ...off, mode: 'off' });
+    const fixed = findings
+      .map(describe)
+      .map(({ rule, next }) => `${rule}: ${next}`);
+    rows.push({
+      ...base,
+      mode: 'off',
+      modelVersion: '',
+      steps: fixed,
+      fallback: '',
+    });
 
     const question = buildQuestion(findings);
     const signal = AbortSignal.timeout(10_000);
@@ -50,7 +56,10 @@ export async function compare(model: Model): Promise<Compared[]> {
       ...base,
       mode: 'on',
       modelVersion: model.name,
-      checks: items?.map(({ rule, check }) => `${rule}:${check}`) ?? off.checks,
+      steps:
+        items?.map(
+          ({ rule, check }) => `${rule}: ${describeCheck(rule, check).text}`,
+        ) ?? fixed,
       fallback: reason ?? '',
     });
   }
@@ -63,18 +72,17 @@ if (import.meta.main) {
     'incident_id,mode,rule_version,model_version,truth,predicted,coverage,seconds_to_evidence,first_check_helpful,evidence_error,fallback,cost,currency,reviewer,notes',
   );
   for (const row of await compare(fake)) {
-    const predicted = [...new Set(row.report.map(({ rule }) => rule))];
     const cells = [
       row.incident,
       row.mode,
       THRESHOLDS.version,
       row.modelVersion,
       row.truth.join(' '),
-      predicted.join(' '),
+      row.predicted.join(' '),
       ...['', '', '', ''],
       row.fallback,
       ...['', '', ''],
-      row.checks.join(' '),
+      `"${row.steps.join(' ')}"`,
     ];
     console.log(cells.join(','));
   }

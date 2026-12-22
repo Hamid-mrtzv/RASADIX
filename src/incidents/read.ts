@@ -252,8 +252,20 @@ export class IncidentReader {
     return new Set(silent);
   }
 
+  /** Reads again when a scan changed the result in between, so the parts agree. */
   async detail(id: string) {
     checkId(id);
+    for (;;) {
+      const detail = await this.readDetail(id);
+      const { revision } = await this.db.incident.findUniqueOrThrow({
+        where: { id },
+        select: { revision: true },
+      });
+      if (revision === detail.revision) return detail;
+    }
+  }
+
+  private async readDetail(id: string) {
     const incident = await this.db.incident.findUnique({
       where: { id },
       include: { audits: { orderBy: { id: 'desc' }, take: HISTORY + 1 } },
@@ -317,10 +329,15 @@ export class IncidentReader {
   /** Kept apart from the facts. Switching the model off hides it at once. */
   private async explanation(incidentId: string, revision: number) {
     if (!this.modelState.name) return null;
-    const row = await this.db.explanation.findUnique({
-      where: { incidentId_revision: { incidentId, revision } },
+    const row = await this.db.explanation.findFirst({
+      where: { incidentId },
+      orderBy: { revision: 'desc' },
     });
     if (!row) return null;
+    // A corrected result is not asked about again, and the old answer is void.
+    if (row.revision !== revision) {
+      return { state: 'fallback', reason: 'stale', model: null, items: [] };
+    }
     const { state, reason, model, items } = row;
     return {
       state,

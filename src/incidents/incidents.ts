@@ -27,6 +27,7 @@ export class Incidents {
   constructor(
     private readonly db: PrismaClient,
     private readonly clock: () => Date,
+    private readonly modelOn = false,
   ) {}
 
   acknowledge(id: string, version: number, actor: string) {
@@ -118,9 +119,12 @@ export class Incidents {
       }
       if (about === 'model') {
         const { revision } = incident;
-        const explanation = await tx.explanation.findFirst({
-          where: { incidentId: id, revision, state: 'accepted' },
-        });
+        // While the model is off, its suggestion is hidden.
+        const explanation =
+          this.modelOn &&
+          (await tx.explanation.findFirst({
+            where: { incidentId: id, revision, state: 'accepted' },
+          }));
         if (!explanation) throw new RequestError(422, 'no_explanation');
       }
       await tx.audit.create({

@@ -6,9 +6,10 @@ import type { Event } from '../../src/events/event.js';
 import { fake, type Model } from '../../src/explanation/model.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Incidents } from '../../src/incidents/incidents.js';
+import { IncidentReader } from '../../src/incidents/read.js';
 import { Explainer } from '../../src/jobs/explain.js';
 import { Scanner } from '../../src/jobs/scan.js';
-import { reset, storeEvents } from './support.js';
+import { replayEvents, reset, storeEvents } from './support.js';
 
 const logs: string[] = [];
 let db: PrismaClient;
@@ -221,7 +222,7 @@ test('AT27 an acknowledgement does not make an answer old, closing does', async 
   await explainer(
     during((id) => incidents.close(id, 1, 'fixed', 'sara')),
   ).run();
-  assert.deepEqual(await ends(), ['stale']);
+  assert.deepEqual(await ends(), ['closed']);
 });
 
 test('AT29 a question that waited too long is dropped without a call', async () => {
@@ -296,4 +297,102 @@ test('AT25 switched off, nothing is queued and what waits is cancelled', async (
   scanner = new Scanner(db, () => now, true);
   assert.equal(await db.incident.count(), 1);
   assert.equal(await db.explanation.count(), 0);
+});
+
+const readerOf = (name: string | null, database = db) =>
+  new IncidentReader(database, () => now, {
+    mode: name ? 'fake' : 'off',
+    name,
+    perDay: 20,
+  });
+
+test('AT28 a corrected result says why the suggestion is gone', async () => {
+  await openOne();
+  await explainer(fake).run();
+  const { id } = await db.incident.findFirstOrThrow();
+  assert.equal((await readerOf('fake').detail(id)).report.mode, 'model');
+  // What a scan does when late data corrects the result.
+  await db.incident.update({ where: { id }, data: { revision: 2 } });
+  const { report } = await readerOf('fake').detail(id);
+  assert.equal(report.mode, 'rules');
+  assert.deepEqual(
+    [report.explanation?.state, report.explanation?.reason],
+    ['fallback', 'stale'],
+  );
+  assert.deepEqual(report.explanation?.items, []);
+  assert.equal((await readerOf(null).detail(id)).report.explanation, null);
+});
+
+test('AT28 an incident closed while its question waits is not called changed', async () => {
+  await openOne();
+  const { id } = await db.incident.findFirstOrThrow();
+  await new Incidents(db, () => now).close(id, 1, 'fixed', 'sara');
+  const model = counting();
+  await explainer(model).run();
+  assert.equal(model.asked.length, 0);
+  assert.deepEqual(await ends(), ['closed']);
+});
+
+test('AT27 a scan during a page load never mixes two revisions', async () => {
+  await openOne();
+  await explainer(fake).run();
+  const { id } = await db.incident.findFirstOrThrow();
+  await storeEvents(db, ['10:43', '10:44', '10:45'].map(disk));
+  let scanned = false;
+  const slow = db.$extends({
+    query: {
+      incident: {
+        async findUnique({ args, query }) {
+          const row = await query(args);
+          if (!scanned) {
+            scanned = true;
+            await scanAt('10:46');
+          }
+          return row;
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+  const { revision, findings, report } = await readerOf('fake', slow).detail(
+    id,
+  );
+  assert.deepEqual(findings.map(({ rule }) => rule).sort(), ['R1', 'R4']);
+  assert.equal(revision, 2);
+  assert.notEqual(report.mode, 'model');
+});
+
+test('a suggestion that is switched off cannot be judged', async () => {
+  await openOne();
+  await explainer(fake).run();
+  const { id } = await db.incident.findFirstOrThrow();
+  const judge = (on: boolean) =>
+    new Incidents(db, () => now, on).feedback(
+      id,
+      1,
+      { about: 'model', verdict: 'right', note: '' },
+      'sara',
+    );
+  await assert.rejects(judge(false), { code: 'no_explanation' });
+  await judge(true);
+});
+
+test('AT30 every replay case keeps its facts when the model is on', async () => {
+  // Every case in fixtures/cases.json that expects a problem.
+  for (const name of ['C01', 'C03', 'C06', 'C11', 'C15', 'C18', 'C23', 'C27']) {
+    await reset(db);
+    await storeEvents(db, replayEvents(name, 'orders'));
+    await scanAt('10:45');
+    const { id } = await db.incident.findFirstOrThrow();
+    const off = await readerOf(null).detail(id);
+    await explainer(fake).run();
+    const on = await readerOf('fake').detail(id);
+    assert.deepEqual([off.report.mode, on.report.mode], ['rules', 'model']);
+    const facts = ({ report, findings }: typeof on) => ({
+      items: report.items,
+      unknown: report.unknown,
+      findings,
+    });
+    assert.ok(off.report.items.length > 0, name);
+    assert.deepEqual(facts(on), facts(off), name);
+  }
 });

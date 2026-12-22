@@ -39,6 +39,7 @@ const MODES: Record<string, string> = {
 /** Why the fixed report stands alone. */
 const FALLBACKS: Record<string, string> = {
   stale: 'نتیجه در این میان تغییر کرد',
+  closed: 'رخداد پیش از پاسخ مدل بسته شد',
   no_findings: 'یافته‌ای برای پرسیدن نبود',
   invalid_input: 'دادهٔ یافته برای مدل مناسب نبود',
   too_large: 'مدرک‌ها بیش از حد مجاز بودند',
@@ -227,7 +228,7 @@ const explanation = ({
   state === 'accepted'
     ? html`<h2>ترتیب پیشنهادی بررسی</h2><section class="card" data-explanation>
 <p class="muted">این ترتیب پیشنهاد مدل <bdi>${model}</bdi> است. یافته‌ها، عددها و متن بررسی‌ها از مدل نیامده‌اند.</p>
-<ol>${items.map(({ title, text }) => html`<li><strong>${title}:</strong> ${text}</li>`)}</ol></section>`
+<ol class="steps">${items.map(({ title, text }) => html`<li><strong>${title}:</strong> ${text}</li>`)}</ol></section>`
     : html`<p class="muted" data-explanation>${
         state === 'fallback'
           ? `مدل ترتیبی پیشنهاد نداد: ${FALLBACKS[String(reason)] ?? reason}.`

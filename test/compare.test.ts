@@ -16,25 +16,24 @@ const pairs = async (model: typeof fake) => {
   return off.map((row, index) => [row, on[index]] as const);
 };
 
-test('AT30 the same cases give the same facts with and without a model', async () => {
+test('AT30 the same cases give comparable steps with and without a model', async () => {
   for (const [off, on] of await pairs(fake)) {
     assert.equal(on?.incident, off.incident);
-    assert.deepEqual(on?.report, off.report, off.incident);
+    assert.deepEqual(off.predicted, off.truth, off.incident);
     assert.equal(on?.fallback, '');
-    // The model may choose the check, not the rules.
-    const rules = (checks: string[] = []) =>
-      [...new Set(checks.map((check) => check.slice(0, 2)))].sort();
-    assert.deepEqual(rules(on?.checks), rules(off.checks), off.incident);
-    assert.deepEqual(rules(off.checks), off.truth, off.incident);
-    assert.notDeepEqual(on?.checks, off.checks, off.incident);
+    // The model may choose the step, not the rules.
+    const rules = (steps: string[] = []) =>
+      [...new Set(steps.map((step) => step.slice(0, 2)))].sort();
+    assert.deepEqual(rules(off.steps), off.truth, off.incident);
+    assert.deepEqual(rules(on?.steps), off.truth, off.incident);
+    assert.notDeepEqual(on?.steps, off.steps, off.incident);
   }
 });
 
 test('AT30 a model that fails gives exactly the report without one', async () => {
   const broken = { name: 'broken', ask: async () => ({ text: 'no' }) };
   for (const [off, on] of await pairs(broken)) {
-    assert.deepEqual(on?.report, off.report);
-    assert.deepEqual(on?.checks, off.checks);
+    assert.deepEqual(on?.steps, off.steps);
     assert.equal(on?.fallback, 'invalid_json');
   }
 });

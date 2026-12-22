@@ -107,7 +107,8 @@ export class Explainer {
         this.logger.warn(`Incident ${incidentId}: no question, ${reason}`);
         return 'settled' as const;
       };
-      if (isStale(incident, revision)) return keepFixed('stale');
+      const outdated = whyOutdated(incident, revision);
+      if (outdated) return keepFixed(outdated);
       const question = buildQuestion(await latestFindings(tx, incidentId));
       if (typeof question === 'string') return keepFixed(question);
       const used = await tx.explanation.count({
@@ -136,8 +137,7 @@ export class Explainer {
       const [incident] = await tx.$queryRaw<
         { state: string; revision: number }[]
       >`SELECT state, revision FROM incident WHERE id = ${incidentId} FOR UPDATE`;
-      const stale = !incident || isStale(incident, revision);
-      const fallback = reason ?? (stale ? 'stale' : undefined);
+      const fallback = reason ?? whyOutdated(incident, revision);
       await tx.explanation.updateMany({
         // Not after the lease ran out: that attempt was already given up.
         where: { id, state: 'running' },
@@ -157,10 +157,13 @@ export class Explainer {
 }
 
 /** A later result or a closed incident: nobody should read an answer to the old one. */
-const isStale = (
-  incident: { state: string; revision: number },
+const whyOutdated = (
+  incident: { state: string; revision: number } | undefined,
   revision: number,
-) => incident.state === 'closed' || incident.revision !== revision;
+) => {
+  if (incident?.revision !== revision) return 'stale';
+  return incident.state === 'closed' ? 'closed' : undefined;
+};
 
 /** Looks for work every 5 seconds. Without a model there is only a leftover to cancel. */
 export class ExplainSchedule extends Schedule {
