@@ -6,6 +6,12 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common';
+import { errorPage } from './web/error-page.js';
+
+/** Browsers ask for a page. Everything else gets JSON. */
+export const wantsPage = (request: {
+  headers: { accept?: string | undefined };
+}) => request.headers.accept?.includes('text/html') ?? false;
 
 /** A refusal with a short, fixed code. Never put request content in the code. */
 export class RequestError extends Error {
@@ -40,7 +46,15 @@ export class ErrorFilter implements ExceptionFilter {
 
     const response = host.switchToHttp().getResponse();
     if (status === 429) response.setHeader('Retry-After', '1');
-    response.status(status).json({ error: code, requestId });
+    const request = host.switchToHttp().getRequest();
+    if (!wantsPage(request)) {
+      response.status(status).json({ error: code, requestId });
+    } else if (status === 401) {
+      response.redirect(303, '/login');
+    } else {
+      const page = errorPage(code, requestId, request.params?.id);
+      response.status(status).type('html').send(page);
+    }
   }
 }
 
@@ -61,4 +75,16 @@ export function causeOf(error: unknown): string {
   const cause = (error as Error)?.cause ?? error;
   const { name, code } = Object(cause);
   return `${name ?? 'unknown'}${code ? `:${code}` : ''}`;
+}
+
+/** Turns a database failure into 503, so the caller knows to try again. */
+export async function stored<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    const unavailable = new RequestError(503, 'unavailable');
+    unavailable.cause = error;
+    throw unavailable;
+  }
 }

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { evaluate, type Rule, THRESHOLDS } from '../src/detection/evaluate.js';
+import type { Event } from '../src/events/event.js';
+import { describe, describeUnknown } from '../src/reports/report.js';
+import { html } from '../src/web/html.js';
+
+const cases: { case: string; windowEnd: string; events: Event[] }[] =
+  JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
+const report = (name: string) => {
+  const found = cases.find((item) => item.case === name);
+  assert.ok(found);
+  const end = new Date(found.windowEnd);
+  return evaluate(found.events, end, THRESHOLDS).map(describe);
+};
+
+test('AT22 each finding becomes one fixed text with its own numbers', () => {
+  const [r1, r5] = report('C01');
+  assert.equal(
+    r1?.observed,
+    'در دو دقیقهٔ پیاپی، مصرف اتصال بانک به ۹۲٪ و ۹۶٪ ظرفیت رسیده و ۷ اتصال رد شده است.',
+  );
+  assert.ok(r5?.observed.includes('از ۵۰۰ درخواست، ۱۱۰ مورد خطا داشته‌اند'));
+  const [, r2, r3, r4] = report('C23');
+  for (const [item, part] of [
+    [r2, 'پاسخی از مبدأ ثبت نشده است'],
+    [r3, 'بدون برنامه متوقف شده است'],
+    [r4, 'فضای آزاد پارتیشن'],
+  ] as const) {
+    assert.ok(item?.observed.includes(part), item?.observed);
+  }
+});
+
+test('AT22 every item has a next check and no broken value', () => {
+  for (const { case: name } of cases) {
+    for (const item of report(name)) {
+      const text = JSON.stringify(item);
+      assert.doesNotMatch(text, /undefined|null|NaN|ناعدد|\[object/, name);
+      assert.ok(item.next.length > 20 && item.table.length > 0, name);
+    }
+  }
+});
+
+test('a release is never named as the cause', () => {
+  for (const name of ['C01', 'C18', 'C27']) {
+    const item = report(name).find(({ rule }) => rule === 'R5');
+    assert.ok(item?.caution.includes('نزدیکی زمانی'));
+    assert.ok(item?.caution.includes('ثابت نشده'));
+  }
+});
+
+test('every kind of missing data has its own words', () => {
+  const texts = (
+    [
+      ['R1', { reason: 'missing_samples', kind: 'db', minutes: [1, 2] }],
+      ['R3', { reason: 'no_heartbeat', kind: 'exit' }],
+      ['R3', { reason: 'intent_unknown', kind: 'exit' }],
+      ['R5', { reason: 'no_recent_deploy', kind: 'deploy' }],
+      ['R5', { reason: 'deploy_too_recent', kind: 'deploy' }],
+      ['R5', { reason: 'overlapping_deploys', kind: 'deploy' }],
+      ['R5', { reason: 'low_baseline_traffic', kind: 'proxy' }],
+    ] as [Rule, Parameters<typeof describeUnknown>[2][number]][]
+  ).map(([rule, gap]) => describeUnknown(rule, 'orders', [gap]).text);
+  assert.equal(texts[0], '۲ نمونهٔ دقیقه‌ای بانک نرسیده است.');
+  assert.equal(new Set(texts).size, 7);
+  assert.ok(texts.every((text) => text.length > 20));
+});
+
+test('html escapes every value except finished markup', () => {
+  const attack = `<img src=x onerror="a('&')">`;
+  assert.equal(
+    html`<p title="${attack}">${[attack, html`<b>${1}</b>`, null, false, undefined]}</p>`
+      .markup,
+    '<p title="&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;">&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;<b>1</b></p>',
+  );
+});

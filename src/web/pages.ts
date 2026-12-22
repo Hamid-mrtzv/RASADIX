@@ -1,0 +1,256 @@
+import type {
+  IncidentDetail,
+  IncidentList,
+  ScanStatus,
+  SourceStatus,
+} from '../incidents/read.js';
+import type { ReportItem } from '../reports/report.js';
+import { type Html, html } from './html.js';
+import { csrfField, layout, number, time, type Viewer } from './layout.js';
+
+const STATES: Record<string, string> = {
+  open: 'باز',
+  acknowledged: 'تصدی‌شده',
+  closed: 'بسته',
+};
+const SEVERITIES: Record<string, string> = {
+  critical: 'بحرانی',
+  warning: 'هشدار',
+};
+const VERDICTS: Record<string, string> = {
+  strong: 'شاهد قوی',
+  context: 'زمینه',
+};
+const OPINIONS: Record<string, string> = {
+  right: 'درست',
+  wrong: 'نادرست',
+  unsure: 'نامطمئن',
+};
+const ACTIONS: Record<string, string> = {
+  opened: 'رخداد باز شد',
+  revised: 'نتیجه تغییر کرد',
+  acknowledged: 'تصدی',
+  closed: 'بستن',
+  feedback: 'بازخورد',
+};
+const KINDS: Record<string, string> = {
+  proxy: 'پراکسی',
+  db: 'بانک',
+  exit: 'خروج',
+  disk: 'دیسک',
+  deploy: 'انتشار',
+};
+const SOURCE_STATES: Record<string, string> = {
+  fresh: 'تازه',
+  stale: 'کهنه',
+  irregular: 'بدون نمونهٔ منظم',
+  disabled: 'غیرفعال',
+};
+const FIELDS: Record<string, string> = {
+  total: 'درخواست',
+  errors: 'خطا',
+  upstream5xx: 'خطای مبدأ',
+  gatewayNoOrigin: 'بدون پاسخ مبدأ',
+  used: 'اتصال مصرفی',
+  capacity: 'ظرفیت',
+  rejected: 'اتصال ردشده',
+  workload: 'بار کاری',
+  exitCode: 'کد خروج',
+  planned: 'برنامه‌ریزی‌شده',
+  mount: 'پارتیشن',
+  freePct: 'درصد فضای آزاد',
+  release: 'انتشار',
+  status: 'نتیجه',
+};
+const VALUES: Record<string, string> = {
+  true: 'بله',
+  false: 'خیر',
+  null: 'نامعلوم',
+  success: 'موفق',
+  failed: 'ناموفق',
+};
+
+const tag = (kind: string, words: Record<string, string>) =>
+  html`<span class="tag ${kind}">${words[kind] ?? kind}</span>`;
+
+const options = (choices: [value: string, label: string][], selected: string) =>
+  choices.map(([value, label]) =>
+    value === selected
+      ? html`<option value="${value}" selected>${label}</option>`
+      : html`<option value="${value}">${label}</option>`,
+  );
+
+export function loginPage(csrf: string, failed = false): string {
+  return layout(
+    'ورود',
+    html`<section class="card login"><h1>ورود</h1>
+${failed && html`<p role="alert">نام یا گذرواژه درست نیست.</p>`}
+<form class="stack" method="post" action="/session">${csrfField(csrf)}
+<label>نام کاربری<input name="login" dir="ltr" autocomplete="username" required autofocus></label>
+<label>گذرواژه<input name="password" type="password" dir="ltr" autocomplete="current-password" required></label>
+<button>ورود</button></form></section>`,
+  );
+}
+
+export function listPage(
+  { items, next }: IncidentList,
+  services: string[],
+  filter: { state: string; service: string },
+  viewer: Viewer,
+): string {
+  const { state, service } = filter;
+  const more =
+    next && new URLSearchParams({ state, service, cursor: next }).toString();
+  return layout(
+    'رخدادها',
+    html`<h1>رخدادها</h1>
+<form class="row" method="get" action="/">
+<label>وضعیت<select name="state">${options([['', 'همه'], ...Object.entries(STATES)], state)}</select></label>
+<label>سرویس<select name="service">${options([['', 'همه'], ...services.map((name): [string, string] => [name, name])], service)}</select></label>
+<button>نمایش</button></form>
+${
+  items.length
+    ? html`<div class="scroll"><table>
+<thead><tr><th scope="col">سرویس</th><th scope="col">شدت</th><th scope="col">وضعیت</th><th scope="col">اولین مشاهده</th><th scope="col">آخرین مشاهده</th><th scope="col">تکرار</th></tr></thead>
+<tbody>${items.map(
+        (item) => html`<tr>
+<th scope="row"><a href="/incidents/${item.id}"><bdi>${item.service}</bdi></a> <span class="muted"><bdi>${item.env}</bdi></span>
+${item.staleSource && html`<br><span class="tag stale">منبع کهنه</span>`}</th>
+<td>${tag(item.severity, SEVERITIES)}</td><td>${STATES[item.state]}</td>
+<td>${time(item.openedAt)}</td><td>${time(item.seenAt)}</td><td>${number(item.windows)}</td></tr>`,
+      )}</tbody></table></div>`
+    : html`<p class="card">رخدادی ثبت نشده است. این به معنی سالم بودن سرویس‌ها نیست؛ <a href="/sources">رسیدن داده از منابع</a> را هم ببینید.</p>`
+}
+${more && html`<p><a href="/?${more}">قدیمی‌ترها</a></p>`}`,
+    viewer,
+    60,
+  );
+}
+
+export function incidentPage(incident: IncidentDetail, viewer: Viewer): string {
+  const { id, report, findings } = incident;
+  return layout(
+    `رخداد ${incident.service}`,
+    html`<h1>رخداد <bdi>${incident.service}</bdi> <span class="muted"><bdi>${incident.env}</bdi></span></h1>
+<dl class="card facts">
+${fact('وضعیت', STATES[incident.state])}
+${fact('نسخه', number(incident.version))}
+${fact('اولین مشاهده', time(incident.openedAt))}
+${fact('آخرین مشاهده', time(incident.seenAt))}
+${incident.lastSampleAt && fact('آخرین نمونهٔ رسیده', time(incident.lastSampleAt))}
+${incident.evaluatedThrough && fact('ارزیابی‌شده تا', time(incident.evaluatedThrough))}
+${incident.closedAt && fact('زمان بستن', time(incident.closedAt))}
+${incident.closeReason && fact('علت بستن', html`<bdi>${incident.closeReason}</bdi>`)}
+</dl>
+${incident.suggestsClosing && html`<p class="card" role="status">سه پنجرهٔ آخر کامل و بدون علامت بوده‌اند. اگر مشکل حل شده، می‌توانید رخداد را ببندید.</p>`}
+<h2>آنچه دیده شده</h2>
+${report.items.map((item, index) => problem(item, findings[index]))}
+${
+  report.unknown.length > 0 &&
+  html`<h2>آنچه معلوم نیست</h2><ul class="card">${report.unknown.map(
+    ({ title, resource, text }) =>
+      html`<li><strong>${title}</strong> (<bdi>${resource}</bdi>): ${text}</li>`,
+  )}</ul>`
+}
+${viewer.user.role === 'operator' && actions(id, incident, viewer.csrf)}
+<h2>سابقه</h2>
+<div class="scroll"><table><thead><tr><th scope="col">زمان</th><th scope="col">عامل</th><th scope="col">کار</th><th scope="col">توضیح</th></tr></thead>
+<tbody>${incident.history.map(
+      ({ at, actor, action, detail }) => html`<tr><td>${time(at)}</td>
+<td>${actor === 'system' ? 'سامانه' : html`<bdi>${actor}</bdi>`}</td><td>${ACTIONS[action] ?? action}</td>
+<td>${OPINIONS[String(detail.verdict)]} <bdi>${detail.reason ?? detail.note}</bdi></td></tr>`,
+    )}</tbody></table></div>`,
+    viewer,
+  );
+}
+
+const fact = (label: string, value: Html | string | undefined) =>
+  html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
+
+const problem = (
+  item: ReportItem,
+  finding: IncidentDetail['findings'][number] | undefined,
+) => html`<article class="card">
+<h3>${item.title} <span class="muted"><bdi>${item.resource}</bdi></span></h3>
+${finding && html`<p>${tag(finding.severity, SEVERITIES)} <span class="muted">${VERDICTS[finding.verdict]}، ${number(finding.windows)} پنجره، آخرین پنجره تا ${time(finding.windowEnd)}</span></p>`}
+<p>${item.observed}</p>
+<p>${item.caution}</p>
+<table><thead><tr><th scope="col">مقدار</th><th scope="col">مشاهده‌شده</th><th scope="col">آستانه</th></tr></thead>
+<tbody>${item.table.map(
+  ({ label, value, limit }) =>
+    html`<tr><th scope="row">${label}</th><td>${value}</td><td>${limit}</td></tr>`,
+)}</tbody></table>
+<p><strong>بررسی بعدی:</strong> ${item.next}</p>
+${finding && evidence(finding.evidence)}
+</article>`;
+
+const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
+  html`<details><summary>${number(items.length)} مدرک</summary>
+<div class="scroll"><table><thead><tr><th scope="col">زمان رویداد</th><th scope="col">نوع</th><th scope="col">منبع</th><th scope="col">تأخیر ورود</th><th scope="col">داده</th></tr></thead>
+<tbody>${items.map(
+    ({ at, kind, source, delaySeconds, data }) =>
+      html`<tr><td>${time(at)}</td><td>${KINDS[kind]}</td><td><bdi>${source}</bdi></td><td>${number(delaySeconds)} ثانیه</td>
+<td>${Object.entries(data).map(
+        ([name, value]) =>
+          html`<span>${FIELDS[name] ?? name}: <bdi>${typeof value === 'number' ? number(value) : (VALUES[String(value)] ?? String(value))}</bdi></span> `,
+      )}</td></tr>`,
+  )}</tbody></table></div></details>`;
+
+const actions = (
+  id: string,
+  { state, version }: IncidentDetail,
+  csrf: string,
+) => {
+  const form = (action: string, body: Html) =>
+    html`<form class="card stack" method="post" action="/v1/incidents/${id}/${action}">${csrfField(csrf)}
+<input type="hidden" name="version" value="${version}">${body}</form>`;
+  return html`<h2>اقدام</h2><div class="actions">
+${state === 'open' && form('ack', html`<h3>تصدی</h3><p>به تیم نشان می‌دهد که کسی پیگیر این رخداد است.</p><button>تصدی می‌کنم</button>`)}
+${
+  state !== 'closed' &&
+  form(
+    'close',
+    html`<h3>بستن</h3><label>علت بستن<input name="reason" maxlength="500" required></label><button>بستن رخداد</button>`,
+  )
+}
+${form(
+  'feedback',
+  html`<h3>بازخورد دربارهٔ تشخیص</h3>
+<fieldset><legend>تشخیص قاعده‌ها</legend>${Object.entries(OPINIONS).map(
+    ([value, label]) =>
+      html`<label><input type="radio" name="verdict" value="${value}" required>${label}</label>`,
+  )}</fieldset>
+<label>یادداشت (اختیاری)<textarea name="note" rows="2" maxlength="500"></textarea></label><button>ثبت بازخورد</button>`,
+)}</div>`;
+};
+
+export function sourcesPage(
+  sources: SourceStatus,
+  scans: ScanStatus,
+  viewer: Viewer,
+): string {
+  return layout(
+    'منابع',
+    html`<h1>منابع</h1>
+<p>منبعی که باید هر دقیقه نمونه بفرستد و بیش از پنج دقیقه ساکت مانده، کهنه است.</p>
+<div class="scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">وضعیت</th><th scope="col">آخرین دریافت</th><th scope="col">محیط</th><th scope="col">سرویس‌ها</th><th scope="col">نوع داده</th></tr></thead>
+<tbody>${sources.map(
+      ({ id, status, lastSeenAt, scope }) =>
+        html`<tr data-source="${id}" data-state="${status}"><th scope="row"><bdi>${id}</bdi></th><td>${tag(status, SOURCE_STATES)}</td>
+<td>${lastSeenAt ? time(lastSeenAt) : 'هرگز'}</td><td><bdi>${scope.env}</bdi></td><td><bdi>${scope.services.join(', ')}</bdi></td>
+<td>${scope.kinds.map((kind) => KINDS[kind] ?? kind).join('، ')}</td></tr>`,
+    )}</tbody></table></div>
+<h2>آخرین ارزیابی</h2>
+${
+  scans.length
+    ? html`<div class="scroll"><table><thead><tr><th scope="col">سرویس</th><th scope="col">محیط</th><th scope="col">ارزیابی‌شده تا</th></tr></thead>
+<tbody>${scans.map(
+        ({ service, env, watermark }) =>
+          html`<tr><th scope="row"><bdi>${service}</bdi></th><td><bdi>${env}</bdi></td><td>${time(watermark)}</td></tr>`,
+      )}</tbody></table></div>`
+    : html`<p class="card">هنوز هیچ سرویسی ارزیابی نشده است.</p>`
+}`,
+    viewer,
+    60,
+  );
+}

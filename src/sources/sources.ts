@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { type Event, KINDS } from '../events/event.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { hashToken, newToken } from '../tokens.js';
 
 /** What a source may report. Stored as JSON in source.scopes. */
 export interface Scope {
@@ -9,12 +9,7 @@ export interface Scope {
   kinds: string[];
 }
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
-
-// The token is 256 random bits, so a plain hash is enough: there is nothing to guess.
-const hash = (token: string) =>
-  createHash('sha256').update(token).digest('hex');
-const newToken = () => randomBytes(32).toString('base64url');
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 /** Returns the token. This is the only time it exists in readable form. */
 export async function addSource(
@@ -36,7 +31,7 @@ export async function addSource(
   }
   const token = newToken();
   await db.source.create({
-    data: { id, tokenHash: hash(token), scopes: { env, services, kinds } },
+    data: { id, tokenHash: hashToken(token), scopes: { env, services, kinds } },
   });
   return token;
 }
@@ -49,7 +44,7 @@ export async function rotateToken(
   const token = newToken();
   const { count } = await db.source.updateMany({
     where: { id, disabledAt: null },
-    data: { tokenHash: hash(token) },
+    data: { tokenHash: hashToken(token) },
   });
   if (count === 0) throw new Error(`No active source is called ${id}`);
   return token;
@@ -65,7 +60,7 @@ export async function disableSource(db: PrismaClient, id: string) {
 
 export async function findSource(db: PrismaClient, token: string) {
   const source = await db.source.findUnique({
-    where: { tokenHash: hash(token) },
+    where: { tokenHash: hashToken(token) },
   });
   if (!source || source.disabledAt) return null;
   return { id: source.id, scope: source.scopes as unknown as Scope };

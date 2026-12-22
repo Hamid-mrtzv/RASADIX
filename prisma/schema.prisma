@@ -74,6 +74,7 @@ model Incident {
   findings Finding[]
   audits   Audit[]
 
+  @@index([openedAt(sort: Desc), id(sort: Desc)])
   @@map("incident")
 }
 
@@ -125,4 +126,30 @@ model Audit {
 
   @@index([incidentId])
   @@map("audit")
+}
+
+/// A person who may look at incidents, or also act on them.
+model User {
+  id           String    @id @default(uuid())
+  login        String    @unique
+  passwordHash String    @map("password_hash")
+  /// viewer or operator.
+  role         String
+  disabledAt   DateTime? @map("disabled_at") @db.Timestamptz
+
+  sessions Session[]
+
+  @@map("app_user")
+}
+
+/// A signed-in browser. Only the hash of its token is stored.
+model Session {
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("session")
 }

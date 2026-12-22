@@ -19,7 +19,15 @@ import { createDatabase } from './database.js';
 import { ErrorFilter } from './errors.js';
 import { Intake } from './events/intake.js';
 import { PrismaClient } from './generated/prisma/client.js';
+import { Incidents } from './incidents/incidents.js';
+import { IncidentReader } from './incidents/read.js';
 import { Scanner, ScanSchedule } from './jobs/scan.js';
+import {
+  IncidentsController,
+  PagesController,
+  SessionController,
+} from './web/controllers.js';
+import { Sessions } from './web/sessions.js';
 
 type Reply = { status(code: number): unknown };
 
@@ -72,6 +80,22 @@ class EventsController {
   }
 }
 
+/** Pages load nothing but their own style, run no script and are never cached. */
+function protect(
+  _: unknown,
+  reply: { setHeader(name: string, value: string): unknown },
+  next: () => void,
+) {
+  reply.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  );
+  reply.setHeader('X-Content-Type-Options', 'nosniff');
+  reply.setHeader('Referrer-Policy', 'same-origin');
+  reply.setHeader('Cache-Control', 'no-store');
+  next();
+}
+
 @Module({})
 class AppModule {}
 
@@ -84,10 +108,19 @@ export async function createApp(
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
-      controllers: [HealthController, EventsController],
+      controllers: [
+        HealthController,
+        EventsController,
+        SessionController,
+        PagesController,
+        IncidentsController,
+      ],
       providers: [
         { provide: PrismaClient, useValue: db },
         { provide: Intake, useValue: new Intake(db, clock) },
+        { provide: Sessions, useValue: new Sessions(db, clock) },
+        { provide: Incidents, useValue: new Incidents(db, clock) },
+        { provide: IncidentReader, useValue: new IncidentReader(db, clock) },
         ...(config.detection
           ? [
               {
@@ -100,7 +133,10 @@ export async function createApp(
     },
     { bodyParser: false },
   );
+  app.disable('x-powered-by');
+  app.use(protect);
   app.useBodyParser('json', { limit: '16kb' });
+  app.useBodyParser('urlencoded', { limit: '16kb', extended: false });
   app.useGlobalFilters(new ErrorFilter());
   return app;
 }

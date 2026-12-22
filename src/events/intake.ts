@@ -1,4 +1,4 @@
-import { RequestError } from '../errors.js';
+import { RequestError, stored } from '../errors.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { allows, findSource } from '../sources/sources.js';
 import { checkMeaning, digest, type Event, isEvent, slotKey } from './event.js';
@@ -88,17 +88,5 @@ export class Intake {
     const left = Math.min(EVENTS_PER_SECOND, last.left + refill);
     this.allowance.set(sourceId, { left: left < 1 ? left : left - 1, at });
     return left >= 1;
-  }
-}
-
-/** Without the database nothing is accepted, and the sender keeps its event. */
-async function stored<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    if (error instanceof RequestError) throw error;
-    const unavailable = new RequestError(503, 'unavailable');
-    unavailable.cause = error;
-    throw unavailable;
   }
 }

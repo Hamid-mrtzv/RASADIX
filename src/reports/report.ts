@@ -1,0 +1,167 @@
+import type { Facts, Gap, Rule } from '../detection/evaluate.js';
+
+/** One finding in words. Every number comes from the finding itself. */
+export interface ReportItem {
+  rule: Rule;
+  resource: string;
+  title: string;
+  observed: string;
+  /** What the finding does not prove. */
+  caution: string;
+  /** The next check for the operator. */
+  next: string;
+  table: { label: string; value: string; limit: string }[];
+}
+
+const NUMBER = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const count = (value: unknown) => NUMBER.format(Number(value));
+const percent = (value: unknown) => `${count(value)}٪`;
+const rate = (value: unknown) => percent(Number(value) * 100);
+const list = (value: unknown, format: (item: unknown) => string) =>
+  [value].flat().map(format).join(' و ');
+const atLeast = (value: string) => `حداقل ${value}`;
+
+const TITLES: Record<Rule, string> = {
+  R1: 'فشار ظرفیت اتصال بانک',
+  R2: 'خطای دروازه بدون پاسخ مبدأ',
+  R3: 'توقف پیاپی',
+  R4: 'کمبود فضای دیسک',
+  R5: 'افزایش خطا پس از انتشار',
+};
+
+type Words = Omit<ReportItem, 'rule' | 'resource' | 'title'>;
+
+const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
+  R1: ({ observed, limits }) => ({
+    observed: `در دو دقیقهٔ پیاپی، مصرف اتصال بانک به ${list(observed.usedRatios, rate)} ظرفیت رسیده و ${count(observed.rejected)} اتصال رد شده است.`,
+    caution:
+      'فشار ظرفیت محتمل است. نشت اتصال، یا اینکه همین سرویس مقصر باشد، ثابت نشده است.',
+    next: 'تعداد نمونه‌های برنامه و سقف استخر هر نمونه را با ظرفیت بانک مقایسه کنید.',
+    table: [
+      {
+        label: 'مصرف ظرفیت در دو دقیقه',
+        value: list(observed.usedRatios, rate),
+        limit: atLeast(percent(limits.usedPct)),
+      },
+      {
+        label: 'اتصال ردشده',
+        value: count(observed.rejected),
+        limit: atLeast(count(limits.rejected)),
+      },
+    ],
+  }),
+  R2: ({ observed, limits }) => ({
+    observed: `از ${count(observed.total)} درخواست، ${count(observed.gatewayNoOrigin)} مورد (${rate(observed.gatewayRate)}) خطای دروازه گرفته‌اند و پاسخی از مبدأ ثبت نشده است.`,
+    caution:
+      'ناسالم بودن مبدأ، نگاشت اشتباه مسیر و تمام شدن مهلت ارتباط، هر سه ممکن‌اند و هیچ‌کدام ثابت نشده است.',
+    next: 'سلامت مبدأ، نگاشت مسیر به سرویس و مهلت ارتباط را جداگانه بررسی کنید.',
+    table: [
+      {
+        label: 'درخواست',
+        value: count(observed.total),
+        limit: atLeast(count(limits.requests)),
+      },
+      {
+        label: 'خطای بدون پاسخ مبدأ',
+        value: count(observed.gatewayNoOrigin),
+        limit: atLeast(count(limits.gatewayErrors)),
+      },
+      {
+        label: 'سهم از کل',
+        value: rate(observed.gatewayRate),
+        limit: atLeast(percent(limits.gatewayPct)),
+      },
+    ],
+  }),
+  R3: ({ observed, limits }, workload) => ({
+    observed: `بار کاری ${workload} در پنج دقیقه ${count(observed.exits)} بار بدون برنامه متوقف شده است. کد خروج: ${list(observed.exitCodes, count)}.`,
+    caution:
+      'کد خروج به‌تنهایی علت را ثابت نمی‌کند. برای نمونه، کد ۱۳۷ لزوماً کمبود حافظه نیست.',
+    next: 'تاریخچهٔ خروج و آخرین لاگ پیش از هر توقف را بررسی کنید.',
+    table: [
+      {
+        label: 'خروج بدون برنامه',
+        value: count(observed.exits),
+        limit: atLeast(count(limits.exits)),
+      },
+    ],
+  }),
+  R4: ({ observed, limits }, mount) => ({
+    observed: `فضای آزاد پارتیشن ${mount} در سه دقیقهٔ پیاپی ${list(observed.freePct, percent)} بوده است.`,
+    caution: 'اینکه چه چیزی فضا را پر کرده، از این داده معلوم نیست.',
+    next: 'رشد مصرف دیسک و سیاست چرخش لاگ را بررسی کنید.',
+    table: [
+      {
+        label: 'فضای آزاد',
+        value: list(observed.freePct, percent),
+        limit: `حداکثر ${percent(limits.freePct)}`,
+      },
+    ],
+  }),
+  R5: ({ observed, limits }) => ({
+    observed: `پس از انتشار ${observed.release}، از ${count(observed.total)} درخواست، ${count(observed.errors)} مورد خطا داشته‌اند. نرخ خطا از ${rate(observed.baselineErrorRate)} به ${rate(observed.errorRate)} رسیده است.`,
+    caution:
+      'این فقط نزدیکی زمانی است. رابطهٔ مستقیم خطا با این انتشار ثابت نشده است.',
+    next: 'تفاوت این انتشار با نسخهٔ قبل، تغییر حجم ترافیک و وابستگی‌ها را بررسی کنید.',
+    table: [
+      {
+        label: 'نرخ خطا پیش از انتشار',
+        value: `${rate(observed.baselineErrorRate)} (${count(observed.baselineErrors)} از ${count(observed.baselineTotal)})`,
+        limit: `${atLeast(count(limits.requests))} درخواست`,
+      },
+      {
+        label: 'نرخ خطا پس از انتشار',
+        value: `${rate(observed.errorRate)} (${count(observed.errors)} از ${count(observed.total)})`,
+        limit: atLeast(percent(limits.releaseErrorPct)),
+      },
+      {
+        label: 'افزایش',
+        value: `${count((Number(observed.errorRate) - Number(observed.baselineErrorRate)) * 100)} واحد درصد`,
+        limit: `${atLeast(count(limits.releaseIncreasePoints))} واحد و ${count(limits.releaseIncreaseFactor)} برابر`,
+      },
+    ],
+  }),
+};
+
+/** The fixed report: no network, no model, the same words for the same finding. */
+export const describe = ({
+  rule,
+  resource,
+  facts,
+}: {
+  rule: Rule;
+  resource: string;
+  facts: Facts;
+}): ReportItem => ({
+  rule,
+  resource,
+  title: TITLES[rule],
+  ...WORDS[rule](facts, resource),
+});
+
+const KINDS: Record<Gap['kind'], string> = {
+  proxy: 'پراکسی',
+  db: 'بانک',
+  exit: 'خروج',
+  disk: 'دیسک',
+  deploy: 'انتشار',
+};
+
+const REASONS: Record<Exclude<Gap['reason'], 'missing_samples'>, string> = {
+  no_heartbeat: 'سکوت منبع خروج نشان نمی‌دهد که توقفی رخ نداده است.',
+  intent_unknown: 'معلوم نیست خروج‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
+  no_recent_deploy: 'خطا زیاد است و انتشار موفقی در بازهٔ مقایسه ثبت نشده است.',
+  deploy_too_recent: 'از آخرین انتشار هنوز پنج دقیقه نگذشته است.',
+  overlapping_deploys: 'چند انتشار نزدیک به هم، مقایسه را مبهم کرده است.',
+  low_baseline_traffic: 'ترافیک پیش از انتشار برای مقایسه کافی نیست.',
+};
+
+/** Says which data is missing before a rule can be judged. */
+export function describeUnknown(rule: Rule, resource: string, gaps: Gap[]) {
+  const reasons = gaps.map(({ reason, kind, minutes }) =>
+    reason === 'missing_samples'
+      ? `${count(minutes?.length)} نمونهٔ دقیقه‌ای ${KINDS[kind]} نرسیده است.`
+      : REASONS[reason],
+  );
+  return { rule, resource, title: TITLES[rule], text: reasons.join(' ') };
+}

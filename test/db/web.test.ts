@@ -1,0 +1,640 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { type INestApplication, Logger } from '@nestjs/common';
+import { createApp } from '../../src/app.js';
+import { createDatabase } from '../../src/database.js';
+import type { Event } from '../../src/events/event.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { Scanner } from '../../src/jobs/scan.js';
+import { addUser, disableUser, resetPassword } from '../../src/web/users.js';
+import { replayEvents, reset, storeEvents } from './support.js';
+
+const COOKIE = '__Host-rasadix';
+const logs: string[] = [];
+let db: PrismaClient;
+let app: INestApplication;
+let url: string;
+let now: Date;
+let operator: Browser;
+let viewer: Browser;
+const passwords: Record<string, string> = {};
+
+/** Keeps the cookie and reads the form token, as a browser tab does. */
+class Browser {
+  cookie = '';
+  csrf = '';
+
+  async get(path: string, accept = 'text/html') {
+    const response = await fetch(url + path, {
+      headers: { accept, cookie: this.cookie },
+      redirect: 'manual',
+    });
+    this.keepCookie(response);
+    const text = await response.text();
+    this.csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? this.csrf;
+    return { status: response.status, headers: response.headers, text };
+  }
+  async json(path: string) {
+    const { status, text } = await this.get(path, 'application/json');
+    return { status, body: JSON.parse(text) };
+  }
+  /** Sends a form. Pass `csrf: undefined` to leave the token out. */
+  async submit(path: string, fields: Record<string, unknown>) {
+    const all = { csrf: this.csrf, ...fields };
+    const body = new URLSearchParams();
+    for (const [name, value] of Object.entries(all)) {
+      if (value !== undefined) body.set(name, String(value));
+    }
+    const response = await fetch(url + path, {
+      method: 'POST',
+      headers: { accept: 'text/html', cookie: this.cookie },
+      body,
+      redirect: 'manual',
+    });
+    this.keepCookie(response);
+    return {
+      status: response.status,
+      location: response.headers.get('location'),
+      text: await response.text(),
+    };
+  }
+  async post(path: string, fields: object) {
+    const response = await fetch(url + path, {
+      method: 'POST',
+      headers: { cookie: this.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ csrf: this.csrf, ...fields }),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+  async login(login: string, password = passwords[login]) {
+    await this.get('/login');
+    const result = await this.submit('/session', { login, password });
+    if (result.status === 303) await this.get('/');
+    return result;
+  }
+  private keepCookie(response: Response) {
+    const [set] = response.headers.getSetCookie();
+    if (set) this.cookie = set.split(';')[0] ?? '';
+  }
+}
+
+const at = (time: string) => new Date(`2026-12-01T${time}Z`);
+
+/** Replays one case at 10:45 and returns the incident it opens. */
+async function replay(name: string, service = 'orders') {
+  await storeEvents(db, replayEvents(name, service));
+  now = at('10:45:30');
+  await new Scanner(db, () => now).scan();
+  return db.incident.findFirstOrThrow({ where: { service } });
+}
+
+const addIncident = (service: string, openedAt: Date, state = 'closed') =>
+  db.incident.create({
+    data: { env: 'stage', service, state, openedAt, seenAt: openedAt },
+  });
+
+before(async () => {
+  db = createDatabase(process.env.DATABASE_URL ?? '');
+  const record = (...parts: unknown[]) => {
+    logs.push(parts.map(String).join(' '));
+  };
+  Logger.overrideLogger({ log: record, warn: record, error: record });
+  await db.user.deleteMany();
+  for (const [login, role] of [
+    ['sara', 'operator'],
+    ['ali', 'viewer'],
+  ] as const) {
+    passwords[login] = await addUser(db, login, role);
+  }
+  const databaseUrl = process.env.DATABASE_URL ?? '';
+  app = await createApp({ port: 0, databaseUrl, detection: false }, () => now);
+  await app.listen(0, '127.0.0.1');
+  url = await app.getUrl();
+});
+after(async () => {
+  await app?.close();
+  await db?.user.deleteMany();
+  await db?.$disconnect();
+});
+beforeEach(async () => {
+  now = at('10:45:30');
+  await reset(db);
+  await db.session.deleteMany();
+  operator = new Browser();
+  viewer = new Browser();
+  assert.equal((await operator.login('sara')).status, 303);
+  assert.equal((await viewer.login('ali')).status, 303);
+});
+
+test('AT23 nothing but login and health is open to strangers', async () => {
+  const { id } = await replay('C01');
+  const stranger = new Browser();
+  for (const path of ['/', '/sources', `/incidents/${id}`]) {
+    const { status, headers } = await stranger.get(path);
+    assert.deepEqual([status, headers.get('location')], [303, '/login'], path);
+  }
+  for (const path of ['', `/${id}`, `/${id}/evidence/1`]) {
+    const { status, body } = await stranger.json(`/v1/incidents${path}`);
+    assert.deepEqual([status, body.error], [401, 'unauthorized'], path);
+  }
+  for (const action of ['ack', 'close', 'feedback']) {
+    const sent = await stranger.post(`/v1/incidents/${id}/${action}`, {
+      version: 1,
+    });
+    assert.equal(sent.status, 401, action);
+  }
+  assert.equal((await stranger.get('/live')).status, 200);
+});
+
+test('AT23 a viewer reads everything and changes nothing', async () => {
+  const { id } = await replay('C01');
+  const page = await viewer.get(`/incidents/${id}`);
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(page.text, /<form[^>]+\/v1\/incidents/);
+  const bodies = {
+    ack: { version: 1 },
+    close: { version: 1, reason: 'fixed' },
+    feedback: { version: 1, verdict: 'right' },
+  };
+  for (const [action, body] of Object.entries(bodies)) {
+    const path = `/v1/incidents/${id}/${action}`;
+    const { status, body: answer } = await viewer.post(path, body);
+    assert.deepEqual([status, answer.error], [403, 'forbidden'], action);
+    assert.equal((await viewer.submit(path, body)).status, 403, action);
+  }
+  const incident = await db.incident.findFirstOrThrow();
+  assert.deepEqual([incident.state, incident.version], ['open', 1]);
+  assert.equal(await db.audit.count(), 1);
+});
+
+test('AT23 a form needs the token of its own session', async () => {
+  const { id } = await replay('C01');
+  const path = `/v1/incidents/${id}/ack`;
+  for (const csrf of [undefined, '', 'wrong', viewer.csrf]) {
+    const { status } = await operator.submit(path, { version: 1, csrf });
+    assert.equal(status, 403, String(csrf));
+  }
+  assert.equal((await db.incident.findFirstOrThrow()).state, 'open');
+  assert.equal((await operator.submit(path, { version: 1 })).status, 303);
+
+  const stranger = new Browser();
+  await stranger.get('/login');
+  const password = passwords.sara;
+  const login = { login: 'sara', password, csrf: 'wrong' };
+  assert.equal((await stranger.submit('/session', login)).status, 403);
+  assert.equal((await operator.submit('/logout', { csrf: 'x' })).status, 403);
+});
+
+test('AT23 the session cookie is private, new at login and stored as a hash', async () => {
+  const browser = new Browser();
+  await browser.get('/login');
+  const before = browser.cookie;
+  const response = await fetch(`${url}/session`, {
+    method: 'POST',
+    headers: { cookie: before },
+    body: new URLSearchParams({
+      csrf: browser.csrf,
+      login: 'sara',
+      password: passwords.sara ?? '',
+    }),
+    redirect: 'manual',
+  });
+  const [cookie = ''] = response.headers.getSetCookie();
+  for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/']) {
+    assert.ok(cookie.includes(flag), flag);
+  }
+  const token = cookie.split(';')[0]?.slice(COOKIE.length + 1) ?? '';
+  assert.ok(token.length >= 43);
+  assert.ok(!before.includes(token));
+  const stored = JSON.stringify([
+    await db.session.findMany(),
+    await db.user.findMany(),
+  ]);
+  for (const secret of [token, passwords.sara ?? '']) {
+    assert.ok(!stored.includes(secret));
+    assert.ok(!logs.join('\n').includes(secret));
+  }
+});
+
+test('AT23 a wrong password, unknown name or disabled user gets one answer', async () => {
+  passwords.gone = await addUser(db, 'gone', 'operator');
+  const gone = new Browser();
+  await gone.login('gone');
+  assert.equal((await gone.get('/')).status, 200);
+  await disableUser(db, 'gone');
+  assert.equal((await gone.get('/')).status, 303);
+
+  const answers = [];
+  for (const [login, password] of [
+    ['sara', 'wrong'],
+    ['nobody', 'wrong'],
+    ['gone', passwords.gone],
+  ] as const) {
+    const { status, text } = await new Browser().login(login, password);
+    answers.push(status, text.replace(/name="csrf" value="[^"]+"/, ''));
+  }
+  assert.equal(answers[0], 401);
+  assert.deepEqual(answers.slice(2, 4), answers.slice(0, 2));
+  assert.deepEqual(answers.slice(4, 6), answers.slice(0, 2));
+});
+
+test('AT23 logout, a new password and 12 hours each end a session', async () => {
+  const cookie = operator.cookie;
+  assert.equal((await operator.submit('/logout', {})).location, '/login');
+  operator.cookie = cookie;
+  assert.equal((await operator.get('/')).status, 303);
+
+  await operator.login('sara');
+  const old = passwords.sara;
+  passwords.sara = await resetPassword(db, 'sara');
+  assert.equal((await operator.get('/')).status, 303);
+  assert.equal((await operator.login('sara', old)).status, 401);
+  assert.equal((await operator.login('sara')).status, 303);
+
+  now = at('22:45:29');
+  assert.equal((await operator.get('/')).status, 200);
+  now = at('22:45:31');
+  assert.equal((await operator.get('/')).status, 303);
+});
+
+test('AT19 pages repeat and lose nothing while incidents arrive', async () => {
+  // Many share one opening time, so the ID has to break the tie.
+  for (let index = 0; index < 23; index++) {
+    await addIncident(`s-${index}`, at(index < 15 ? '09:00:00' : '09:01:00'));
+  }
+  const seen: string[] = [];
+  let next: string | null = '';
+  while (next !== null) {
+    const cursor: string = next && `&cursor=${encodeURIComponent(next)}`;
+    const { body } = await viewer.json(`/v1/incidents?limit=5${cursor}`);
+    seen.push(...body.items.map(({ service }: { service: string }) => service));
+    next = body.next;
+    if (seen.length === 5) await addIncident('newcomer', at('09:30:00'));
+  }
+  assert.equal(seen.length, 23);
+  assert.equal(new Set(seen).size, 23);
+  const { body } = await viewer.json('/v1/incidents?limit=1');
+  assert.equal(body.items[0].service, 'newcomer');
+
+  // The page follows the same cursor.
+  const first = await viewer.get('/');
+  const link = /href="(\/\?[^"]*cursor=[^"]+)"/.exec(first.text)?.[1];
+  assert.equal(link, undefined);
+  await addIncident('one', at('08:00:00'));
+  await addIncident('two', at('08:00:00'));
+  const { text } = await viewer.get('/');
+  const more = /href="(\/\?[^"]*cursor=[^"]+)"/.exec(text)?.[1];
+  assert.ok(more);
+  const second = await viewer.get(more.replaceAll('&amp;', '&'));
+  assert.equal(second.text.match(/href="\/incidents\//g)?.length, 1);
+});
+
+test('AT19 the list filters by state and service and refuses bad input', async () => {
+  await addIncident('orders', at('09:00:00'));
+  await addIncident('orders', at('09:10:00'), 'open');
+  await addIncident('billing', at('09:20:00'), 'acknowledged');
+  const services = async (query: string) => {
+    const { body } = await viewer.json(`/v1/incidents?${query}`);
+    return body.items.map(
+      (item: { service: string; state: string }) =>
+        `${item.service}:${item.state}`,
+    );
+  };
+  assert.deepEqual(await services('state=open'), ['orders:open']);
+  assert.deepEqual(await services('service=orders'), [
+    'orders:open',
+    'orders:closed',
+  ]);
+  assert.deepEqual(await services('service=orders&state=closed'), [
+    'orders:closed',
+  ]);
+  // An empty choice in the form means no filter.
+  assert.equal((await services('service=&state=')).length, 3);
+  for (const query of [
+    'state=none',
+    'limit=0',
+    'limit=101',
+    'limit=x',
+    'cursor=x',
+    'state=open&state=closed',
+  ]) {
+    const { status, body } = await viewer.json(`/v1/incidents?${query}`);
+    assert.deepEqual([status, body.error], [400, 'invalid_query'], query);
+  }
+});
+
+test('AT19 the list shows severity, first and last sighting and repeats', async () => {
+  await replay('C01');
+  const { body } = await viewer.json('/v1/incidents');
+  const [{ id, ...item }] = body.items;
+  assert.ok(id);
+  assert.deepEqual(item, {
+    service: 'orders',
+    env: 'stage',
+    state: 'open',
+    version: 1,
+    severity: 'critical',
+    openedAt: '2026-12-01T10:45:00.000Z',
+    seenAt: '2026-12-01T10:45:00.000Z',
+    windows: 1,
+    staleSource: false,
+  });
+});
+
+test('AT20 event time, source and delay are shown apart, in order across midnight', async () => {
+  // Midnight in Tehran is 20:30 UTC.
+  const events = ['20:28', '20:29', '20:30', '20:31'].map(
+    (time, index) =>
+      ({
+        v: 1,
+        id: `n-${index}`,
+        kind: 'db',
+        service: 'orders',
+        env: 'stage',
+        at: `2026-12-01T${time}:00Z`,
+        data: { used: 95, capacity: 100, rejected: 1 },
+      }) as Event,
+  );
+  await storeEvents(db, events.slice(0, 2));
+  await storeEvents(db, events.slice(2), { received: at('20:32:40') });
+  now = at('20:32:50');
+  await new Scanner(db, () => now).scan();
+  const { id } = await db.incident.findFirstOrThrow();
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.deepEqual(
+    body.findings[0].evidence.map(
+      ({ id: _, ...item }: Record<string, unknown>) => item,
+    ),
+    [
+      {
+        source: 'test',
+        kind: 'db',
+        at: '2026-12-01T20:30:00.000Z',
+        receivedAt: '2026-12-01T20:32:40.000Z',
+        delaySeconds: 100,
+        data: { used: 95, capacity: 100, rejected: 1 },
+      },
+      {
+        source: 'test',
+        kind: 'db',
+        at: '2026-12-01T20:31:00.000Z',
+        receivedAt: '2026-12-01T20:32:40.000Z',
+        delaySeconds: 40,
+        data: { used: 95, capacity: 100, rejected: 1 },
+      },
+    ],
+  );
+  const { text } = await viewer.get(`/incidents/${id}`);
+  assert.match(
+    text,
+    /<time datetime="2026-12-01T20:30:00.000Z"[^>]*>[^<]*۱۴۰۵\/۹\/۱۱[^<]*۰۰:۰۰/,
+  );
+});
+
+test('AT21 evidence is only reachable through its own incident', async () => {
+  const orders = await replay('C01');
+  const billing = await replay('C11', 'billing');
+  const { body } = await viewer.json(`/v1/incidents/${orders.id}`);
+  assert.deepEqual(
+    body.findings.map(
+      (item: { rule: string; windowEnd: string; evidence: unknown[] }) => [
+        item.rule,
+        item.windowEnd,
+        item.evidence.length,
+      ],
+    ),
+    [
+      ['R1', '2026-12-01T10:45:00.000Z', 2],
+      ['R5', '2026-12-01T10:45:00.000Z', 16],
+    ],
+  );
+  const eid = body.findings[0].evidence[0].id;
+  const own = await viewer.json(`/v1/incidents/${orders.id}/evidence/${eid}`);
+  assert.deepEqual(own.body, {
+    ...body.findings[0].evidence[0],
+    rule: 'R1',
+    resource: 'orders',
+    windowEnd: '2026-12-01T10:45:00.000Z',
+  });
+  for (const path of [
+    `${billing.id}/evidence/${eid}`,
+    `${orders.id}/evidence/999999999`,
+    `${orders.id}/evidence/x`,
+    `${orders.id}/evidence/99999999999999999999999`,
+    crypto.randomUUID(),
+    'x',
+  ]) {
+    const { status, body } = await viewer.json(`/v1/incidents/${path}`);
+    assert.deepEqual([status, body.error], [404, 'not_found'], path);
+  }
+});
+
+test('AT22 the report explains C01 without a model', async () => {
+  const { id } = await replay('C01');
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.equal(body.report.mode, 'rules');
+  assert.deepEqual(
+    body.report.items.map(({ rule }: { rule: string }) => rule),
+    ['R1', 'R5'],
+  );
+  const { text } = await viewer.get(`/incidents/${id}`);
+  for (const part of [
+    '۷ اتصال رد شده است',
+    'از ۵۰۰ درخواست، ۱۱۰ مورد',
+    'ثابت نشده است',
+    'سقف استخر',
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+  // Self-contained: nothing is loaded from another host.
+  assert.doesNotMatch(text, /(src|href|action)="(https?:)?\/\//);
+});
+
+test('AT22 missing data is named on the page', async () => {
+  const { id } = await replay('C01');
+  await db.event.deleteMany({ where: { at: at('10:33:00') } });
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  // One baseline minute is gone, so the release can no longer be judged.
+  assert.deepEqual(body.report.unknown, [
+    {
+      rule: 'R5',
+      resource: 'orders',
+      title: 'افزایش خطا پس از انتشار',
+      text: '۱ نمونهٔ دقیقه‌ای پراکسی نرسیده است.',
+    },
+  ]);
+  const { text } = await viewer.get(`/incidents/${id}`);
+  assert.ok(text.includes('۱ نمونهٔ دقیقه‌ای پراکسی نرسیده است.'));
+});
+
+test('AT24 acknowledge, feedback and close are recorded with who and when', async () => {
+  const { id } = await replay('C01');
+  const findings = await db.finding.findMany();
+  const path = `/v1/incidents/${id}`;
+  assert.deepEqual((await operator.post(`${path}/ack`, { version: 1 })).body, {
+    id,
+    state: 'acknowledged',
+    version: 2,
+  });
+  now = at('10:46:00');
+  const feedback = { version: 2, verdict: 'wrong', note: ' نقشه اشتباه بود ' };
+  assert.deepEqual((await operator.post(`${path}/feedback`, feedback)).body, {
+    id,
+    state: 'acknowledged',
+    version: 2,
+  });
+  now = at('10:47:00');
+  const sent = await operator.submit(`${path}/close`, {
+    version: 2,
+    reason: 'fixed',
+  });
+  assert.deepEqual([sent.status, sent.location], [303, `/incidents/${id}`]);
+
+  const { body } = await viewer.json(path);
+  assert.deepEqual([body.state, body.version], ['closed', 3]);
+  assert.deepEqual(body.history.slice(1), [
+    {
+      at: '2026-12-01T10:45:30.000Z',
+      actor: 'sara',
+      action: 'acknowledged',
+      detail: { version: 2 },
+    },
+    {
+      at: '2026-12-01T10:46:00.000Z',
+      actor: 'sara',
+      action: 'feedback',
+      detail: { version: 2, verdict: 'wrong', note: 'نقشه اشتباه بود' },
+    },
+    {
+      at: '2026-12-01T10:47:00.000Z',
+      actor: 'sara',
+      action: 'closed',
+      detail: { version: 3, reason: 'fixed' },
+    },
+  ]);
+  assert.deepEqual(await db.finding.findMany(), findings);
+});
+
+test('AT24 a stale tab gets a conflict and a way back', async () => {
+  const { id } = await replay('C01');
+  const path = `/v1/incidents/${id}`;
+  await operator.post(`${path}/ack`, { version: 1 });
+  const close = { version: 1, reason: 'fixed' };
+  const stale = await operator.submit(`${path}/close`, close);
+  assert.equal(stale.status, 409);
+  assert.ok(stale.text.includes(`href="/incidents/${id}"`));
+  const feedback = { version: 1, verdict: 'right' };
+  const answer = await operator.post(`${path}/feedback`, feedback);
+  assert.deepEqual([answer.status, answer.body.error], [409, 'stale_version']);
+  assert.equal((await db.incident.findFirstOrThrow()).state, 'acknowledged');
+  assert.equal(await db.audit.count(), 2);
+});
+
+test('AT24 malformed actions are refused', async () => {
+  const { id } = await replay('C01');
+  for (const [action, body, status, error] of [
+    ['ack', {}, 400, 'invalid_version'],
+    ['ack', { version: '1.5' }, 400, 'invalid_version'],
+    ['ack', { version: 1e20 }, 400, 'invalid_version'],
+    ['close', { version: 1 }, 422, 'reason_required'],
+    ['close', { version: 1, reason: { a: 1 } }, 422, 'reason_required'],
+    ['close', { version: 1, reason: 'x'.repeat(501) }, 422, 'text_too_long'],
+    ['feedback', { version: 1, verdict: 'maybe' }, 422, 'invalid_verdict'],
+    [
+      'feedback',
+      { version: 1, verdict: 'right', note: 'x'.repeat(501) },
+      422,
+      'text_too_long',
+    ],
+  ] as const) {
+    const sent = await operator.post(`/v1/incidents/${id}/${action}`, body);
+    assert.deepEqual([sent.status, sent.body.error], [status, error]);
+  }
+  const missing = `/v1/incidents/${crypto.randomUUID()}`;
+  for (const [action, body] of [
+    ['ack', { version: 1 }],
+    ['feedback', { version: 1, verdict: 'right' }],
+  ] as const) {
+    assert.equal(
+      (await operator.post(`${missing}/${action}`, body)).status,
+      404,
+    );
+  }
+});
+
+test('text from people is escaped and never logged', async () => {
+  const { id } = await replay('C01');
+  const attack = `<script>alert("CANARY")</script>'"&`;
+  const path = `/v1/incidents/${id}`;
+  await operator.submit(`${path}/feedback`, {
+    version: 1,
+    verdict: 'unsure',
+    note: attack,
+  });
+  await operator.submit(`${path}/close`, { version: 1, reason: attack });
+  const { text, headers } = await viewer.get(`/incidents/${id}`);
+  assert.doesNotMatch(text, /<script/i);
+  assert.equal(text.match(/&lt;script&gt;alert\(&quot;CANARY/g)?.length, 3);
+  assert.match(
+    headers.get('content-security-policy') ?? '',
+    /default-src 'none'/,
+  );
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.equal(headers.get('x-content-type-options'), 'nosniff');
+  const login = await new Browser().login(attack, attack);
+  assert.doesNotMatch(login.text, /<script/i);
+  const search = await viewer.get(`/?state=${encodeURIComponent(attack)}`);
+  assert.equal(search.status, 400);
+  assert.doesNotMatch(search.text, /CANARY/);
+  assert.ok(!logs.join('\n').includes('CANARY'));
+});
+
+test('sources show when they last reported and which are stale', async () => {
+  await replay('C01');
+  const scope = (kinds: string[]) => ({
+    env: 'stage',
+    services: ['orders'],
+    kinds,
+  });
+  const source = (
+    id: string,
+    kinds: string[],
+    seen: string | null,
+    disabled = false,
+  ) =>
+    db.source.create({
+      data: {
+        id,
+        tokenHash: `hash-${id}`,
+        scopes: scope(kinds),
+        lastSeenAt: seen && at(seen),
+        disabledAt: disabled ? at('09:00:00') : null,
+      },
+    });
+  await db.source.deleteMany({ where: { id: 'unused' } });
+  await source('fresh', ['proxy'], '10:41:00');
+  await source('deploys', ['deploy', 'exit'], '08:00:00');
+  await source('off', ['proxy'], '08:00:00', true);
+  const stale = async () =>
+    (await viewer.json('/v1/incidents')).body.items[0].staleSource;
+  assert.equal(await stale(), false);
+  await source('old', ['db'], '10:40:00');
+  assert.equal(await stale(), true);
+  await source('never', ['disk'], null);
+
+  const { text } = await viewer.get('/sources');
+  const states = Object.fromEntries(
+    [...text.matchAll(/data-source="([^"]+)" data-state="([^"]+)"/g)].map(
+      ([, id, state]) => [id, state],
+    ),
+  );
+  assert.deepEqual(states, {
+    deploys: 'irregular',
+    fresh: 'fresh',
+    never: 'stale',
+    off: 'disabled',
+    old: 'stale',
+    test: 'irregular',
+  });
+  assert.doesNotMatch(text, /hash-/);
+});
