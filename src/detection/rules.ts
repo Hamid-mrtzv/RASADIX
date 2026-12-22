@@ -1,0 +1,352 @@
+import type { Event, Kind } from '../events/event.js';
+
+/** Raise the version with every change here: stored findings refer to it. */
+export const THRESHOLDS = {
+  version: 1,
+  usedPct: 90,
+  rejected: 1,
+  requests: 100,
+  gatewayErrors: 10,
+  gatewayPct: 5,
+  exits: 3,
+  freePct: 10,
+  releaseErrorPct: 5,
+  releaseIncreasePoints: 3,
+  releaseIncreaseFactor: 2,
+  criticalErrorPct: 20,
+};
+export type Thresholds = typeof THRESHOLDS;
+
+export type Facts = Record<
+  'observed' | 'limits',
+  Record<string, number | number[] | string>
+>;
+
+/** What one rule saw for one resource. */
+export interface Signal {
+  resource: string;
+  facts: Facts;
+  evidence: Event[];
+}
+
+/** Why a rule cannot say "clear". */
+export interface Gap {
+  reason:
+    | 'missing_samples'
+    | 'no_heartbeat'
+    | 'intent_unknown'
+    | 'no_recent_deploy'
+    | 'deploy_too_recent'
+    | 'overlapping_deploys'
+    | 'low_baseline_traffic';
+  kind: Kind;
+  minutes?: string[];
+}
+
+type Of<K extends Kind> = Extract<Event, { kind: K }>;
+
+const MINUTE = 60_000;
+const time = (event: Event) => Date.parse(event.at);
+
+/** The events one evaluation may use. All of them belong to one scope. */
+export interface View {
+  end: number;
+  since: number;
+  /** Everything before the end, in a fixed order, each ID once. */
+  history: Event[];
+  /** The part that may raise a signal: the current five minutes. */
+  current: Event[];
+  limits: Thresholds;
+}
+
+export function view(
+  events: Event[],
+  windowEnd: Date,
+  limits: Thresholds,
+  since?: Date,
+): View {
+  const end = windowEnd.getTime();
+  const from = since?.getTime() ?? 0;
+  const ordered = events
+    .filter((event) => time(event) < end)
+    .sort((a, b) => time(a) - time(b) || (a.id < b.id ? -1 : 1));
+  const history = [
+    ...new Map(ordered.map((event) => [event.id, event])).values(),
+  ];
+  const current = history.filter(
+    (event) => time(event) >= Math.max(end - 5 * MINUTE, from),
+  );
+  return { end, since: from, history, current, limits };
+}
+
+const ofKind = <K extends Kind>(events: Event[], kind: K) =>
+  events.filter((event): event is Of<K> => event.kind === kind);
+
+/** One sample for each minute in [from, to), and the gap when some are absent. */
+function perMinute<K extends Kind>(
+  kind: K,
+  events: Of<K>[],
+  from: number,
+  to: number,
+): { samples: Of<K>[]; gaps: Gap[] } {
+  const byTime = new Map(events.map((event) => [time(event), event]));
+  const samples: Of<K>[] = [];
+  const minutes: string[] = [];
+  for (let at = from; at < to; at += MINUTE) {
+    const sample = byTime.get(at);
+    if (sample) samples.push(sample);
+    else minutes.push(new Date(at).toISOString());
+  }
+  const gaps: Gap[] = minutes.length
+    ? [{ reason: 'missing_samples', kind, minutes }]
+    : [];
+  return { samples, gaps };
+}
+
+const currentSamples = <K extends Kind>({ end, current }: View, kind: K) =>
+  perMinute(kind, ofKind(current, kind), end - 5 * MINUTE, end);
+
+const sum = <T>(items: T[], value: (item: T) => number) =>
+  items.reduce((total, item) => total + value(item), 0);
+
+// The rate comes from the sums: averaging percentages misleads when traffic varies.
+function traffic(samples: Of<'proxy'>[]) {
+  const total = sum(samples, ({ data }) => data.total);
+  const errors = sum(samples, ({ data }) => data.errors);
+  const gateway = sum(samples, ({ data }) => data.gatewayNoOrigin);
+  return { total, errors, gateway, errorRate: total ? errors / total : 0 };
+}
+
+/** Totals of the current window, or null when a minute is missing. */
+export function currentTraffic(input: View) {
+  const { samples, gaps } = currentSamples(input, 'proxy');
+  return gaps.length ? null : traffic(samples);
+}
+
+/** R1: connections near capacity twice in a row, and at least one refused. */
+export function connectionPressure(input: View): Signal[] {
+  const { usedPct, rejected } = input.limits;
+  const { samples } = currentSamples(input, 'db');
+  const ratio = ({ data }: Of<'db'>) => data.used / data.capacity;
+  const pairs = samples.slice(1).flatMap((second, index) => {
+    const first = samples[index];
+    if (!first || time(second) - time(first) !== MINUTE) return [];
+    const refused = first.data.rejected + second.data.rejected;
+    return Math.min(ratio(first), ratio(second)) >= usedPct / 100 &&
+      refused >= rejected
+      ? [{ pair: [first, second], refused }]
+      : [];
+  });
+  const latest = pairs.at(-1);
+  if (!latest) return [];
+  return [
+    {
+      resource: latest.pair[0]?.service ?? '',
+      facts: {
+        observed: {
+          usedRatios: latest.pair.map(ratio),
+          rejected: latest.refused,
+        },
+        limits: { usedPct, rejected },
+      },
+      evidence: latest.pair,
+    },
+  ];
+}
+
+/** R2: gateway errors that carry no answer from the origin. */
+export function noOriginAnswer(input: View): Signal[] {
+  const { requests, gatewayErrors, gatewayPct } = input.limits;
+  const { samples, gaps } = currentSamples(input, 'proxy');
+  const { total, gateway } = traffic(samples);
+  const [first] = samples;
+  if (
+    !first ||
+    gaps.length ||
+    total < requests ||
+    gateway < gatewayErrors ||
+    gateway / total < gatewayPct / 100
+  ) {
+    return [];
+  }
+  return [
+    {
+      resource: first.service,
+      facts: {
+        observed: {
+          total,
+          gatewayNoOrigin: gateway,
+          gatewayRate: gateway / total,
+        },
+        limits: { requests, gatewayErrors, gatewayPct },
+      },
+      evidence: samples,
+    },
+  ];
+}
+
+/** R3: one workload stopping again and again without a plan. */
+export function repeatedExits(input: View): Signal[] {
+  const { exits: limit } = input.limits;
+  const unplanned = ofKind(input.current, 'exit').filter(
+    ({ data }) => data.exitCode !== 0 && data.planned === false,
+  );
+  return groups(unplanned, ({ data }) => data.workload)
+    .filter(([, exits]) => exits.length >= limit)
+    .map(([resource, exits]) => ({
+      resource,
+      facts: {
+        observed: {
+          exits: exits.length,
+          exitCodes: [...new Set(exits.map(({ data }) => data.exitCode))],
+        },
+        limits: { exits: limit },
+      },
+      evidence: exits,
+    }));
+}
+
+/** R4: one mount short of space in each of the last three minutes. */
+export function diskSpace(input: View): Signal[] {
+  const { freePct } = input.limits;
+  return groups(ofKind(input.current, 'disk'), ({ data }) => data.mount)
+    .map(([resource]) => ({ resource, ...mountSamples(input, resource) }))
+    .filter(
+      ({ samples, gaps }) =>
+        !gaps.length && samples.every(({ data }) => data.freePct <= freePct),
+    )
+    .map(({ resource, samples }) => ({
+      resource,
+      facts: {
+        observed: { freePct: samples.map(({ data }) => data.freePct) },
+        limits: { freePct },
+      },
+      evidence: samples,
+    }));
+}
+
+const mountSamples = ({ end, current }: View, mount: string) =>
+  perMinute(
+    'disk',
+    ofKind(current, 'disk').filter(({ data }) => data.mount === mount),
+    end - 3 * MINUTE,
+    end,
+  );
+
+/** R5: more errors since the last release. Closeness in time, not a cause. */
+export const errorsAfterRelease = (input: View): Signal[] =>
+  compareRelease(input).signals;
+
+function compareRelease(input: View): { signals: Signal[]; gaps: Gap[] } {
+  const { end, since, history, limits } = input;
+  const unknown = (reason: Gap['reason'], kind: Kind = 'deploy') => ({
+    signals: [],
+    gaps: [{ reason, kind }],
+  });
+  const clear = { signals: [], gaps: [] };
+
+  const now = currentSamples(input, 'proxy');
+  if (now.gaps.length) return { signals: [], gaps: now.gaps };
+  const after = traffic(now.samples);
+  // Without errors now, no release can matter, known or not.
+  if (
+    after.total < limits.requests ||
+    after.errorRate < limits.releaseErrorPct / 100
+  ) {
+    return clear;
+  }
+
+  const deploys = ofKind(history, 'deploy').filter(
+    ({ data }) => data.status === 'success',
+  );
+  const deploy = deploys.at(-1);
+  if (!deploy) return unknown('no_recent_deploy');
+  const deployedAt = time(deploy);
+  if (deployedAt > end - 5 * MINUTE) return unknown('deploy_too_recent');
+  if (deployedAt < Math.max(end - 10 * MINUTE, since)) {
+    return unknown('no_recent_deploy');
+  }
+
+  const deployMinute = deployedAt - (deployedAt % MINUTE);
+  const baselineStart = deployMinute - 10 * MINUTE;
+  if (deploys.some((it) => it !== deploy && time(it) >= baselineStart)) {
+    return unknown('overlapping_deploys');
+  }
+  const baseline = perMinute(
+    'proxy',
+    ofKind(history, 'proxy'),
+    baselineStart,
+    deployMinute,
+  );
+  if (baseline.gaps.length) return { signals: [], gaps: baseline.gaps };
+  const before = traffic(baseline.samples);
+  if (before.total < limits.requests) {
+    return unknown('low_baseline_traffic', 'proxy');
+  }
+
+  // Whole numbers, because subtracting two rates rounds: 17 / 300 - 8 / 300 < 0.03.
+  const [e1, t1, e0, t0] = [
+    after.errors,
+    after.total,
+    before.errors,
+    before.total,
+  ].map(BigInt) as [bigint, bigint, bigint, bigint];
+  const increased =
+    100n * (e1 * t0 - e0 * t1) >=
+      BigInt(limits.releaseIncreasePoints) * t1 * t0 &&
+    e1 * t0 >= BigInt(limits.releaseIncreaseFactor) * e0 * t1;
+  if (!increased) return clear;
+
+  const signal: Signal = {
+    resource: deploy.service,
+    facts: {
+      observed: {
+        release: deploy.data.release,
+        total: after.total,
+        errors: after.errors,
+        errorRate: after.errorRate,
+        baselineTotal: before.total,
+        baselineErrors: before.errors,
+        baselineErrorRate: before.errorRate,
+      },
+      limits: {
+        requests: limits.requests,
+        releaseErrorPct: limits.releaseErrorPct,
+        releaseIncreasePoints: limits.releaseIncreasePoints,
+        releaseIncreaseFactor: limits.releaseIncreaseFactor,
+      },
+    },
+    evidence: [...baseline.samples, deploy, ...now.samples],
+  };
+  return { signals: [signal], gaps: [] };
+}
+
+/** For each rule, what is absent before "no signal" may be read as "clear". */
+export const GAPS = {
+  R1: (input: View) => currentSamples(input, 'db').gaps,
+  R2: (input: View) => currentSamples(input, 'proxy').gaps,
+  // Exits arrive only when something stops, so silence may be a dead source.
+  R3: (input: View, workload: string): Gap[] => {
+    const possible = ofKind(input.current, 'exit').filter(
+      ({ data }) =>
+        data.workload === workload &&
+        data.exitCode !== 0 &&
+        data.planned !== true,
+    );
+    const undecided =
+      possible.length >= input.limits.exits &&
+      possible.some(({ data }) => data.planned === null);
+    return [
+      ...(undecided
+        ? [{ reason: 'intent_unknown', kind: 'exit' } as const]
+        : []),
+      { reason: 'no_heartbeat', kind: 'exit' },
+    ];
+  },
+  R4: (input: View, mount: string) => mountSamples(input, mount).gaps,
+  R5: (input: View) => compareRelease(input).gaps,
+};
+
+const groups = <T>(items: T[], key: (item: T) => string): [string, T[]][] => [
+  ...Map.groupBy(items, key),
+];
