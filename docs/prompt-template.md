@@ -1,7 +1,7 @@
 # Prompt template
 
 For build, review and repair tasks. Delete lines that add nothing. Ready-made prompts for
-each phase are in `AI-SRE/prompts/`; use this for everything else.
+each phase are in `temp/prompts/`; use this for everything else.
 
 ```text
 Goal: <one observable outcome>
@@ -30,7 +30,7 @@ Report: commands run and their real results, changed paths, what is untested, ro
 ```text
 Goal: A repeated event delivery is stored once.
 Scope: P1 / F09 / AT09
-Read first: AI-SRE/phase-P1.tex, AI-SRE/contracts/event.schema.json, src/events/
+Read first: temp/phase-P1.tex, contracts/event.schema.json, src/events/
 Out of scope: rate limiting, other event kinds
 
 Task:

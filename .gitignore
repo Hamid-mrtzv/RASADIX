@@ -1,7 +1,5 @@
-# Specification kit: local only, except the contracts and fixtures CI needs
-/AI-SRE/*
-!/AI-SRE/contracts/
-!/AI-SRE/fixtures/
+# Specification kit: local only (design docs, LaTeX, PDFs, prompts, trackers)
+/temp/
 
 # Third-party skills: restored from skills-lock.json, see docs/skills.md
 /.claude/skills/

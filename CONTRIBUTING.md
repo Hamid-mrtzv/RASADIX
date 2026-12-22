@@ -14,7 +14,7 @@ Phases run in order, P0 to P5. Finish one before starting the next.
    The session that wrote the code does not approve it.
 7. **Repair** confirmed findings only, each with a failing test first.
 8. **Merge** by squash once the maintainer approves. The PR title becomes the commit subject.
-9. **Record** the evidence in `features.csv`. The maintainer marks the row `verified`.
+9. **Record** the evidence in `temp/features.csv`. The maintainer marks the row `verified`.
 
 A phase is done when all six of its features are verified. Data exposure or a way to
 execute commands blocks a release at any percentage.
