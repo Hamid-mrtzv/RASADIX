@@ -61,6 +61,22 @@ source_cli disable smoke
 [ "$(post "$token")" = 401 ] || fail "a disabled source still works"
 pass "sources: add, send, repeat, rotate, database loss, disable"
 
+user_cli() { compose exec -T app node dist/src/web/cli.js "$@"; }
+login_password=$(user_cli add smoke --role viewer)
+page=$(curl -s -i -m 10 "$url/login")
+cookie=$(printf '%s' "$page" | sed -n 's/^Set-Cookie: \([^;]*\).*/\1/p')
+csrf=$(printf '%s' "$page" | sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p')
+session=$(curl -s -i -m 10 "$url/session" -H "Cookie: $cookie" \
+  --data-urlencode "csrf=$csrf" --data-urlencode login=smoke \
+  --data-urlencode "password=$login_password" | sed -n 's/^Set-Cookie: \([^;]*\).*/\1/p')
+[ -n "$session" ] || fail "a new user could not log in"
+sources=$(curl -s -m 10 "$url/sources" -H "Cookie: $session")
+case $sources in *'data-source="smoke"'*) ;; *) fail "the sources page is empty" ;; esac
+user_cli disable smoke
+status=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$url/v1/incidents" -H "Cookie: $session")
+[ "$status" = 401 ] || fail "a disabled user is still signed in"
+pass "users: add, log in, read a page, disable"
+
 container=$(compose ps -q app)
 started=$(docker inspect -f '{{.State.StartedAt}}' "$container")
 for failure in stop pause; do
@@ -118,6 +134,7 @@ visible=$(compose logs 2>&1 && docker image inspect "$image" && docker history -
 case $visible in
   *"$POSTGRES_PASSWORD"*) fail "password found in the logs or the image" ;;
   *"$token"* | *"$old_token"*) fail "source token found in the logs" ;;
+  *"$login_password"* | *"${session#*=}"*) fail "login secret found in the logs" ;;
   *"Database check failed"*) ;;
   *) fail "app logs do not explain why it was not ready" ;;
 esac

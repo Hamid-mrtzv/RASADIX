@@ -75,3 +75,7 @@ _Avoid_: AI diagnosis, answer
 **Operator**:
 A person who can acknowledge, close and give feedback on an **Incident**. A viewer can only read.
 _Avoid_: User, admin
+
+**Feedback**:
+An **Operator**'s opinion on whether the **Findings** were right. It is kept beside them and changes nothing.
+_Avoid_: Correction, override

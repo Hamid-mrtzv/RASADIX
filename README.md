@@ -15,9 +15,18 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P2. The app stores events from known sources, runs the five rules every
-minute and keeps the resulting incidents. Pages, reports and notifications are not built
-yet, so incidents are only visible in the database; the diagram is the target.
+**Status:** phase P3. The app stores events from known sources, runs the five rules every
+minute, and shows each incident with its evidence and a fixed report. Notifications and
+the optional model are not built yet; the diagram is the target.
+
+## See it
+
+With Docker, Node and pnpm, this replays three problems and prints a login for each role.
+It needs no network once the packages and the PostgreSQL image are there, and keeps nothing:
+
+```sh
+pnpm install --frozen-lockfile && pnpm build && pnpm demo
+```
 
 ## Run it
 
@@ -77,6 +86,31 @@ After an outage the app catches up on 30 minutes at most. Data up to two minutes
 corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`
 and run `docker compose up -d` to stop detection and keep receiving events.
 
+## Pages
+
+Add people with a role. The password is generated and printed once.
+
+```sh
+docker compose exec app node dist/src/web/cli.js add sara --role operator
+```
+
+`reset <login>` replaces the password and signs the person out everywhere. `disable <login>`
+takes effect on the next request. Then open <http://127.0.0.1:3100>. For any other address,
+put an HTTPS proxy in front: browsers do not keep the session cookie over plain HTTP.
+
+| Path | Shows |
+|---|---|
+| `/` | Incidents, newest first, by state and service |
+| `/incidents/<id>` | The report, evidence, what is unknown, and the history |
+| `/sources` | When each source last reported, and how far detection has come |
+
+A viewer can only read. An operator can also acknowledge, close with a reason, and say
+whether the rules were right. Feedback is stored in the history and never changes a finding.
+A form from an outdated page is refused, so nobody overwrites a colleague's decision.
+
+The same data is under `/v1/incidents` as JSON, with the same session. Sessions last 12
+hours. Times are shown for Tehran and stored in UTC.
+
 ## Adapters
 
 `adapters/` turns Traefik access logs and Dokploy build notifications into events. Nothing
@@ -86,13 +120,13 @@ backend from an app that returned 502.
 
 ## Develop
 
-You need Node 24 or newer and pnpm.
+You need Node 24.7 or newer and pnpm.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build          # generates the Prisma client and type-checks
 pnpm test           # unit and contract tests; build first
-pnpm test:db        # intake, scans and incidents against a throwaway PostgreSQL in Docker
+pnpm test:db        # intake, scans, incidents and pages against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
 pnpm smoke          # real stack in Docker: migrations, database loss, bad settings
 ```
