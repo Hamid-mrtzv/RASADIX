@@ -69,7 +69,7 @@ export async function compare(model: Model): Promise<Compared[]> {
 // The columns of the pilot scorecard. A person fills in the empty ones.
 if (import.meta.main) {
   console.log(
-    'incident_id,mode,rule_version,model_version,truth,predicted,coverage,seconds_to_evidence,first_check_helpful,evidence_error,fallback,cost,currency,reviewer,notes',
+    'incident_id,mode,rule_version,model_version,truth,predicted,coverage,seconds_to_evidence,first_check_helpful,evidence_error,fallback,cost,currency,reviewer,notes,data',
   );
   for (const row of await compare(fake)) {
     const cells = [
@@ -83,6 +83,7 @@ if (import.meta.main) {
       row.fallback,
       ...['', '', ''],
       `"${row.steps.join(' ')}"`,
+      'synthetic',
     ];
     console.log(cells.join(','));
   }
