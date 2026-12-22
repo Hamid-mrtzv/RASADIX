@@ -3,6 +3,7 @@
     "target": "ES2024",
     "module": "NodeNext",
     "rootDir": ".",
+    "resolveJsonModule": true,
     "outDir": "dist",
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -10,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "test"]
+  "include": ["adapters", "src", "test"]
 }

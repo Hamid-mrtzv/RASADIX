@@ -10,6 +10,7 @@ FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
+COPY contracts ./contracts
 COPY src ./src
 RUN pnpm build
 
@@ -22,7 +23,7 @@ FROM node:24.24.0-alpine AS app
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=production-deps /app/node_modules ./node_modules
-COPY --from=build /app/dist/src ./dist/src
+COPY --from=build /app/dist ./dist
 COPY package.json ./
 USER node
 EXPOSE 3100

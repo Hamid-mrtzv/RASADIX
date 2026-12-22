@@ -8,6 +8,14 @@ The language of evidence-first incident investigation.
 An authenticated sender allowed to report certain event kinds for certain services and environments.
 _Avoid_: Agent, client, integration
 
+**Scope**:
+The one environment, and the services and event kinds, a **Source** may report.
+_Avoid_: Permission, role
+
+**Adapter**:
+Code that runs beside the monitored stack and turns its raw signals into **Events**.
+_Avoid_: Agent, collector
+
 **Event**:
 One sanitized fact from a **Source**: a proxy or database summary for one minute, a disk sample, an exit, or a deploy.
 _Avoid_: Log, message, metric

@@ -15,8 +15,8 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P0, the runnable base: app, private database, migrations, health checks
-and CI. Event ingest, detection and reports are not built yet; the diagram is the target.
+**Status:** phase P1. The app receives, checks and stores events from known sources.
+Detection and reports are not built yet; the diagram is the target.
 
 ## Run it
 
@@ -31,6 +31,39 @@ curl http://127.0.0.1:3100/ready
 `/live` says the process is running. `/ready` also needs the database, and returns 503
 without it. `docker compose down` stops everything and keeps the data.
 
+## Send events
+
+Register a source, limited to one environment and the services and kinds it may report. The
+token is printed once.
+
+```sh
+docker compose exec app node dist/src/sources/cli.js add web-proxy --env stage --service orders --kind proxy
+```
+
+`rotate <id>` replaces the token and `disable <id>` revokes it. Then send one event per
+request; [the schema](contracts/event.schema.json) has the format:
+
+```sh
+curl http://127.0.0.1:3100/v1/events -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"v":1,"id":"px-1","kind":"proxy","service":"orders","env":"stage","at":"'"$(date -u +%Y-%m-%dT%H:%M:00Z)"'","data":{"total":100,"errors":2,"upstream5xx":1,"gatewayNoOrigin":1}}'
+```
+
+| Status | Meaning |
+|---|---|
+| 202, 200 | Stored, or already stored with the same content |
+| 400, 413 | Not valid JSON or not a valid event, or above 16 KB |
+| 401, 403 | Unknown or disabled token, or an event outside the source's scope |
+| 409 | The ID has other content, or that minute is already reported |
+| 422 | Counts that do not add up, or a time outside the last 30 minutes |
+| 429 | More than 10 events per second for one source |
+| 503 | Not stored: the database did not answer. Send the same event again |
+
+`adapters/` turns Traefik access logs and Dokploy build notifications into events. Nothing
+runs them yet. Traefik needs `accesslog.format=json` and
+`accesslog.fields.headers.names.Date=keep`: without that header, its log cannot tell a dead
+backend from an app that returned 502.
+
 ## Develop
 
 You need Node 24 or newer and pnpm.
@@ -39,6 +72,7 @@ You need Node 24 or newer and pnpm.
 pnpm install --frozen-lockfile
 pnpm build          # generates the Prisma client and type-checks
 pnpm test           # unit and contract tests; build first
+pnpm test:db        # event intake against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
 pnpm smoke          # real stack in Docker: migrations, database loss, bad settings
 ```

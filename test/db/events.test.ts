@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, test } from 'node:test';
+import { type INestApplication, Logger } from '@nestjs/common';
+import { createApp } from '../../src/app.js';
+import { createDatabase } from '../../src/database.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import {
+  addSource,
+  disableSource,
+  rotateToken,
+} from '../../src/sources/sources.js';
+
+const CANARY = 'TEST_CANARY_NEVER_STORE';
+const databaseUrl = process.env.DATABASE_URL ?? '';
+const logs: string[] = [];
+let now: Date;
+let db: PrismaClient;
+let app: INestApplication;
+let url: string;
+let token: string;
+
+const proxy = {
+  v: 1,
+  id: 'px-1044',
+  kind: 'proxy',
+  service: 'orders',
+  env: 'stage',
+  at: '2026-12-01T10:44:00Z',
+  data: { total: 100, errors: 22, upstream5xx: 18, gatewayNoOrigin: 4 },
+};
+const samples = [
+  proxy,
+  {
+    ...proxy,
+    id: 'b',
+    kind: 'db',
+    data: { used: 9, capacity: 10, rejected: 0 },
+  },
+  { ...proxy, id: 'c', kind: 'disk', data: { mount: 'root', freePct: 7.5 } },
+  {
+    ...proxy,
+    id: 'd',
+    kind: 'exit',
+    data: { workload: 'api', exitCode: 137, planned: null },
+  },
+  {
+    ...proxy,
+    id: 'e',
+    kind: 'deploy',
+    data: { release: 'r-1', status: 'success' },
+  },
+];
+const allKinds = {
+  env: 'stage',
+  services: ['orders'],
+  kinds: ['proxy', 'db', 'exit', 'disk', 'deploy'],
+};
+
+const sendRaw = (body: string, bearer = token) =>
+  fetch(`${url}/v1/events`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${bearer}`,
+    },
+    body,
+  });
+async function send(body: unknown, bearer = token) {
+  const response = await sendRaw(JSON.stringify(body), bearer);
+  const { status, headers } = response;
+  return { status, headers, body: await response.json() };
+}
+async function expectError(
+  sent: ReturnType<typeof send>,
+  status: number,
+  error: string,
+) {
+  const result = await sent;
+  assert.deepEqual([result.status, result.body.error], [status, error]);
+  assert.match(result.body.requestId, /^[0-9a-f-]{36}$/);
+  return result;
+}
+
+before(async () => {
+  db = createDatabase(databaseUrl);
+  const record = (...parts: unknown[]) => {
+    logs.push(parts.map(String).join(' '));
+  };
+  Logger.overrideLogger({
+    log: record,
+    warn: record,
+    error: record,
+    fatal: record,
+  });
+  app = await createApp({ port: 0, databaseUrl }, () => now);
+  await app.listen(0, '127.0.0.1');
+  url = await app.getUrl();
+});
+after(async () => {
+  await app?.close();
+  await db?.$disconnect();
+});
+beforeEach(async () => {
+  // A minute later than the sample, and a fresh source with a full rate limit.
+  now = new Date('2026-12-01T10:45:10Z');
+  await db.event.deleteMany();
+  await db.source.deleteMany();
+  token = await addSource(db, `s-${crypto.randomUUID()}`, allKinds);
+});
+
+test('AT07 a token only works for its own services, environment and kinds', async () => {
+  const other = await addSource(db, 'billing-proxy', {
+    env: 'stage',
+    services: ['billing'],
+    kinds: ['proxy'],
+  });
+  await expectError(send(proxy, other), 403, 'out_of_scope');
+  const billing = { ...proxy, service: 'billing' };
+  await expectError(
+    send({ ...billing, env: 'prod' }, other),
+    403,
+    'out_of_scope',
+  );
+  await expectError(
+    send({ ...samples[1], service: 'billing' }, other),
+    403,
+    'out_of_scope',
+  );
+  assert.equal((await send(billing, other)).status, 202);
+  assert.equal(await db.event.count(), 1);
+});
+
+test('AT07 unknown, rotated and disabled tokens are refused', async () => {
+  await expectError(send(proxy, 'wrong'), 401, 'unauthorized');
+  const anonymous = await fetch(`${url}/v1/events`, { method: 'POST' });
+  assert.equal(anonymous.status, 401);
+
+  const old = await addSource(db, 'rotating', allKinds);
+  const fresh = await rotateToken(db, 'rotating');
+  await expectError(send(proxy, old), 401, 'unauthorized');
+  assert.equal((await send(proxy, fresh)).status, 202);
+  await disableSource(db, 'rotating');
+  await expectError(send(proxy, fresh), 401, 'unauthorized');
+});
+
+test('AT08 all five kinds are stored and the source is marked as seen', async () => {
+  for (const sample of samples) {
+    const { status, body } = await send(sample);
+    assert.deepEqual(
+      [status, body],
+      [202, { id: sample.id, status: 'accepted' }],
+    );
+  }
+  const rows = await db.event.findMany({ orderBy: { pk: 'asc' } });
+  assert.deepEqual(
+    rows.map((row) => row.payload),
+    samples.map((sample) => sample.data),
+  );
+  assert.deepEqual(rows[0]?.at, new Date(proxy.at));
+  const [source] = await db.source.findMany();
+  assert.deepEqual(source?.lastSeenAt, now);
+});
+
+test('AT08 the negative samples get their documented status', async () => {
+  const negative = JSON.parse(readFileSync('fixtures/negative.json', 'utf8'));
+  for (const { expected, payload } of negative) {
+    await expectError(
+      send(payload),
+      expected,
+      expected === 422 ? 'inconsistent_counts' : 'invalid_event',
+    );
+  }
+  await expectError(
+    send({ ...proxy, data: { ...proxy.data, total: '100' } }),
+    400,
+    'invalid_event',
+  );
+  await expectError(
+    send({ ...proxy, at: '2026-12-01T10:59:00Z' }),
+    422,
+    'time_range',
+  );
+  assert.equal(await db.event.count(), 0);
+});
+
+test('AT08 bodies above 16 KB are refused', async () => {
+  await expectError(
+    send({ ...proxy, extra: 'x'.repeat(16 * 1024) }),
+    413,
+    'too_large',
+  );
+});
+
+test('AT09 ten simultaneous copies make one row', async () => {
+  const results = await Promise.all(
+    Array.from({ length: 10 }, () => send(proxy)),
+  );
+  assert.deepEqual(results.map(({ status }) => status).sort(), [
+    ...Array(9).fill(200),
+    202,
+  ]);
+  assert.ok(results.every(({ body }) => body.id === proxy.id));
+  assert.equal(await db.event.count(), 1);
+});
+
+test('AT09 the same content in another key order is a duplicate', async () => {
+  await send(proxy);
+  const data = Object.fromEntries(Object.entries(proxy.data).reverse());
+  const { status, body } = await send({ ...proxy, data });
+  assert.deepEqual(
+    [status, body],
+    [200, { id: proxy.id, status: 'duplicate' }],
+  );
+});
+
+test('AT09 reusing an ID for other content is a conflict', async () => {
+  await send(proxy);
+  const changed = { ...proxy, data: { ...proxy.data, total: 101 } };
+  await expectError(send(changed), 409, 'id_conflict');
+  assert.deepEqual((await db.event.findFirst())?.payload, proxy.data);
+});
+
+test('AT09 one minute cannot be counted twice, even by another source', async () => {
+  const other = await addSource(db, 'second-proxy', allKinds);
+  await send(proxy);
+  await expectError(send({ ...proxy, id: 'again' }), 409, 'slot_conflict');
+  await expectError(send(proxy, other), 409, 'slot_conflict');
+  // Another mount is another slot, and exits have none.
+  for (const sample of [samples[2], samples[3]]) {
+    assert.equal((await send(sample)).status, 202);
+  }
+  const varLib = { mount: 'var', freePct: 50 };
+  assert.equal(
+    (await send({ ...samples[2], id: 'c2', data: varLib })).status,
+    202,
+  );
+  assert.equal((await send(samples[3], other)).status, 202);
+});
+
+test('allows 10 events per second for each key', async () => {
+  for (let sent = 0; sent < 10; sent++) {
+    assert.notEqual((await send(proxy)).status, 429);
+  }
+  const limited = await expectError(send(proxy), 429, 'rate_limited');
+  assert.equal(limited.headers.get('retry-after'), '1');
+  const other = await addSource(db, 'unhurried', allKinds);
+  assert.notEqual((await send(proxy, other)).status, 429);
+  now = new Date(now.getTime() + 1000);
+  assert.equal((await send(proxy)).status, 200);
+});
+
+test('AT10 the canary and tokens reach no response, log or row', async () => {
+  const bodies = [
+    // The JSON parser quotes a few characters around the mistake.
+    '{"a":CANARY}',
+    `{"id": "${CANARY}`,
+    JSON.stringify({ ...proxy, extra: CANARY }),
+    JSON.stringify({ ...proxy, [CANARY]: 1 }),
+    JSON.stringify({ ...proxy, data: { ...proxy.data, note: CANARY } }),
+    JSON.stringify({ ...proxy, service: CANARY }),
+    JSON.stringify({ ...proxy, extra: CANARY.repeat(1000) }),
+  ];
+  for (const body of bodies) {
+    const response = await sendRaw(body);
+    assert.ok(response.status >= 400, String(response.status));
+    assert.doesNotMatch(await response.text(), /CANARY/);
+  }
+  await send(proxy, CANARY);
+  const stored = JSON.stringify(
+    [await db.event.findMany(), await db.source.findMany()],
+    (_, value) => (typeof value === 'bigint' ? String(value) : value),
+  );
+  assert.ok(logs.length > 0);
+  for (const secret of ['CANARY', token]) {
+    assert.ok(!logs.join('\n').includes(secret));
+    assert.ok(!stored.includes(secret));
+  }
+});

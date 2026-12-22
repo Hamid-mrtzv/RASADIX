@@ -40,3 +40,13 @@ test('reports not ready within 5 seconds, without details', async () => {
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { status: 'unavailable' });
 });
+
+test('accepts no event while the database does not answer', async () => {
+  const response = await fetch(`${baseUrl}/v1/events`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer any' },
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'unavailable');
+});

@@ -39,6 +39,28 @@ compose run --rm -T migrate node_modules/.bin/prisma migrate diff --exit-code \
   fail "migrations do not match schema.prisma"
 pass "migrations match schema.prisma"
 
+source_cli() { compose exec -T app node dist/src/sources/cli.js "$@"; }
+# post <token>: sends the same event each time and prints the status code.
+event="{\"v\":1,\"id\":\"smoke-1\",\"kind\":\"proxy\",\"service\":\"orders\",\"env\":\"stage\",\"at\":\"$(date -u +%Y-%m-%dT%H:%M:00Z)\",\"data\":{\"total\":1,\"errors\":0,\"upstream5xx\":0,\"gatewayNoOrigin\":0}}"
+post() {
+  curl -s -o /dev/null -m 10 -w '%{http_code}' "$url/v1/events" \
+    -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -d "$event"
+}
+token=$(source_cli add smoke --env stage --service orders --kind proxy)
+[ "$(post "$token")" = 202 ] || fail "a valid event was not accepted"
+[ "$(post "$token")" = 200 ] || fail "a repeated event was not a duplicate"
+old_token=$token
+token=$(source_cli rotate smoke)
+[ "$(post "$old_token")" = 401 ] || fail "a rotated token still works"
+compose pause db >/dev/null 2>&1
+[ "$(post "$token")" = 503 ] || fail "an event was answered without the database"
+compose unpause db >/dev/null 2>&1
+expect /ready 200
+[ "$(post "$token")" = 200 ] || fail "the event was lost"
+source_cli disable smoke
+[ "$(post "$token")" = 401 ] || fail "a disabled source still works"
+pass "sources: add, send, repeat, rotate, database loss, disable"
+
 container=$(compose ps -q app)
 started=$(docker inspect -f '{{.State.StartedAt}}' "$container")
 for failure in stop pause; do
@@ -52,7 +74,7 @@ for failure in stop pause; do
 done
 [ "$started" = "$(docker inspect -f '{{.State.StartedAt}}' "$container")" ] ||
   fail "app restarted while the database was down"
-[ "$(sql "SELECT count(*) FROM source")" = 1 ] || fail "data was lost"
+[ "$(sql "SELECT count(*) FROM event")" = 1 ] || fail "data was lost"
 pass "app never restarted and data survived"
 
 expect /ready 200 # leaves an idle connection open, which a frozen database never closes
@@ -85,7 +107,8 @@ image=$(docker inspect -f '{{.Image}}' "$container")
 visible=$(compose logs 2>&1 && docker image inspect "$image" && docker history --no-trunc "$image")
 case $visible in
   *"$POSTGRES_PASSWORD"*) fail "password found in the logs or the image" ;;
+  *"$token"* | *"$old_token"*) fail "source token found in the logs" ;;
   *"Database check failed"*) ;;
   *) fail "app logs do not explain why it was not ready" ;;
 esac
-pass "database is private and the password is not in logs or the image"
+pass "database is private and no secret is in the logs or the image"

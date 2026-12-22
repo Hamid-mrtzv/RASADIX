@@ -15,5 +15,28 @@ model Source {
   disabledAt DateTime? @map("disabled_at") @db.Timestamptz
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz
 
+  events     Event[]
+
   @@map("source")
+}
+
+/// One sanitized fact from a source. The raw request body is never stored.
+model Event {
+  pk         BigInt   @id @default(autoincrement())
+  sourceId   String   @map("source_id")
+  externalId String   @map("external_id")
+  service    String
+  env        String
+  kind       String
+  at         DateTime @db.Timestamptz
+  receivedAt DateTime @map("received_at") @db.Timestamptz
+  payload    Json     @map("payload_json")
+  digest     String
+  /// Set for per-minute samples only, so one minute is never counted twice.
+  slotKey    String?  @unique @map("slot_key")
+  source     Source   @relation(fields: [sourceId], references: [id])
+
+  @@unique([sourceId, externalId])
+  @@index([env, service, kind, at(sort: Desc)])
+  @@map("event")
 }

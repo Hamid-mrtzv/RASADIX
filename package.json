@@ -12,6 +12,7 @@
     "lint": "biome ci .",
     "format": "biome check --write .",
     "test": "node --test \"dist/test/*.test.js\"",
+    "test:db": "sh test/db.sh",
     "smoke": "sh test/smoke.sh"
   },
   "dependencies": {

@@ -1,20 +1,26 @@
 import 'reflect-metadata';
 import {
+  Body,
   Controller,
   Get,
-  type INestApplication,
+  Headers,
+  HttpStatus,
   Inject,
   Logger,
   Module,
   type OnModuleDestroy,
-  ServiceUnavailableException,
+  Post,
+  Res,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { PrismaPg } from '@prisma/adapter-pg';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Config } from './config.js';
+import { createDatabase } from './database.js';
+import { ErrorFilter } from './errors.js';
+import { Intake } from './events/intake.js';
 import { PrismaClient } from './generated/prisma/client.js';
 
-const DATABASE_TIMEOUT_MS = 2000;
+type Reply = { status(code: number): unknown };
 
 @Controller()
 class HealthController implements OnModuleDestroy {
@@ -28,14 +34,15 @@ class HealthController implements OnModuleDestroy {
   }
 
   @Get('ready')
-  async ready() {
+  async ready(@Res({ passthrough: true }) reply: Reply) {
     try {
       await this.db.$queryRaw`SELECT 1`;
     } catch (error) {
       // Driver messages name the host, never the password. The last line is the reason.
       const reason = (error as Error).message.split('\n').at(-1);
       this.logger.warn(`Database check failed: ${reason}`);
-      throw new ServiceUnavailableException({ status: 'unavailable' });
+      reply.status(HttpStatus.SERVICE_UNAVAILABLE);
+      return { status: 'unavailable' };
     }
     return { status: 'ok' };
   }
@@ -45,20 +52,45 @@ class HealthController implements OnModuleDestroy {
   }
 }
 
+@Controller('v1/events')
+class EventsController {
+  constructor(@Inject(Intake) private readonly intake: Intake) {}
+
+  @Post()
+  async receive(
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) reply: Reply,
+  ) {
+    const receipt = await this.intake.receive(authorization ?? '', body);
+    reply.status(
+      receipt.status === 'accepted' ? HttpStatus.ACCEPTED : HttpStatus.OK,
+    );
+    return receipt;
+  }
+}
+
 @Module({})
 class AppModule {}
 
-export function createApp(config: Config): Promise<INestApplication> {
-  const db = new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: config.databaseUrl,
-      connectionTimeoutMillis: DATABASE_TIMEOUT_MS,
-      query_timeout: DATABASE_TIMEOUT_MS,
-    }),
-  });
-  return NestFactory.create({
-    module: AppModule,
-    controllers: [HealthController],
-    providers: [{ provide: PrismaClient, useValue: db }],
-  });
+/** `clock` is replaceable so tests can run at a fixed time. */
+export async function createApp(
+  config: Config,
+  clock = () => new Date(),
+): Promise<NestExpressApplication> {
+  const db = createDatabase(config.databaseUrl);
+  const app = await NestFactory.create<NestExpressApplication>(
+    {
+      module: AppModule,
+      controllers: [HealthController, EventsController],
+      providers: [
+        { provide: PrismaClient, useValue: db },
+        { provide: Intake, useValue: new Intake(db, clock) },
+      ],
+    },
+    { bodyParser: false },
+  );
+  app.useBodyParser('json', { limit: '16kb' });
+  app.useGlobalFilters(new ErrorFilter());
+  return app;
 }

@@ -1,0 +1,64 @@
+import { randomUUID } from 'node:crypto';
+import {
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  Logger,
+} from '@nestjs/common';
+
+/** A refusal with a short, fixed code. Never put request content in the code. */
+export class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+const CODES: Record<number, string> = {
+  400: 'invalid_json',
+  404: 'not_found',
+  413: 'too_large',
+};
+
+/**
+ * Answers every failure with a code and a request ID. Framework and parser
+ * messages quote the request body, so they are neither sent nor logged.
+ */
+@Catch()
+export class ErrorFilter implements ExceptionFilter {
+  private readonly logger = new Logger('Request');
+
+  catch(error: unknown, host: ArgumentsHost) {
+    const { status, code } = describe(error);
+    const requestId = randomUUID();
+    const line = `${status} ${code} request=${requestId}`;
+    if (status < 500) this.logger.warn(line);
+    else this.logger.error(`${line} cause=${causeOf(error)}`);
+
+    const response = host.switchToHttp().getResponse();
+    if (status === 429) response.setHeader('Retry-After', '1');
+    response.status(status).json({ error: code, requestId });
+  }
+}
+
+function describe(error: unknown): { status: number; code: string } {
+  if (error instanceof RequestError) return error;
+  const status =
+    error instanceof HttpException
+      ? error.getStatus()
+      : Number((error as { status?: unknown })?.status);
+  if (status >= 400 && status < 500) {
+    return { status, code: CODES[status] ?? 'bad_request' };
+  }
+  return { status: 500, code: 'internal' };
+}
+
+// The class and code only: Prisma messages can include query arguments.
+function causeOf(error: unknown): string {
+  const cause = (error as Error)?.cause ?? error;
+  const { name, code } = Object(cause);
+  return `${name ?? 'unknown'}${code ? `:${code}` : ''}`;
+}
