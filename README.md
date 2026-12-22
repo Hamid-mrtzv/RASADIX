@@ -105,7 +105,9 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 | `/sources` | When each source last reported, and how far detection has come |
 
 A viewer can only read. An operator can also acknowledge, close with a reason, and say
-whether the rules were right. Feedback is stored in the history and never changes a finding.
+whether the rules were right. An incident with
+repeated exits (R3) never gets a hint to close, because silence does not prove a restart loop
+ended. Feedback is stored in the history and never changes a finding.
 A form from an outdated page is refused, so nobody overwrites a colleague's decision.
 
 The same data is under `/v1/incidents` as JSON, with the same session. Sessions last 12

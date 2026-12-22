@@ -82,7 +82,9 @@ export async function checkPassword(
   login: string,
   password: string,
 ) {
-  const user = await db.user.findUnique({ where: { login } });
+  const user = NAME.test(login)
+    ? await db.user.findUnique({ where: { login } })
+    : null;
   const [salt = '', key = ''] = (user?.passwordHash ?? NOBODY).split('.');
   const actual = await argon2id(password, Buffer.from(salt, 'base64url'));
   const correct = timingSafeEqual(actual, Buffer.from(key, 'base64url'));

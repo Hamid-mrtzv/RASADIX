@@ -111,19 +111,20 @@ export function listPage(
 ${
   items.length
     ? html`<div class="scroll"><table>
-<thead><tr><th scope="col">سرویس</th><th scope="col">شدت</th><th scope="col">وضعیت</th><th scope="col">اولین مشاهده</th><th scope="col">آخرین مشاهده</th><th scope="col">تکرار</th></tr></thead>
+<thead><tr><th scope="col">سرویس</th><th scope="col">شدت</th><th scope="col">وضعیت</th><th scope="col">اولین مدرک</th><th scope="col">آخرین مدرک</th><th scope="col">تکرار</th></tr></thead>
 <tbody>${items.map(
         (item) => html`<tr>
 <th scope="row"><a href="/incidents/${item.id}"><bdi>${item.service}</bdi></a> <span class="muted"><bdi>${item.env}</bdi></span>
 ${item.staleSource && html`<br><span class="tag stale">منبع کهنه</span>`}</th>
-<td>${tag(item.severity, SEVERITIES)}</td><td>${STATES[item.state]}</td>
-<td>${time(item.openedAt)}</td><td>${time(item.seenAt)}</td><td>${number(item.windows)}</td></tr>`,
+<td>${item.severity ? tag(item.severity, SEVERITIES) : 'اصلاح‌شده'}</td><td>${STATES[item.state]}</td>
+<td>${item.firstEvidenceAt && time(item.firstEvidenceAt)}</td><td>${item.lastEvidenceAt && time(item.lastEvidenceAt)}</td><td>${number(item.windows)}</td></tr>`,
       )}</tbody></table></div>`
-    : html`<p class="card">رخدادی ثبت نشده است. این به معنی سالم بودن سرویس‌ها نیست؛ <a href="/sources">رسیدن داده از منابع</a> را هم ببینید.</p>`
+    : state || service
+      ? html`<p class="card">رخدادی با این فیلتر پیدا نشد. <a href="/">نمایش همه</a></p>`
+      : html`<p class="card">رخدادی ثبت نشده است. این به معنی سالم بودن سرویس‌ها نیست؛ <a href="/sources">رسیدن داده از منابع</a> را هم ببینید.</p>`
 }
 ${more && html`<p><a href="/?${more}">قدیمی‌ترها</a></p>`}`,
     viewer,
-    60,
   );
 }
 
@@ -135,30 +136,35 @@ export function incidentPage(incident: IncidentDetail, viewer: Viewer): string {
 <dl class="card facts">
 ${fact('وضعیت', STATES[incident.state])}
 ${fact('نسخه', number(incident.version))}
-${fact('اولین مشاهده', time(incident.openedAt))}
-${fact('آخرین مشاهده', time(incident.seenAt))}
+${incident.severity && fact('بیشترین شدت', tag(incident.severity, SEVERITIES))}
+${fact('زمان باز شدن', time(incident.openedAt))}
+${incident.firstEvidenceAt && fact('اولین مدرک', time(incident.firstEvidenceAt))}
+${incident.lastEvidenceAt && fact('آخرین مدرک', time(incident.lastEvidenceAt))}
+${incident.lastRelease && fact('آخرین انتشار', html`<bdi>${incident.lastRelease.release}</bdi>، ${time(incident.lastRelease.at)}`)}
 ${incident.lastSampleAt && fact('آخرین نمونهٔ رسیده', time(incident.lastSampleAt))}
 ${incident.evaluatedThrough && fact('ارزیابی‌شده تا', time(incident.evaluatedThrough))}
 ${incident.closedAt && fact('زمان بستن', time(incident.closedAt))}
 ${incident.closeReason && fact('علت بستن', html`<bdi>${incident.closeReason}</bdi>`)}
 </dl>
-${incident.suggestsClosing && html`<p class="card" role="status">سه پنجرهٔ آخر کامل و بدون علامت بوده‌اند. اگر مشکل حل شده، می‌توانید رخداد را ببندید.</p>`}
+${incident.suggestsClosing && html`<p class="card" role="status">مشکل‌های این رخداد در سه پنجرهٔ آخر دیده نشده‌اند. اگر مشکل حل شده، می‌توانید رخداد را ببندید.</p>`}
 <h2>آنچه دیده شده</h2>
+${findings.length === 0 && html`<p class="card">دادهٔ دیررس، یافته‌های این رخداد را اصلاح کرد و هیچ‌کدام دیگر برقرار نیست.</p>`}
 ${report.items.map((item, index) => problem(item, findings[index]))}
 ${
   report.unknown.length > 0 &&
   html`<h2>آنچه معلوم نیست</h2><ul class="card">${report.unknown.map(
-    ({ title, resource, text }) =>
-      html`<li><strong>${title}</strong> (<bdi>${resource}</bdi>): ${text}</li>`,
+    ({ title, resource, text, next }) =>
+      html`<li><strong>${title}</strong> (<bdi>${resource}</bdi>): ${text}<br><strong>بررسی بعدی:</strong> ${next}</li>`,
   )}</ul>`
 }
 ${viewer.user.role === 'operator' && actions(id, incident, viewer.csrf)}
 <h2>سابقه</h2>
+${incident.historyCut && html`<p>فقط ${number(incident.history.length)} مورد آخر نشان داده شده است.</p>`}
 <div class="scroll"><table><thead><tr><th scope="col">زمان</th><th scope="col">عامل</th><th scope="col">کار</th><th scope="col">توضیح</th></tr></thead>
 <tbody>${incident.history.map(
       ({ at, actor, action, detail }) => html`<tr><td>${time(at)}</td>
 <td>${actor === 'system' ? 'سامانه' : html`<bdi>${actor}</bdi>`}</td><td>${ACTIONS[action] ?? action}</td>
-<td>${OPINIONS[String(detail.verdict)]} <bdi>${detail.reason ?? detail.note}</bdi></td></tr>`,
+<td>${OPINIONS[String(detail.verdict)]} <bdi>${detail.reason ?? detail.note}</bdi>${Number(detail.superseded) > 0 && html` ${number(Number(detail.superseded))} نتیجهٔ پیشین با دادهٔ دیررس کنار گذاشته شد`}</td></tr>`,
     )}</tbody></table></div>`,
     viewer,
   );
@@ -251,6 +257,5 @@ ${
     : html`<p class="card">هنوز هیچ سرویسی ارزیابی نشده است.</p>`
 }`,
     viewer,
-    60,
   );
 }

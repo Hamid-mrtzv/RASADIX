@@ -1,4 +1,5 @@
 import type { Facts, Gap, Rule } from '../detection/evaluate.js';
+import type { Kind } from '../events/event.js';
 
 /** One finding in words. Every number comes from the finding itself. */
 export interface ReportItem {
@@ -147,21 +148,63 @@ const KINDS: Record<Gap['kind'], string> = {
   deploy: 'انتشار',
 };
 
-const REASONS: Record<Exclude<Gap['reason'], 'missing_samples'>, string> = {
-  no_heartbeat: 'سکوت منبع خروج نشان نمی‌دهد که توقفی رخ نداده است.',
-  intent_unknown: 'معلوم نیست خروج‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
-  no_recent_deploy: 'خطا زیاد است و انتشار موفقی در بازهٔ مقایسه ثبت نشده است.',
-  deploy_too_recent: 'از آخرین انتشار هنوز پنج دقیقه نگذشته است.',
-  overlapping_deploys: 'چند انتشار نزدیک به هم، مقایسه را مبهم کرده است.',
-  low_baseline_traffic: 'ترافیک پیش از انتشار برای مقایسه کافی نیست.',
+const REASONS: Record<
+  Exclude<Gap['reason'], 'missing_samples'>,
+  { text: string; next: string }
+> = {
+  no_heartbeat: {
+    text: 'سکوت منبع خروج نشان نمی‌دهد که توقفی رخ نداده است.',
+    next: 'وضعیت فعلی بار کاری را مستقیم در داکر ببینید.',
+  },
+  intent_unknown: {
+    text: 'معلوم نیست خروج‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
+    next: 'از تیم بپرسید این توقف‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
+  },
+  no_recent_deploy: {
+    text: 'خطا زیاد است و انتشار موفقی در بازهٔ مقایسه ثبت نشده است.',
+    next: 'تغییرهای دیگر، مانند پیکربندی و وابستگی‌ها، را بررسی کنید.',
+  },
+  deploy_too_recent: {
+    text: 'از آخرین انتشار هنوز پنج دقیقه نگذشته است.',
+    next: 'چند دقیقه صبر کنید و این صفحه را دوباره باز کنید.',
+  },
+  overlapping_deploys: {
+    text: 'چند انتشار نزدیک به هم، مقایسه را مبهم کرده است.',
+    next: 'زمان شروع خطا را با زمان هر انتشار جداگانه مقایسه کنید.',
+  },
+  low_baseline_traffic: {
+    text: 'ترافیک پیش از انتشار برای مقایسه کافی نیست.',
+    next: 'خود خطاها را در لاگ برنامه ببینید؛ مقایسهٔ نرخ‌ها قابل اتکا نیست.',
+  },
 };
 
-/** Says which data is missing before a rule can be judged. */
-export function describeUnknown(rule: Rule, resource: string, gaps: Gap[]) {
-  const reasons = gaps.map(({ reason, kind, minutes }) =>
-    reason === 'missing_samples'
-      ? `${count(minutes?.length)} نمونهٔ دقیقه‌ای ${KINDS[kind]} نرسیده است.`
-      : REASONS[reason],
-  );
-  return { rule, resource, title: TITLES[rule], text: reasons.join(' ') };
+/** Says which data is missing before a rule can be judged, and what to do. */
+export function describeUnknown(
+  rule: Rule,
+  resource: string,
+  gaps: Gap[],
+  /** The active sources that should send each kind. */
+  sources: Partial<Record<Kind, string[]>>,
+) {
+  const reasons = gaps.map(({ reason, kind, minutes }) => {
+    if (reason !== 'missing_samples') return REASONS[reason];
+    const names = sources[kind] ?? [];
+    const samples = `${count(minutes?.length)} نمونهٔ دقیقه‌ای ${KINDS[kind]}`;
+    return names.length
+      ? {
+          text: `${samples} از منبع ${names.join(' و ')} نرسیده است.`,
+          next: 'اجرای فرستنده و آخرین دریافت آن در صفحهٔ منابع را بررسی کنید.',
+        }
+      : {
+          text: `${samples} نرسیده است و منبع فعالی برای آن ثبت نشده است.`,
+          next: 'برای این داده یک منبع ثبت کنید.',
+        };
+  });
+  return {
+    rule,
+    resource,
+    title: TITLES[rule],
+    text: reasons.map(({ text }) => text).join(' '),
+    next: [...new Set(reasons.map(({ next }) => next))].join(' '),
+  };
 }

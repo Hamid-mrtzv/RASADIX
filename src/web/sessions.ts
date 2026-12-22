@@ -15,10 +15,15 @@ export class Sessions {
     private readonly clock: () => Date,
   ) {}
 
-  /** Returns the token of a new session, or null for a wrong name or password. */
-  async open(login: string, password: string): Promise<string | null> {
+  /** Replaces `current`. Returns null for a wrong name or password. */
+  async open(
+    login: string,
+    password: string,
+    current: string,
+  ): Promise<string | null> {
     const user = await checkPassword(this.db, login, password);
     if (!user) return null;
+    await this.close(current);
     const now = this.clock();
     await this.db.session.deleteMany({ where: { expiresAt: { lte: now } } });
     const token = newToken();

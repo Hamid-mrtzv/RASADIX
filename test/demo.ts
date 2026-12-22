@@ -8,16 +8,6 @@ const databaseUrl = process.env.DATABASE_URL ?? '';
 const port = Number(process.env.RASADIX_PORT ?? 3198);
 const db = createDatabase(databaseUrl);
 
-const source = 'demo';
-await addSource(db, source, {
-  env: 'stage',
-  services: ['orders', 'billing', 'reports'],
-  kinds: ['proxy', 'db', 'exit', 'disk', 'deploy'],
-});
-await db.source.update({
-  where: { id: source },
-  data: { lastSeenAt: new Date() },
-});
 // The cases end at a fixed minute. Move them to the last one a scan covers.
 const end = Math.floor((Date.now() - 30_000) / 60_000) * 60_000;
 for (const [name, service] of [
@@ -25,8 +15,13 @@ for (const [name, service] of [
   ['C23', 'billing'],
   ['C11', 'reports'],
 ] as const) {
-  await storeEvents(db, replayEvents(name, service, end), { source });
+  const events = replayEvents(name, service, end);
+  const source = `${service}-demo`;
+  const kinds = [...new Set(events.map(({ kind }) => kind))];
+  await addSource(db, source, { env: 'stage', services: [service], kinds });
+  await storeEvents(db, events, { source });
 }
+await db.source.updateMany({ data: { lastSeenAt: new Date() } });
 const users = [
   ['operator', await addUser(db, 'operator', 'operator')],
   ['viewer', await addUser(db, 'viewer', 'viewer')],

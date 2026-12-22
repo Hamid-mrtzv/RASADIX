@@ -61,8 +61,12 @@ test('every kind of missing data has its own words', () => {
       ['R5', { reason: 'overlapping_deploys', kind: 'deploy' }],
       ['R5', { reason: 'low_baseline_traffic', kind: 'proxy' }],
     ] as [Rule, Parameters<typeof describeUnknown>[2][number]][]
-  ).map(([rule, gap]) => describeUnknown(rule, 'orders', [gap]).text);
-  assert.equal(texts[0], '۲ نمونهٔ دقیقه‌ای بانک نرسیده است.');
+  ).map(([rule, gap]) => {
+    const item = describeUnknown(rule, 'orders', [gap], { db: ['pg-1'] });
+    assert.ok(item.next.length > 20);
+    return item.text;
+  });
+  assert.equal(texts[0], '۲ نمونهٔ دقیقه‌ای بانک از منبع pg-1 نرسیده است.');
   assert.equal(new Set(texts).size, 7);
   assert.ok(texts.every((text) => text.length > 20));
 });

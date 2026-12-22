@@ -323,7 +323,7 @@ test('AT19 the list filters by state and service and refuses bad input', async (
   }
 });
 
-test('AT19 the list shows severity, first and last sighting and repeats', async () => {
+test('AT19 the list shows severity, first and last evidence and repeats', async () => {
   await replay('C01');
   const { body } = await viewer.json('/v1/incidents');
   const [{ id, ...item }] = body.items;
@@ -335,7 +335,8 @@ test('AT19 the list shows severity, first and last sighting and repeats', async 
     version: 1,
     severity: 'critical',
     openedAt: '2026-12-01T10:45:00.000Z',
-    seenAt: '2026-12-01T10:45:00.000Z',
+    firstEvidenceAt: '2026-12-01T10:30:00.000Z',
+    lastEvidenceAt: '2026-12-01T10:44:00.000Z',
     windows: 1,
     staleSource: false,
   });
@@ -460,11 +461,12 @@ test('AT22 missing data is named on the page', async () => {
       rule: 'R5',
       resource: 'orders',
       title: 'افزایش خطا پس از انتشار',
-      text: '۱ نمونهٔ دقیقه‌ای پراکسی نرسیده است.',
+      text: '۱ نمونهٔ دقیقه‌ای پراکسی نرسیده است و منبع فعالی برای آن ثبت نشده است.',
+      next: 'برای این داده یک منبع ثبت کنید.',
     },
   ]);
   const { text } = await viewer.get(`/incidents/${id}`);
-  assert.ok(text.includes('۱ نمونهٔ دقیقه‌ای پراکسی نرسیده است.'));
+  assert.ok(text.includes('برای این داده یک منبع ثبت کنید.'));
 });
 
 test('AT24 acknowledge, feedback and close are recorded with who and when', async () => {
@@ -637,4 +639,163 @@ test('sources show when they last reported and which are stale', async () => {
     test: 'irregular',
   });
   assert.doesNotMatch(text, /hash-/);
+});
+
+test('the page keeps the severity the list shows', async () => {
+  const { id } = await replay('C01');
+  now = at('10:46:30');
+  await new Scanner(db, () => now).scan();
+  const [item] = (await viewer.json('/v1/incidents')).body.items;
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.deepEqual([item.severity, body.severity], ['critical', 'critical']);
+  // The latest finding alone is milder, because a proxy minute is missing.
+  assert.equal(body.findings[0].severity, 'warning');
+  assert.match((await viewer.get(`/incidents/${id}`)).text, /بحرانی/);
+});
+
+test('AT20 the page shows the last release and when it went out', async () => {
+  const { id } = await replay('C01');
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  const deploy = await db.event.findFirstOrThrow({ where: { kind: 'deploy' } });
+  assert.deepEqual(body.lastRelease, {
+    release: 'rel-v2',
+    at: deploy.at.toISOString(),
+  });
+  assert.match((await viewer.get(`/incidents/${id}`)).text, /آخرین انتشار/);
+});
+
+test('input the database cannot store is refused, not a server error', async () => {
+  const { id } = await replay('C01');
+  const cursor = (text: string) => Buffer.from(text).toString('base64url');
+  for (const [path, status] of [
+    ['/v1/incidents?service=%00', 400],
+    [`/v1/incidents?cursor=${cursor(`2026-12-01T10:45:00.000Z|\0`)}`, 400],
+    [
+      `/v1/incidents?cursor=${cursor(`-005000-01-01T00:00:00.000Z|${id}`)}`,
+      400,
+    ],
+    ['/v1/incidents/%00', 404],
+    ['/v1/incidents/%00/evidence/1', 404],
+  ] as const) {
+    assert.equal((await viewer.json(path)).status, status, path);
+  }
+  const ack = await operator.post('/v1/incidents/%00/ack', { version: 1 });
+  assert.equal(ack.status, 404);
+  for (const text of ['a\0', '\ud800']) {
+    const path = `/v1/incidents/${id}`;
+    const note = { version: 1, verdict: 'right', note: text };
+    assert.equal((await operator.post(`${path}/feedback`, note)).status, 422);
+    const reason = { version: 1, reason: text };
+    assert.equal((await operator.post(`${path}/close`, reason)).status, 422);
+  }
+  // Looks empty, so it is not a reason.
+  const blank = { version: 1, reason: '\u200b' };
+  const closed = await operator.post(`/v1/incidents/${id}/close`, blank);
+  assert.equal(closed.body.error, 'reason_required');
+  assert.equal((await new Browser().login('a\0', 'x')).status, 401);
+});
+
+test('a note may have as many characters as the form allows', async () => {
+  const { id } = await replay('C01');
+  const note = `${'x'.repeat(480)}${'\r\n'.repeat(10)}${'x'.repeat(10)}`;
+  const sent = await operator.submit(`/v1/incidents/${id}/feedback`, {
+    version: 1,
+    verdict: 'right',
+    note,
+  });
+  assert.equal(sent.status, 303);
+});
+
+test('AT24 feedback waits for a change in progress and then loses', async () => {
+  const { id } = await replay('C01');
+  let answer: Promise<{ status: number }> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.incident.update({ where: { id }, data: { version: 2 } });
+    const body = { version: 1, verdict: 'right' };
+    answer = operator.post(`/v1/incidents/${id}/feedback`, body);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  assert.equal((await answer)?.status, 409);
+  assert.equal(await db.audit.count({ where: { action: 'feedback' } }), 0);
+});
+
+test('logging in again ends the session it replaces', async () => {
+  const old = operator.cookie;
+  await operator.login('sara');
+  assert.notEqual(operator.cookie, old);
+  operator.cookie = old;
+  assert.equal((await operator.get('/')).status, 303);
+});
+
+test('a database failure after the session check is a 503', async () => {
+  const { id } = await replay('C01');
+  await db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`LOCK TABLE finding, incident`;
+      const answers = Promise.all([
+        viewer.get(`/incidents/${id}`),
+        operator.post(`/v1/incidents/${id}/ack`, { version: 1 }),
+      ]);
+      // Idle transactions are ended after two seconds, so keep this one busy.
+      for (let index = 0; index < 8; index++) {
+        await tx.$executeRaw`SELECT pg_sleep(0.4)`;
+      }
+      const [page, ack] = await answers;
+      assert.deepEqual([page.status, ack.status], [503, 503]);
+    },
+    { timeout: 15_000 },
+  );
+});
+
+test('a service that went silent is marked even if its source still reports', async () => {
+  await db.source.create({
+    data: {
+      id: 'shared',
+      tokenHash: 'shared',
+      scopes: { env: 'stage', services: ['orders', 'billing'], kinds: ['db'] },
+      lastSeenAt: at('10:52:00'),
+    },
+  });
+  await replay('C01');
+  const stale = async () =>
+    (await viewer.json('/v1/incidents')).body.items[0].staleSource;
+  assert.equal(await stale(), false);
+  now = at('10:52:30');
+  assert.equal(await stale(), true);
+});
+
+test('empty lists and corrected incidents say what they are', async () => {
+  await addIncident('orders', at('09:00:00'));
+  const { text } = await viewer.get('/?state=open');
+  assert.match(text, /با این فیلتر/);
+  assert.doesNotMatch(text, /رخدادی ثبت نشده/);
+
+  const { id } = await replay('C15');
+  await db.finding.updateMany({ data: { supersededAt: now } });
+  const { body } = await viewer.json('/v1/incidents?state=open');
+  assert.equal(body.items[0].severity, null);
+  assert.match((await viewer.get(`/incidents/${id}`)).text, /دیگر برقرار نیست/);
+});
+
+test('pages do not reload by themselves', async () => {
+  for (const path of ['/', '/sources']) {
+    assert.doesNotMatch((await viewer.get(path)).text, /http-equiv="refresh"/);
+  }
+});
+
+test('AT22 missing data names the source that should have sent it', async () => {
+  const { id } = await replay('C01');
+  await db.event.deleteMany({ where: { at: at('10:33:00') } });
+  const scopes = { env: 'stage', services: ['orders'], kinds: ['proxy'] };
+  await db.source.createMany({
+    data: [
+      { id: 'web-proxy', tokenHash: 'a', scopes },
+      { id: 'retired', tokenHash: 'b', scopes, disabledAt: now },
+    ],
+  });
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.equal(
+    body.report.unknown[0].text,
+    '۱ نمونهٔ دقیقه‌ای پراکسی از منبع web-proxy نرسیده است.',
+  );
 });

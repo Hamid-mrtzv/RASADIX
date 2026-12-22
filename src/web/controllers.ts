@@ -67,7 +67,11 @@ export class SessionController {
     const current = readToken(request);
     checkCsrf(current, body);
     const token = await stored(
-      this.sessions.open(field(body, 'login'), field(body, 'password')),
+      this.sessions.open(
+        field(body, 'login'),
+        field(body, 'password'),
+        current ?? '',
+      ),
     );
     if (!token) {
       const page = loginPage(csrfFor(current ?? ''), true);
@@ -109,24 +113,31 @@ export class PagesController {
     @Req() request: WebRequest,
     @Query() query: Record<string, unknown>,
   ) {
-    const list = await this.reader.list(query);
+    const list = await stored(this.reader.list(query));
     const filter = {
       state: field(query, 'state'),
       service: field(query, 'service'),
     };
-    const services = await this.reader.services();
+    const services = await stored(this.reader.services());
     return listPage(list, services, filter, viewerOf(request));
   }
 
   @Get('incidents/:id')
   async incident(@Req() request: WebRequest, @Param('id') id: string) {
-    return incidentPage(await this.reader.detail(id), viewerOf(request));
+    return incidentPage(
+      await stored(this.reader.detail(id)),
+      viewerOf(request),
+    );
   }
 
   @Get('sources')
   async sources(@Req() request: WebRequest) {
-    const sources = await this.reader.sources();
-    return sourcesPage(sources, await this.reader.scans(), viewerOf(request));
+    const sources = await stored(this.reader.sources());
+    return sourcesPage(
+      sources,
+      await stored(this.reader.scans()),
+      viewerOf(request),
+    );
   }
 }
 
@@ -149,17 +160,17 @@ export class IncidentsController {
 
   @Get()
   list(@Query() query: Record<string, unknown>) {
-    return this.reader.list(query);
+    return stored(this.reader.list(query));
   }
 
   @Get(':id')
   detail(@Param('id') id: string) {
-    return this.reader.detail(id);
+    return stored(this.reader.detail(id));
   }
 
   @Get(':id/evidence/:eid')
   evidence(@Param('id') id: string, @Param('eid') eid: string) {
-    return this.reader.evidence(id, eid);
+    return stored(this.reader.evidence(id, eid));
   }
 
   @Post(':id/ack')
@@ -171,7 +182,7 @@ export class IncidentsController {
   ) {
     const { login } = viewerOf(request).user;
     const changed = this.incidents.acknowledge(id, versionOf(body), login);
-    answer(request, reply, await changed);
+    answer(request, reply, await stored(changed));
   }
 
   @Post(':id/close')
@@ -184,7 +195,7 @@ export class IncidentsController {
     const { login } = viewerOf(request).user;
     const reason = field(body, 'reason');
     const changed = this.incidents.close(id, versionOf(body), reason, login);
-    answer(request, reply, await changed);
+    answer(request, reply, await stored(changed));
   }
 
   @Post(':id/feedback')
@@ -200,7 +211,7 @@ export class IncidentsController {
       note: field(body, 'note'),
     };
     const saved = this.incidents.feedback(id, versionOf(body), opinion, login);
-    answer(request, reply, await saved);
+    answer(request, reply, await stored(saved));
   }
 }
 

@@ -7,8 +7,16 @@ import {
 import { RequestError } from '../errors.js';
 import { readEvents } from '../events/history.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { sourcesOf } from '../sources/sources.js';
 
 const MINUTE = 60_000;
+
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Anything else cannot name an incident, and some of it breaks the query. */
+export function checkId(id: string) {
+  if (!ID.test(id)) throw new RequestError(404, 'not_found');
+}
 
 const VERDICTS = ['right', 'wrong', 'unsure'];
 
@@ -25,7 +33,9 @@ export class Incidents {
 
   async close(id: string, version: number, reason: string, actor: string) {
     const closeReason = shortText(reason);
-    if (!closeReason) throw new RequestError(422, 'reason_required');
+    // Invisible characters alone are not a reason.
+    if (!/[\p{L}\p{N}]/u.test(closeReason))
+      throw new RequestError(422, 'reason_required');
     return this.change(id, version, actor, ['open', 'acknowledged'], {
       state: 'closed',
       closedAt: this.clock(),
@@ -35,7 +45,7 @@ export class Incidents {
 
   /**
    * True when the last three windows are complete and clear for everything this
-   * incident reported, and requests succeed. Only an operator closes it.
+   * incident reported, and requests succeed if a proxy reports them. Only an operator closes it.
    */
   async suggestsClosing(id: string): Promise<boolean> {
     const incident = await this.db.incident.findUnique({ where: { id } });
@@ -47,6 +57,14 @@ export class Incidents {
     // Old windows say nothing about now, for example while detection is off.
     const recent = this.clock().getTime() - 5 * MINUTE;
     if (!scan || scan.watermark.getTime() < recent) return false;
+    const proxyEvent = await this.db.event.findFirst({
+      where: { env, service, kind: 'proxy' },
+    });
+    const sources = await sourcesOf(this.db, incident);
+    // Silence only means nothing when no proxy was ever expected to report.
+    const hasProxy =
+      proxyEvent !== null ||
+      sources.some(({ kinds }) => kinds.includes('proxy'));
     const problems = await this.db.finding.groupBy({
       by: ['rule', 'resource'],
       where: { incidentId: id },
@@ -61,7 +79,7 @@ export class Incidents {
     return [0, 1, 2].every((back) => {
       const windowEnd = new Date(end - back * MINUTE);
       return (
-        servesRequests(events, windowEnd, THRESHOLDS) &&
+        (!hasProxy || servesRequests(events, windowEnd, THRESHOLDS)) &&
         problems.every(
           ({ rule, resource }) =>
             verdict(rule as Rule, resource, events, windowEnd, THRESHOLDS) ===
@@ -82,21 +100,28 @@ export class Incidents {
     if (!VERDICTS.includes(opinion.verdict)) {
       throw new RequestError(422, 'invalid_verdict');
     }
-    const incident = await this.db.incident.findUnique({ where: { id } });
-    if (!incident) throw new RequestError(404, 'not_found');
-    if (incident.version !== version) {
-      throw new RequestError(409, 'stale_version');
-    }
-    await this.db.audit.create({
-      data: {
-        actor,
-        incidentId: id,
-        action: 'feedback',
-        at: this.clock(),
-        detail: { version, verdict: opinion.verdict, ...(note && { note }) },
-      },
+    checkId(id);
+    const state = await this.db.$transaction(async (tx) => {
+      // The lock makes a close in progress finish first.
+      const [incident] = await tx.$queryRaw<
+        { state: string; version: number }[]
+      >`SELECT state, version FROM incident WHERE id = ${id} FOR UPDATE`;
+      if (!incident) throw new RequestError(404, 'not_found');
+      if (incident.version !== version) {
+        throw new RequestError(409, 'stale_version');
+      }
+      await tx.audit.create({
+        data: {
+          actor,
+          incidentId: id,
+          action: 'feedback',
+          at: this.clock(),
+          detail: { version, verdict: opinion.verdict, ...(note && { note }) },
+        },
+      });
+      return incident.state;
     });
-    return { id, state: incident.state, version };
+    return { id, state, version };
   }
 
   /** The version in the condition makes a stale page lose instead of overwrite. */
@@ -107,6 +132,7 @@ export class Incidents {
     from: string[],
     data: { state: string; closedAt?: Date; closeReason?: string },
   ) {
+    checkId(id);
     await this.db.$transaction(async (tx) => {
       const { count } = await tx.incident.updateMany({
         where: { id, version, state: { in: from } },
@@ -136,7 +162,12 @@ export class Incidents {
 }
 
 function shortText(text: string): string {
-  const trimmed = text.trim();
+  // PostgreSQL cannot store these.
+  if (text.includes('\0') || !text.isWellFormed()) {
+    throw new RequestError(422, 'invalid_text');
+  }
+  // Forms send CRLF, while the limit in the page counts one character.
+  const trimmed = text.replaceAll('\r\n', '\n').trim();
   if (trimmed.length > 500) throw new RequestError(422, 'text_too_long');
   return trimmed;
 }

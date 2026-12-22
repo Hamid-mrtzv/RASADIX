@@ -24,18 +24,12 @@ export interface Viewer {
 export const csrfField = (csrf: string) =>
   html`<input type="hidden" name="csrf" value="${csrf}">`;
 
-export function layout(
-  title: string,
-  body: Html,
-  viewer?: Viewer,
-  refreshSeconds?: number,
-): string {
+export function layout(title: string, body: Html, viewer?: Viewer): string {
   return html`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${refreshSeconds && html`<meta http-equiv="refresh" content="${refreshSeconds}">`}
 <title>${title} | رصدیکس</title>
 <link rel="stylesheet" href="/style.css">
 </head>

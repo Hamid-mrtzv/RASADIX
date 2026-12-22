@@ -10,8 +10,8 @@ import type { Kind } from '../events/event.js';
 import { readEvents } from '../events/history.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { describe, describeUnknown } from '../reports/report.js';
-import type { Scope } from '../sources/sources.js';
-import { Incidents } from './incidents.js';
+import { NAME, type Scope, sourcesOf } from '../sources/sources.js';
+import { checkId, Incidents } from './incidents.js';
 
 const MINUTE = 60_000;
 const PAGE = 25;
@@ -19,6 +19,7 @@ const STATES = ['open', 'acknowledged', 'closed'];
 /** These arrive every minute. Exits and deploys come only when they happen. */
 const REGULAR: string[] = ['proxy', 'db', 'disk'] satisfies Kind[];
 const STALE_AFTER = 5 * MINUTE;
+const HISTORY = 200;
 
 interface Snapshot {
   source: string;
@@ -53,6 +54,7 @@ function parseQuery(query: Record<string, unknown>) {
   if (
     !oneOf(state, ['', ...STATES]) ||
     typeof service !== 'string' ||
+    (service && !NAME.test(service)) ||
     typeof cursor !== 'string' ||
     !Number.isInteger(take) ||
     take < 1 ||
@@ -69,13 +71,33 @@ function parseQuery(query: Record<string, unknown>) {
       .toString()
       .split('|');
     const openedAt = new Date(time);
-    if (!id || Number.isNaN(openedAt.getTime())) {
+    if (
+      !NAME.test(id) ||
+      !/^\d{4}-/.test(time) ||
+      Number.isNaN(openedAt.getTime())
+    ) {
       throw new RequestError(400, 'invalid_query');
     }
     where.OR = [{ openedAt: { lt: openedAt } }, { openedAt, id: { lt: id } }];
   }
   return { where, take };
 }
+
+interface Total {
+  id: string;
+  windows: number;
+  critical: boolean;
+  firstEvidenceAt: Date | null;
+  lastEvidenceAt: Date | null;
+}
+
+/** The worst severity seen. Null when late data corrected every finding away. */
+const summary = (total: Total | undefined) => ({
+  severity: total ? (total.critical ? 'critical' : 'warning') : null,
+  firstEvidenceAt: total?.firstEvidenceAt ?? null,
+  lastEvidenceAt: total?.lastEvidenceAt ?? null,
+  windows: total?.windows ?? 0,
+});
 
 /** Everything the pages and the API show. Nothing here writes. */
 export class IncidentReader {
@@ -96,17 +118,10 @@ export class IncidentReader {
       take: take + 1,
     });
     const page = rows.slice(0, take);
-    const totals = await this.db.$queryRaw<
-      { id: string; windows: number; critical: boolean }[]
-    >`
-      SELECT incident_id AS id,
-        count(DISTINCT window_end)::int AS windows,
-        bool_or(severity = 'critical') AS critical
-      FROM finding
-      WHERE superseded_at IS NULL AND incident_id = ANY(${page.map(({ id }) => id)})
-      GROUP BY incident_id`;
-    const byId = new Map(totals.map((total) => [total.id, total]));
-    const sources = await this.sources();
+    const totals = await this.totals(page.map(({ id }) => id));
+    const silent = await this.silentServices(
+      page.filter(({ state }) => state !== 'closed'),
+    );
     const last = page.at(-1);
     return {
       items: page.map((row) => ({
@@ -115,18 +130,10 @@ export class IncidentReader {
         env: row.env,
         state: row.state,
         version: row.version,
-        severity: byId.get(row.id)?.critical ? 'critical' : 'warning',
         openedAt: row.openedAt,
-        seenAt: row.seenAt,
-        windows: byId.get(row.id)?.windows ?? 0,
+        ...summary(totals.get(row.id)),
         staleSource:
-          row.state !== 'closed' &&
-          sources.some(
-            ({ status, scope }) =>
-              status === 'stale' &&
-              scope.env === row.env &&
-              scope.services.includes(row.service),
-          ),
+          row.state !== 'closed' && silent.has(`${row.env}/${row.service}`),
       })),
       next:
         rows.length > take && last
@@ -146,10 +153,71 @@ export class IncidentReader {
     return rows.map(({ service }) => service);
   }
 
+  /** Counts only current findings. Evidence times come from the first and last window. */
+  private async totals(ids: string[]) {
+    const rows = await this.db.$queryRaw<Total[]>`
+      WITH total AS (
+        SELECT incident_id, count(DISTINCT window_end)::int AS windows,
+          bool_or(severity = 'critical') AS critical,
+          min(window_end) AS first, max(window_end) AS last
+        FROM finding
+        WHERE superseded_at IS NULL AND incident_id = ANY(${ids})
+        GROUP BY incident_id
+      )
+      SELECT incident_id AS id, windows, critical,
+        (SELECT min((e.snapshot_json->>'at')::timestamptz)
+          FROM finding f JOIN evidence e ON e.finding_id = f.id
+          WHERE f.incident_id = total.incident_id AND f.superseded_at IS NULL
+            AND f.window_end = total.first) AS "firstEvidenceAt",
+        (SELECT max((e.snapshot_json->>'at')::timestamptz)
+          FROM finding f JOIN evidence e ON e.finding_id = f.id
+          WHERE f.incident_id = total.incident_id AND f.superseded_at IS NULL
+            AND f.window_end = total.last) AS "lastEvidenceAt"
+      FROM total`;
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /**
+   * Services whose minute samples stopped. A source may cover several services
+   * and still report for one, so the events of each service count too.
+   */
+  private async silentServices(rows: { env: string; service: string }[]) {
+    const since = new Date(this.clock().getTime() - STALE_AFTER);
+    const sources = await this.sources();
+    const arriving = await this.db.event.groupBy({
+      by: ['env', 'service', 'kind'],
+      where: {
+        service: { in: rows.map(({ service }) => service) },
+        // Intake refuses events older than 30 minutes.
+        at: { gte: new Date(since.getTime() - 30 * MINUTE) },
+        receivedAt: { gte: since },
+      },
+    });
+    const seen = new Set(
+      arriving.map(({ env, service, kind }) => `${env}/${service}/${kind}`),
+    );
+    const silent = sources.flatMap(
+      ({ status, scope: { env, services, kinds } }) =>
+        services
+          .filter(
+            (service) =>
+              status === 'stale' ||
+              kinds.some(
+                (kind) =>
+                  REGULAR.includes(kind) &&
+                  !seen.has(`${env}/${service}/${kind}`),
+              ),
+          )
+          .map((service) => `${env}/${service}`),
+    );
+    return new Set(silent);
+  }
+
   async detail(id: string) {
+    checkId(id);
     const incident = await this.db.incident.findUnique({
       where: { id },
-      include: { audits: { orderBy: { id: 'asc' } } },
+      include: { audits: { orderBy: { id: 'desc' }, take: HISTORY + 1 } },
     });
     if (!incident) throw new RequestError(404, 'not_found');
     const { audits, ...fields } = incident;
@@ -163,8 +231,23 @@ export class IncidentReader {
       orderBy: { at: 'desc' },
       select: { at: true },
     });
+    const deploy = await this.db.event.findFirst({
+      where: {
+        env,
+        service,
+        kind: 'deploy',
+        at: { lte: incident.seenAt },
+        payload: { path: ['status'], equals: 'success' },
+      },
+      orderBy: { at: 'desc' },
+    });
     return {
       ...fields,
+      ...summary((await this.totals([id])).get(id)),
+      lastRelease: deploy && {
+        release: String(Object(deploy.payload).release),
+        at: deploy.at,
+      },
       evaluatedThrough: scan?.watermark ?? null,
       lastSampleAt: lastEvent?.at ?? null,
       suggestsClosing: await this.incidents.suggestsClosing(id),
@@ -177,16 +260,21 @@ export class IncidentReader {
             : [],
       },
       findings,
-      history: audits.map(({ at, actor, action, detail }) => ({
-        at,
-        actor,
-        action,
-        detail: detail as Record<string, string | number | string[]>,
-      })),
+      historyCut: audits.length > HISTORY,
+      history: audits
+        .slice(0, HISTORY)
+        .reverse()
+        .map(({ at, actor, action, detail }) => ({
+          at,
+          actor,
+          action,
+          detail: detail as Record<string, string | number | string[]>,
+        })),
     };
   }
 
   async evidence(incidentId: string, eid: string) {
+    checkId(incidentId);
     // At most 18 digits, so it always fits the column.
     const row = /^\d{1,18}$/.test(eid)
       ? await this.db.evidence.findFirst({
@@ -232,36 +320,35 @@ export class IncidentReader {
 
   /** The latest current finding for each problem, with how often it was seen. */
   private async latestFindings(incidentId: string) {
-    const current = { incidentId, supersededAt: null };
-    const problems = await this.db.finding.groupBy({
-      by: ['rule', 'resource'],
-      where: current,
-      _count: true,
-      _min: { windowEnd: true },
+    const problems = await this.db.$queryRaw<
+      { id: bigint; windows: number; first: Date }[]
+    >`
+      SELECT DISTINCT ON (rule, resource) id,
+        (count(*) OVER problem)::int AS windows,
+        min(window_end) OVER problem AS first
+      FROM finding
+      WHERE incident_id = ${incidentId} AND superseded_at IS NULL
+      WINDOW problem AS (PARTITION BY rule, resource)
+      ORDER BY rule, resource, window_end DESC, id DESC`;
+    const rows = await this.db.finding.findMany({
+      where: { id: { in: problems.map(({ id }) => id) } },
       orderBy: [{ rule: 'asc' }, { resource: 'asc' }],
+      include: { evidence: { orderBy: { id: 'asc' } } },
     });
-    return Promise.all(
-      problems.map(async ({ rule, resource, _count, _min }) => {
-        const latest = await this.db.finding.findFirstOrThrow({
-          where: { ...current, rule, resource },
-          orderBy: [{ windowEnd: 'desc' }, { id: 'desc' }],
-          include: { evidence: { orderBy: { id: 'asc' } } },
-        });
-        return {
-          rule: rule as Rule,
-          resource,
-          verdict: latest.verdict,
-          severity: latest.severity,
-          checkId: latest.checkId,
-          ruleVersion: latest.ruleVersion,
-          facts: latest.facts as unknown as Facts,
-          windows: _count,
-          firstWindowEnd: _min.windowEnd,
-          windowEnd: latest.windowEnd,
-          evidence: latest.evidence.map(toEvidence),
-        };
-      }),
-    );
+    const byId = new Map(problems.map((problem) => [problem.id, problem]));
+    return rows.map((row) => ({
+      rule: row.rule as Rule,
+      resource: row.resource,
+      verdict: row.verdict,
+      severity: row.severity,
+      checkId: row.checkId,
+      ruleVersion: row.ruleVersion,
+      facts: row.facts as unknown as Facts,
+      windows: byId.get(row.id)?.windows ?? 0,
+      firstWindowEnd: byId.get(row.id)?.first ?? row.windowEnd,
+      windowEnd: row.windowEnd,
+      evidence: row.evidence.map(toEvidence),
+    }));
   }
 
   /** What cannot be judged in the last evaluated window, and why. */
@@ -276,6 +363,12 @@ export class IncidentReader {
       new Date(windowEnd.getTime() - 20 * MINUTE),
       windowEnd,
     );
+    const sources: Partial<Record<Kind, string[]>> = {};
+    for (const { id, kinds, disabled } of await sourcesOf(this.db, scope)) {
+      for (const kind of disabled ? [] : (kinds as Kind[])) {
+        sources[kind] = [...(sources[kind] ?? []), id];
+      }
+    }
     const mounts = events.flatMap((event) =>
       event.kind === 'disk' ? [event.data.mount] : [],
     );
@@ -298,7 +391,14 @@ export class IncidentReader {
           THRESHOLDS,
         ] as const;
         return verdict(...question) === 'unknown'
-          ? [describeUnknown(rule, resource, completeness(...question))]
+          ? [
+              describeUnknown(
+                rule,
+                resource,
+                completeness(...question),
+                sources,
+              ),
+            ]
           : [];
       }),
     );

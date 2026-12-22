@@ -70,3 +70,17 @@ export const allows = (scope: Scope, event: Event) =>
   scope.env === event.env &&
   scope.services.includes(event.service) &&
   scope.kinds.includes(event.kind);
+
+/** The sources registered for one service, disabled ones included. */
+export async function sourcesOf(
+  db: PrismaClient,
+  { env, service }: { env: string; service: string },
+) {
+  const rows = await db.source.findMany({ orderBy: { id: 'asc' } });
+  return rows.flatMap(({ id, scopes, disabledAt }) => {
+    const scope = scopes as unknown as Partial<Scope>;
+    return scope.env === env && scope.services?.includes(service)
+      ? [{ id, kinds: scope.kinds ?? [], disabled: disabledAt !== null }]
+      : [];
+  });
+}

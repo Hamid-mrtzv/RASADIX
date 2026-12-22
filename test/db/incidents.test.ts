@@ -591,3 +591,27 @@ test('no closing is suggested while requests still fail', async () => {
   await scanAt('11:07');
   assert.equal(await incidents.suggestsClosing(id), true);
 });
+
+test('no closing is suggested after the proxy data stops', async () => {
+  const db95 = (time: string, used: number, rejected: number) =>
+    make('db', time, { used, capacity: 100, rejected });
+  await store([
+    make('proxy', '10:00', {
+      total: 100,
+      errors: 30,
+      upstream5xx: 30,
+      gatewayNoOrigin: 0,
+    }),
+    db95('10:43', 95, 1),
+    db95('10:44', 95, 1),
+  ]);
+  await scanAt('10:45');
+  const { id } = await only();
+  const later = ['10:45', '10:46', '10:47', '10:48', '10:49', '10:50', '10:51'];
+  await store(later.map((time) => db95(time, 10, 0)));
+  await scanAt('10:52');
+  assert.equal(await incidents.suggestsClosing(id), false);
+  // Without any proxy source there is nothing to miss.
+  await db.event.deleteMany({ where: { kind: 'proxy' } });
+  assert.equal(await incidents.suggestsClosing(id), true);
+});
