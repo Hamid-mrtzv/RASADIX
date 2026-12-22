@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.js';
+import { createModel } from '../src/explanation/model.js';
 
 const DATABASE_URL = 'postgresql://app:s3cret-canary@db:5432/rasadix';
 
@@ -9,7 +10,43 @@ test('reads the port and database URL', () => {
     port: 8080,
     databaseUrl: DATABASE_URL,
     detection: true,
+    model: { mode: 'off', apiKey: '', perDay: 20 },
   });
+});
+
+test('the model is off unless it is switched on', () => {
+  const model = (env: NodeJS.ProcessEnv) =>
+    loadConfig({ DATABASE_URL, ...env }).model;
+  // A key alone does not switch it on.
+  assert.equal(model({ ANTHROPIC_API_KEY: 'k' }).mode, 'off');
+  assert.equal(createModel(model({ ANTHROPIC_API_KEY: 'k' })), null);
+  assert.equal(createModel(model({ MODEL_MODE: 'fake' }))?.name, 'fake');
+  const claude = { MODEL_MODE: 'claude', ANTHROPIC_API_KEY: 'k' };
+  assert.equal(createModel(model(claude))?.name, 'claude-opus-5-6');
+  for (const typo of ['', 'on', 'CLAUDE']) {
+    assert.throws(() => model({ MODEL_MODE: typo }), /MODEL_MODE/);
+  }
+  for (const count of ['', '0', '-1', '2.5', 'many', '1001']) {
+    assert.throws(
+      () => model({ MODEL_CALLS_PER_DAY: count }),
+      /MODEL_CALLS_PER_DAY/,
+    );
+  }
+});
+
+test('AT25 an empty key keeps the model off and the app running', () => {
+  for (const key of [undefined, '']) {
+    const env = { DATABASE_URL, MODEL_MODE: 'claude', ANTHROPIC_API_KEY: key };
+    assert.equal(createModel(loadConfig(env).model), null);
+  }
+});
+
+test('a malformed key is refused without printing it', () => {
+  assert.throws(
+    () => loadConfig({ DATABASE_URL, ANTHROPIC_API_KEY: 's3cret\ncanary' }),
+    (error: Error) =>
+      /ANTHROPIC_API_KEY/.test(error.message) && !/s3cret/.test(error.message),
+  );
 });
 
 test('detection is on unless it is switched off', () => {

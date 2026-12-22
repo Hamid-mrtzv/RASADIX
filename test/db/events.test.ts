@@ -94,7 +94,15 @@ before(async () => {
     error: record,
     fatal: record,
   });
-  app = await createApp({ port: 0, databaseUrl, detection: false }, () => now);
+  app = await createApp(
+    {
+      port: 0,
+      databaseUrl,
+      detection: false,
+      model: { mode: 'off', apiKey: '', perDay: 20 },
+    },
+    () => now,
+  );
   await app.listen(0, '127.0.0.1');
   url = await app.getUrl();
 });

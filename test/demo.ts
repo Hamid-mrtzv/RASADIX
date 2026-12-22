@@ -28,7 +28,12 @@ const users = [
 ];
 await db.$disconnect();
 
-const app = await createApp({ port, databaseUrl, detection: true });
+const app = await createApp({
+  port,
+  databaseUrl,
+  detection: true,
+  model: { mode: 'fake', apiKey: '', perDay: 20 },
+});
 app.enableShutdownHooks();
 await app.listen(port, '127.0.0.1');
 console.log(`\nOpen http://127.0.0.1:${port} and sign in as either user:`);

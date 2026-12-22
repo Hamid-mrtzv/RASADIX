@@ -3,6 +3,8 @@ export interface Config {
   databaseUrl: string;
   /** Off stops the scans. Events are still received and stored. */
   detection: boolean;
+  /** Off by default. Without a key, claude stays off too. */
+  model: { mode: 'off' | 'fake' | 'claude'; apiKey: string; perDay: number };
 }
 
 /** Errors name the setting, never its value: the URL holds a password. */
@@ -31,5 +33,25 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error('DETECTION must be on or off');
   }
 
-  return { port, databaseUrl, detection: detection === 'on' };
+  const mode = env.MODEL_MODE ?? 'off';
+  if (mode !== 'off' && mode !== 'fake' && mode !== 'claude') {
+    throw new Error('MODEL_MODE must be off, fake or claude');
+  }
+  const perDay = Number(env.MODEL_CALLS_PER_DAY ?? 20);
+  if (!Number.isInteger(perDay) || perDay < 1 || perDay > 1000) {
+    throw new Error(
+      'MODEL_CALLS_PER_DAY must be a whole number from 1 to 1000',
+    );
+  }
+  const apiKey = env.ANTHROPIC_API_KEY ?? '';
+  if (!/^[\x21-\x7e]*$/.test(apiKey)) {
+    throw new Error('ANTHROPIC_API_KEY must not contain spaces or line breaks');
+  }
+
+  return {
+    port,
+    databaseUrl,
+    detection: detection === 'on',
+    model: { mode, apiKey, perDay },
+  };
 }

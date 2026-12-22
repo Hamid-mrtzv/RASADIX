@@ -35,6 +35,9 @@ services:
     environment:
       <<: *database-url
       DETECTION: ${DETECTION:-on}
+      MODEL_MODE: ${MODEL_MODE:-off}
+      MODEL_CALLS_PER_DAY: ${MODEL_CALLS_PER_DAY:-20}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports: ["127.0.0.1:${RASADIX_PORT:-3100}:3100"]
     networks: [private, public]
     depends_on:
