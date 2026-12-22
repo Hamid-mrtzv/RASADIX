@@ -7,4 +7,5 @@
 !prisma
 !contracts
 !src
+!adapters
 src/generated

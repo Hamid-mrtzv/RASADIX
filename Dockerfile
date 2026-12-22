@@ -12,6 +12,7 @@ COPY tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma
 COPY contracts ./contracts
 COPY src ./src
+COPY adapters ./adapters
 RUN pnpm build
 
 # Applies migrations, then exits. Needs the Prisma CLI, which the app does not.
