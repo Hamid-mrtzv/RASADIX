@@ -19,10 +19,10 @@ expect() {
   done
   fail "$1 returned $status, expected $2"
 }
-trap 'compose down -v --remove-orphans >/dev/null 2>&1' EXIT
+trap '[ $? = 0 ] || echo "FAIL smoke test stopped early" >&2; compose down -v --remove-orphans >/dev/null 2>&1' EXIT
 compose down -v --remove-orphans >/dev/null 2>&1
 
-compose up -d --build --wait --quiet-build || fail "stack did not start"
+compose up -d --build --wait || fail "stack did not start"
 expect /live 200
 expect /ready 200
 pass "one command starts the database, migration and app"
@@ -55,6 +55,16 @@ done
 [ "$(sql "SELECT count(*) FROM source")" = 1 ] || fail "data was lost"
 pass "app never restarted and data survived"
 
+expect /ready 200 # leaves an idle connection open, which a frozen database never closes
+compose pause db >/dev/null 2>&1
+compose stop -t 10 app >/dev/null 2>&1
+exit_code=$(docker inspect -f '{{.State.ExitCode}}' "$container")
+compose unpause db >/dev/null 2>&1
+[ "$exit_code" != 137 ] || fail "app had to be killed while the database was frozen"
+docker start "$container" >/dev/null
+expect /ready 200
+pass "app stops promptly while the database is frozen"
+
 for url_value in "" "not-a-url-$POSTGRES_PASSWORD"; do
   if output=$(compose run --rm --no-deps -T -e DATABASE_URL="$url_value" app 2>&1); then
     fail "app started with an invalid DATABASE_URL"
@@ -67,9 +77,15 @@ for url_value in "" "not-a-url-$POSTGRES_PASSWORD"; do
 done
 pass "production image refuses missing or invalid settings"
 
-[ -z "$(docker port "$(compose ps -q db)")" ] || fail "database port is published"
-! compose logs 2>&1 | grep -q "$POSTGRES_PASSWORD" || fail "password found in logs"
+# Captured first, so a failing inspection stops the script instead of passing.
+database=$(compose ps -q db)
+ports=$(docker port "$database")
+[ -z "$ports" ] || fail "database port is published"
 image=$(docker inspect -f '{{.Image}}' "$container")
-! docker image inspect "$image" | grep -q "$POSTGRES_PASSWORD" || fail "password found in image"
-! docker history --no-trunc "$image" | grep -q "$POSTGRES_PASSWORD" || fail "password found in image history"
+visible=$(compose logs 2>&1 && docker image inspect "$image" && docker history --no-trunc "$image")
+case $visible in
+  *"$POSTGRES_PASSWORD"*) fail "password found in the logs or the image" ;;
+  *"Database check failed"*) ;;
+  *) fail "app logs do not explain why it was not ready" ;;
+esac
 pass "database is private and the password is not in logs or the image"

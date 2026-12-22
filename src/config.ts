@@ -16,6 +16,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     !url ||
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !url.password ||
+    /%(?![0-9a-f]{2})/i.test(url.password) ||
     url.pathname.length < 2
   ) {
     throw new Error(

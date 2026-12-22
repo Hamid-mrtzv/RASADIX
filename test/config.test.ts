@@ -21,6 +21,7 @@ for (const [name, url] of [
   ['not a URL', 's3cret-canary'],
   ['for another database', 'mysql://app:s3cret-canary@db/rasadix'],
   ['without a password', 'postgresql://app@db/rasadix'],
+  ['badly escaped', 'postgresql://app:%ZZs3cret-canary@db/rasadix'],
   ['without a database name', 'postgresql://app:s3cret-canary@db:5432'],
 ] as const) {
   test(`rejects a database URL that is ${name}, without printing it`, () => {
