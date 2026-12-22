@@ -119,7 +119,9 @@ export class Notifier {
 
   private async settle(claim: Claim, failure: Failure | null) {
     if (!failure) return this.finish(claim, 'sent', null);
-    const wait = RETRY_AFTER[claim.attempts - 1];
+    // Ended by our own shutdown, so it was not the destination that failed.
+    const ended = this.outgoing.stopped && failure.error === 'interrupted';
+    const wait = ended ? 0 : RETRY_AFTER[claim.attempts - 1];
     if (!failure.retry || wait === undefined) {
       return this.finish(claim, 'failed', failure.error);
     }
@@ -128,6 +130,7 @@ export class Notifier {
       data: {
         state: 'queued',
         error: failure.error,
+        attempts: ended ? claim.attempts - 1 : claim.attempts,
         dueAt: new Date(this.clock().getTime() + wait),
       },
     });

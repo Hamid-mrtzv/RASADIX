@@ -150,7 +150,8 @@ state="SELECT 'event', count(*), max(pk) FROM event UNION ALL SELECT 'incident',
 live=$(sql "$state")
 restored() { compose exec -T db psql -U rasadix -d drill -tAc "$1"; }
 touch -t 202001010000 "$work/rasadix-20200101T000000Z.dump.enc"
-backup=$(sh ops/backup.sh "$work") || fail "the backup failed"
+root=$PWD
+backup="$work/$(cd "$work" && BACKUP_KEY_FILE=key sh "$root/ops/backup.sh" .)" || fail "the backup failed"
 [ ! -e "$work/rasadix-20200101T000000Z.dump.enc" ] || fail "an old backup was kept"
 [ "$(head -c 8 "$backup")" = Salted__ ] || fail "the backup is not encrypted"
 sh ops/restore.sh "$backup" rasadix >/dev/null 2>&1 && fail "the live database can be overwritten"

@@ -198,8 +198,9 @@ test('a bad line is skipped without quoting it, a half line waits', async () => 
   const sender = start(exitInput());
   await sender.run();
   assert.equal(received.length, 1);
-  assert.equal(logs.length, 2);
-  assert.doesNotMatch(logs.join('\n'), /CANARY/);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0] ?? '', /2 lines .* first at byte 0/);
+  assert.doesNotMatch(logs[0] ?? '', /CANARY/);
   appendFileSync(file('exits'), '\n');
   await sender.run();
   assert.equal(received.length, 2);
@@ -299,4 +300,65 @@ test('settings are checked before anything is read', () => {
   ] as const) {
     assert.throws(() => readSettings(settings(change)), message);
   }
+});
+
+test('a state file that cannot be written does not stop the evidence', async () => {
+  add('exits', exit('10:40:01'), exit('10:40:02'));
+  const sender = new Sender(
+    {
+      url: 'http://rasadix.test/v1/events',
+      state: file('missing/state'),
+      inputs: exitInput(),
+    },
+    'token',
+    (line) => logs.push(line),
+    () => now,
+    server,
+  );
+  await sender.run();
+  await sender.run();
+  assert.equal(received.length, 2);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0] ?? '', /state.*ENOENT/);
+});
+
+test('a damaged proxy line costs its own minute only', async () => {
+  add('access', request('10:40:10'));
+  const sender = start(traefikInput());
+  await sender.run();
+  add('access', request('10:41:10'), request('10:42:10'));
+  appendFileSync(file('access'), '{"StartUTC":"CANARY\n');
+  add('access', request('10:42:50'), request('10:43:10'));
+  now = at('10:44:20');
+  await sender.run();
+  add('access', request('10:44:30'));
+  now = at('10:45:20');
+  await sender.run();
+  assert.deepEqual(
+    received.map(({ at }) => at),
+    [41, 43, 44].map((minute) => `2026-12-01T10:${minute}:00Z`),
+  );
+  assert.equal(logs.length, 1);
+  assert.doesNotMatch(logs[0] ?? '', /CANARY/);
+});
+
+test('a very large batch keeps the newest events and counts the rest', async () => {
+  const old = `${JSON.stringify(exit('09:00:00'))}\n`;
+  writeFileSync(file('exits'), old.repeat(130_000));
+  add('exits', exit('10:40:01'));
+  const sender = start(exitInput());
+  await sender.run();
+  assert.equal(received.length, 1);
+  assert.equal(sender.state.dropped, 130_000);
+});
+
+test('a replaced file is mentioned, because lines may be missing', async () => {
+  add('exits', exit('10:40:01'));
+  const sender = start(exitInput());
+  await sender.run();
+  writeFileSync(file('exits'), '');
+  add('exits', exit('10:40:09'));
+  await sender.run();
+  assert.equal(received.length, 2);
+  assert.match(logs.join('\n'), /exits: The file was replaced/);
 });

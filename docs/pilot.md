@@ -17,7 +17,7 @@ docker compose exec app node dist/src/sources/cli.js add stage-host --env stage 
 
 ```json
 {
-  "url": "http://rasadix.internal:3100/v1/events",
+  "url": "http://app:3100/v1/events",
   "state": "/state/queue.json",
   "inputs": [
     { "type": "traefik", "file": "/in/access.log",
@@ -33,13 +33,16 @@ docker compose exec app node dist/src/sources/cli.js add stage-host --env stage 
 
 ```sh
 docker run -d --name rasadix-sender --restart unless-stopped --read-only --cap-drop ALL \
+  --network rasadix_public \
   -e RASADIX_TOKEN -v /srv/rasadix/in:/in:ro -v /srv/rasadix/state:/state \
   rasadix-app node dist/adapters/send.js /in/sender.json
 ```
 
 The container runs as user 1000, who must be able to read the files and write to the state
 folder. Mount folders, not single files, or the sender keeps reading a rotated log. Run one
-sender per state file. Between hosts, put HTTPS in front of the app.
+sender per state file. This is for the host that runs the app, which is not reachable from
+elsewhere. On another host, leave out `--network` and use the HTTPS address of a proxy in front
+of the app.
 
 **Traefik** writes the log itself, with `accesslog.format=json`,
 `accesslog.fields.headers.names.Date=keep` and no buffering. A minute is sent 15 seconds after
@@ -47,7 +50,9 @@ it ends; a request that takes longer is not counted. After a rotation, the minut
 split between two files are not sent: they are unknown, not quiet.
 
 **The other files** hold one JSON object per line, appended by monitoring you already have.
-Other fields are ignored.
+Other fields are ignored. Only append to them: cutting lines from the front would send exits
+twice. Rotate them when the sender is up to date, because lines it has not read are lost. It logs
+every replaced file.
 
 ```text
 db.jsonl     {"at":"2026-12-01T10:44:00Z","used":41,"capacity":97,"rejected":0}
@@ -85,7 +90,9 @@ sources page shows it. An empty `NOTIFY_URL` cancels what waits.
 `/sources` shows it to people, and `/v1/status` gives the same as JSON to a signed-in user:
 the last event of each source, refused events by reason since the app started, how far detection
 is, the age of the oldest waiting work, and failed notifications. A periodic source is stale
-after three minutes. Deploys and exits have no rhythm, so their silence means nothing.
+when a service in its scope has sent no proxy, database or disk sample for three minutes, so give
+it only the services and kinds it really sends. Deploys and exits have no rhythm: their silence
+means nothing, and their arrival does not hide a missing sample.
 
 RASADIX cannot report that its own host is down. Have something outside it call `/ready`.
 
@@ -158,12 +165,12 @@ model). Keep it outside git and without customer data.
 | `seconds_to_evidence` | From noticing the problem to the first useful evidence |
 | `first_check_helpful` | `yes` or `no` |
 | `evidence_error` | Empty, or what was wrong |
-| `reviewer` | Two names. They judge separately and do not see the mode |
+| `reviewer` | Two names with `;` between. They judge separately and do not see the mode |
 | `data` | `real`. Anything else is ignored |
 
 The other columns are those of `pnpm compare`. Copy [pilot-gates.json](pilot-gates.json), fill it
 in, and run `pnpm score <scorecard.csv> <gates.json>`. Below 30 real incidents with two reviewers
-each, the result is unknown: go on longer. The script never decides. Record the decision in a copy
+each, the result is unknown: go on longer. The time and model comparisons also need 30 pairs. The script never decides. Record the decision in a copy
 of [pilot-report.md](pilot-report.md).
 
 Stop at once if data leaks, someone gets access they should not have, or accepted events are lost.

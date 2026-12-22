@@ -25,11 +25,6 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 while (!stopping) {
-  try {
-    await sender.run();
-  } catch (error) {
-    // For example a full disk. What was read is still in memory.
-    console.error(`Cannot save the state: ${Object(error).code}`);
-  }
+  await sender.run();
   await sleep(1000);
 }

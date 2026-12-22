@@ -613,36 +613,42 @@ test('text from people is escaped and never logged', async () => {
 
 test('sources show when they last reported and which are stale', async () => {
   await replay('C01');
-  const scope = (kinds: string[]) => ({
-    env: 'stage',
-    services: ['orders'],
-    kinds,
-  });
-  const source = (
+  await db.source.updateMany({ data: { disabledAt: now } });
+  /** `seen` says when the last event of each kind arrived. */
+  const source = async (
     id: string,
-    kinds: string[],
-    seen: string | null,
+    kinds: Event['kind'][],
+    seen: Partial<Record<Event['kind'], string>>,
     disabled = false,
-  ) =>
-    db.source.create({
+  ) => {
+    await db.source.create({
       data: {
         id,
         tokenHash: `hash-${id}`,
-        scopes: scope(kinds),
-        lastSeenAt: seen && at(seen),
+        scopes: { env: 'stage', services: [id], kinds },
+        lastSeenAt: at('10:45:29'),
         disabledAt: disabled ? at('09:00:00') : null,
       },
     });
-  await db.source.deleteMany({ where: { id: 'unused' } });
-  await source('fresh', ['proxy'], '10:42:30');
-  await source('deploys', ['deploy', 'exit'], '08:00:00');
-  await source('off', ['proxy'], '08:00:00', true);
-  const stale = async () =>
-    (await viewer.json('/v1/incidents')).body.items[0].staleSource;
-  assert.equal(await stale(), false);
-  await source('old', ['db'], '10:42:29');
-  assert.equal(await stale(), true);
-  await source('never', ['disk'], null);
+    for (const [kind, time] of Object.entries(seen)) {
+      const event = { id: `${id}-${kind}`, kind, service: id, env: 'stage' };
+      await storeEvents(
+        db,
+        [{ v: 1, ...event, at: '2026-12-01T10:30:00Z', data: {} } as Event],
+        { source: id, received: at(time) },
+      );
+    }
+  };
+  await source('fresh', ['proxy', 'exit'], { proxy: '10:42:30' });
+  await source('deploys', ['deploy', 'exit'], {});
+  await source('off', ['proxy'], {}, true);
+  await source('old', ['db'], { db: '10:42:29' });
+  await source('never', ['disk'], {});
+  // Neither an exit nor another sample speaks for the silent proxy.
+  await source('half', ['proxy', 'disk', 'exit'], {
+    disk: '10:45:20',
+    exit: '10:45:20',
+  });
 
   const { text } = await viewer.get('/sources');
   const states = Object.fromEntries(
@@ -653,11 +659,14 @@ test('sources show when they last reported and which are stale', async () => {
   assert.deepEqual(states, {
     deploys: 'irregular',
     fresh: 'fresh',
+    half: 'stale',
     never: 'stale',
     off: 'disabled',
     old: 'stale',
-    test: 'irregular',
+    test: 'disabled',
   });
+  assert.match(text, /data-missing="half\/proxy"/);
+  assert.doesNotMatch(text, /data-missing="half\/disk"/);
   assert.doesNotMatch(text, /hash-/);
 });
 

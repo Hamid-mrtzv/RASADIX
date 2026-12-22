@@ -55,9 +55,14 @@ export function readInput(
       last !== undefined &&
       size >= last.size &&
       hash(last.headSize) === last.head;
-    return input.type === 'traefik'
-      ? readTraefik(input, same ? last : undefined, position, text, now)
-      : readLines(input, same ? last.size : 0, position, text);
+    const read =
+      input.type === 'traefik'
+        ? readTraefik(input, same ? last : undefined, position, text, now)
+        : readLines(input, same ? last.size : 0, position, text);
+    if (last && !same) {
+      read.problems.unshift('The file was replaced, so its end may be missing');
+    }
+    return read;
   } finally {
     closeSync(file);
   }
@@ -91,7 +96,9 @@ function readTraefik(
   const buffer = text(from, position.size);
   // The first line may be cut off, and the last one may still be written.
   const start = from === 0 ? 0 : buffer.indexOf('\n') + 1;
-  const log = buffer.toString('utf8', start, buffer.lastIndexOf('\n') + 1);
+  const { log, damaged } = readable(
+    buffer.toString('utf8', start, buffer.lastIndexOf('\n') + 1),
+  );
   while (minute < ready) {
     minute += MINUTE;
     const at = `${new Date(minute).toISOString().slice(0, 19)}Z`;
@@ -99,12 +106,48 @@ function readTraefik(
       if (from > 0 && !(startOf(log) < at)) {
         throw new Error('The log grows too fast to read the whole minute');
       }
+      if (damaged.some(([first, last]) => first <= at && at <= last)) {
+        throw new Error(`${at} is left out: the log has a damaged line`);
+      }
       events.push(...summarizeTraefik(log, at, routers));
     } catch (error) {
       problems.push((error as Error).message);
     }
   }
   return { position: { ...position, minute }, events, problems };
+}
+
+/** The log without damaged lines, and the minutes each of those may belong to. */
+function readable(text: string) {
+  const lines: string[] = [];
+  const damaged: [first: string, last: string][] = [];
+  let before = '';
+  let open: [string, string] | undefined;
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const minute = minuteOf(line);
+    if (!minute) {
+      open ??= [before, '~'];
+      continue;
+    }
+    if (open) {
+      damaged.push(open[0] <= minute ? [open[0], minute] : [minute, open[0]]);
+      open = undefined;
+    }
+    before = minute;
+    lines.push(line);
+  }
+  if (open) damaged.push(open);
+  return { log: lines.join('\n'), damaged };
+}
+
+function minuteOf(line: string): string | null {
+  try {
+    const start = JSON.parse(line)?.StartUTC;
+    return typeof start === 'string' ? `${start.slice(0, 16)}:00Z` : null;
+  } catch {
+    return null;
+  }
 }
 
 const startOf = (log: string) =>
@@ -122,6 +165,7 @@ function readLines(
   const end = buffer.lastIndexOf('\n') + 1;
   const events: Event[] = [];
   const problems: string[] = [];
+  const bad: number[] = [];
   let offset = from;
   for (const line of buffer.toString('utf8', 0, end).split('\n')) {
     const at = offset;
@@ -132,8 +176,13 @@ function readLines(
       if (event && !isEvent(event)) throw new Error();
       if (event) events.push(event);
     } catch {
-      problems.push(`The line at byte ${at} is not a valid ${input.type} line`);
+      bad.push(at);
     }
+  }
+  if (bad.length) {
+    problems.push(
+      `${bad.length} lines are not valid ${input.type} lines, the first at byte ${bad[0]}`,
+    );
   }
   return { position: { ...position, size: from + end }, events, problems };
 }

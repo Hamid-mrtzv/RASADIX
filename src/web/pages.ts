@@ -304,11 +304,14 @@ export function sourcesPage(
   return layout(
     'منابع',
     html`<h1>منابع</h1>
-<p>منبعی که باید هر دقیقه نمونه بفرستد و بیش از سه دقیقه ساکت مانده، کهنه است.</p>
+<p>منبعی که باید هر دقیقه نمونه بفرستد و بیش از سه دقیقه ساکت مانده، کهنه است. انتشار و خروج نشانهٔ زنده بودن نیستند.</p>
 <div class="scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">وضعیت</th><th scope="col">آخرین دریافت</th><th scope="col">محیط</th><th scope="col">سرویس‌ها</th><th scope="col">نوع داده</th></tr></thead>
 <tbody>${sources.map(
-      ({ id, status, lastSeenAt, scope }) =>
-        html`<tr data-source="${id}" data-state="${status}"><th scope="row"><bdi>${id}</bdi></th><td>${tag(status, SOURCE_STATES)}</td>
+      ({ id, status, lastSeenAt, scope, missing }) =>
+        html`<tr data-source="${id}" data-state="${status}"><th scope="row"><bdi>${id}</bdi></th><td>${tag(status, SOURCE_STATES)}${missing.map(
+          ({ service, kind }) =>
+            html`<br><span class="muted" data-missing="${service}/${kind}">بدون ${KINDS[kind] ?? kind}: <bdi>${service}</bdi></span>`,
+        )}</td>
 <td>${lastSeenAt ? time(lastSeenAt) : 'هرگز'}</td><td><bdi>${scope.env}</bdi></td><td><bdi>${scope.services.join(', ')}</bdi></td>
 <td>${scope.kinds.map((kind) => KINDS[kind] ?? kind).join('، ')}</td></tr>`,
     )}</tbody></table></div>

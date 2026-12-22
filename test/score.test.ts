@@ -28,7 +28,7 @@ const row = (id: string, mode: string, change = {}) => ({
   fallback: '',
   cost: '',
   currency: '',
-  reviewer: 'sara ali',
+  reviewer: 'sara; ali',
   data: 'real',
   ...change,
 });
@@ -67,7 +67,9 @@ test('AT36 synthetic data can never meet a pilot gate', async () => {
 test('AT36 too few real incidents leave the result unknown', () => {
   const states = results(pilot(29));
   assert.equal(states.get('Correct findings, at least 90%'), 'unknown');
-  const oneReviewer = pilot(40, () => ({ reviewer: 'sara sara' }));
+  const oneReviewer = pilot(40, () => ({
+    reviewer: 'Sara Ahmadi; sara ahmadi',
+  }));
   assert.equal(
     results(oneReviewer).get('Correct findings, at least 90%'),
     'unknown',
@@ -138,4 +140,28 @@ test('AT36 a broken scorecard is refused', () => {
   assert.ok(first);
   assert.throws(() => score([first, first], full, now), /twice/);
   assert.throws(() => score([row('i-1', 'maybe')], full, now), /mode/);
+});
+
+test('AT36 each comparison needs 30 incidents of its own', () => {
+  const few = pilot(40, (i, mode) => ({
+    ...(i > 0 && mode === 'manual' && { seconds_to_evidence: '' }),
+    first_check_helpful: i === 1 ? (mode === 'on' ? 'yes' : 'no') : '',
+  }));
+  assert.equal(line(few, 'Median')?.result, 'unknown');
+  assert.equal(line(few, 'Model: first')?.result, 'unknown');
+});
+
+test('AT36 a mistyped value is refused instead of ignored', () => {
+  for (const change of [
+    { predicted: 'r1' },
+    { truth: 'R1, R4' },
+    { truth: 'R9' },
+    { first_check_helpful: 'Yes' },
+    { seconds_to_evidence: '2 min' },
+  ]) {
+    assert.throws(() => score([row('i-1', 'off', change)], full, now), /i-1/);
+  }
+  assert.throws(() => score([row('c01', 'off')], full, now), /not a real/);
+  const [oneName] = [pilot(40, () => ({ reviewer: 'Sara Ahmadi' }))];
+  assert.equal(line(oneName, '30 real')?.result, 'unknown');
 });

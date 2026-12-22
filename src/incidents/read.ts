@@ -225,35 +225,40 @@ export class IncidentReader {
    * and still report for one, so the events of each service count too.
    */
   private async silentServices(rows: { env: string; service: string }[]) {
-    const since = new Date(this.clock().getTime() - STALE_AFTER);
     const sources = await this.sources();
-    const arriving = await this.db.event.groupBy({
-      by: ['env', 'service', 'kind'],
+    const seen = await this.arriving(rows.map(({ service }) => service));
+    const silent = sources.flatMap(({ scope: { env, services, kinds } }) =>
+      services
+        .filter((service) =>
+          kinds.some(
+            (kind) =>
+              REGULAR.includes(kind) && !seen.has(`${env}/${service}/${kind}`),
+          ),
+        )
+        .map((service) => `${env}/${service}`),
+    );
+    return new Set(silent);
+  }
+
+  /** The samples that still arrive, for each service, and for each source of it. */
+  private async arriving(services: string[]) {
+    const since = new Date(this.clock().getTime() - STALE_AFTER);
+    const rows = await this.db.event.groupBy({
+      by: ['sourceId', 'env', 'service', 'kind'],
       where: {
-        service: { in: rows.map(({ service }) => service) },
+        service: { in: services },
+        kind: { in: REGULAR },
         // Intake refuses events older than 30 minutes.
         at: { gte: new Date(since.getTime() - 30 * MINUTE) },
         receivedAt: { gte: since },
       },
     });
-    const seen = new Set(
-      arriving.map(({ env, service, kind }) => `${env}/${service}/${kind}`),
+    return new Set(
+      rows.flatMap(({ sourceId, env, service, kind }) => {
+        const key = `${env}/${service}/${kind}`;
+        return [key, `${sourceId}/${key}`];
+      }),
     );
-    const silent = sources.flatMap(
-      ({ status, scope: { env, services, kinds } }) =>
-        services
-          .filter(
-            (service) =>
-              status === 'stale' ||
-              kinds.some(
-                (kind) =>
-                  REGULAR.includes(kind) &&
-                  !seen.has(`${env}/${service}/${kind}`),
-              ),
-          )
-          .map((service) => `${env}/${service}`),
-    );
-    return new Set(silent);
   }
 
   /** Reads again when a scan changed the result in between, so the parts agree. */
@@ -439,26 +444,41 @@ export class IncidentReader {
   }
 
   async sources() {
-    const now = this.clock().getTime();
     const rows = await this.db.source.findMany({
       omit: { tokenHash: true },
       orderBy: { id: 'asc' },
     });
+    const seen = await this.arriving(
+      rows.flatMap(
+        ({ scopes }) => (scopes as unknown as Partial<Scope>).services ?? [],
+      ),
+    );
     return rows.map(({ id, scopes, lastSeenAt, disabledAt }) => {
       const {
         env = '',
         services = [],
         kinds = [],
       } = scopes as unknown as Partial<Scope>;
-      const age = now - (lastSeenAt?.getTime() ?? 0);
+      const missing = disabledAt
+        ? []
+        : services.flatMap((service) =>
+            kinds
+              .filter(
+                (kind) =>
+                  REGULAR.includes(kind) &&
+                  !seen.has(`${id}/${env}/${service}/${kind}`),
+              )
+              .map((kind) => ({ service, kind })),
+          );
       const status = disabledAt
         ? 'disabled'
         : !kinds.some((kind) => REGULAR.includes(kind))
           ? 'irregular'
-          : age > STALE_AFTER
+          : missing.length
             ? 'stale'
             : 'fresh';
-      return { id, scope: { env, services, kinds }, lastSeenAt, status };
+      const scope = { env, services, kinds };
+      return { id, scope, lastSeenAt, status, missing };
     });
   }
 

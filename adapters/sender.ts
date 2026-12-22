@@ -32,7 +32,8 @@ interface State {
 
 /**
  * Reads the listed files, and sends each event until the server has it. The
- * state file is written before the first attempt, so a restart loses nothing.
+ * state file is written before the first attempt, so a restart loses nothing
+ * unless that file cannot be written.
  */
 export class Sender {
   readonly state: State;
@@ -76,8 +77,8 @@ export class Sender {
       const name = `${input.type} ${input.file}`;
       try {
         const read = readInput(input, positions[name], this.clock());
+        for (const event of read.events) queue.push(event);
         positions[name] = read.position;
-        queue.push(...read.events);
         for (const problem of read.problems) this.log(`${name}: ${problem}`);
         this.report(name, '');
       } catch (error) {
@@ -155,9 +156,15 @@ export class Sender {
     const text = JSON.stringify(this.state);
     if (text === this.saved) return;
     const { state } = this.settings;
-    writeFileSync(`${state}.new`, text, { mode: 0o600 });
-    renameSync(`${state}.new`, state);
-    this.saved = text;
+    try {
+      writeFileSync(`${state}.new`, text, { mode: 0o600, flush: true });
+      renameSync(`${state}.new`, state);
+      this.saved = text;
+      this.report('state', '');
+    } catch (error) {
+      // A full disk is what the next event may be about, so sending goes on.
+      this.report('state', String(Object(error).code));
+    }
   }
 }
 

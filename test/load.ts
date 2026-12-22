@@ -178,6 +178,7 @@ try {
 
   // The database crashes, and the app too. The sources keep sending.
   await docker('kill');
+  const before = accepted.size;
   let n = deliveries;
   const outage: Promise<void>[] = [];
   const cut = Date.now();
@@ -192,7 +193,7 @@ try {
       app = startApp();
     }
   }
-  const during = accepted.size - healthy;
+  const during = accepted.size - before;
   check(during === 0, `${during} events accepted without a database`);
   await docker('start');
   await ready();
@@ -204,9 +205,9 @@ try {
   );
 
   // One source sends far more than it may.
-  const before = statuses[429] ?? 0;
+  const refused = statuses[429] ?? 0;
   await Promise.all(Array.from({ length: BURST }, () => deliver(make(n++, 0))));
-  const slowed = (statuses[429] ?? 0) - before;
+  const slowed = (statuses[429] ?? 0) - refused;
   check(slowed > 0, `${BURST} events at once: ${slowed} answers were 429`);
   const total = await stored();
   check(

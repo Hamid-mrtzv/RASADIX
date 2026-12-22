@@ -24,6 +24,7 @@ export interface Line {
 const RULES = ['R1', 'R2', 'R3', 'R4', 'R5'];
 const MODES = ['manual', 'off', 'on'];
 const DAY = 86_400_000;
+const ENOUGH = 30;
 /** Replay cases can never count as real incidents, whatever a row says. */
 const REPLAYED = new Set<string>(
   ['cases', 'negative'].flatMap((name) =>
@@ -58,7 +59,7 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
   const real = rows.filter(({ data }) => data === 'real');
   const seen = new Set<string>();
   for (const { incident_id: id = '', mode = '' } of real) {
-    if (!id || REPLAYED.has(id)) {
+    if (!id || REPLAYED.has(id.toUpperCase())) {
       throw new Error(`"${id}" is not a real incident`);
     }
     if (!MODES.includes(mode)) throw new Error(`${id}: unknown mode "${mode}"`);
@@ -66,19 +67,43 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
       throw new Error(`${id} ${mode} is there twice`);
     seen.add(`${id}/${mode}`);
   }
-  const of = (mode: string) => real.filter((row) => row.mode === mode);
   const names = (text = '') => text.split(/\s+/).filter(Boolean);
+  for (const row of real) {
+    const refuse = (column: string) => {
+      throw new Error(
+        `${row.incident_id}: ${column} "${row[column]}" is not valid`,
+      );
+    };
+    for (const column of ['truth', 'predicted']) {
+      const known = [...RULES, 'none', 'unknown'];
+      if (names(row[column]).some((it) => !known.includes(it))) refuse(column);
+    }
+    if (!['', 'yes', 'no'].includes(row.first_check_helpful ?? '')) {
+      refuse('first_check_helpful');
+    }
+    for (const column of ['seconds_to_evidence', 'cost']) {
+      if (!(Number(row[column] ?? '') >= 0)) refuse(column);
+    }
+  }
+  const of = (mode: string) => real.filter((row) => row.mode === mode);
+  const people = (text = '') =>
+    new Set(
+      text
+        .toLowerCase()
+        .split(/[;+]/)
+        .map((name) => name.trim())
+        .filter(Boolean),
+    );
   const judged = of('off').filter(({ truth }) => truth && truth !== 'unknown');
-  const reviewed = judged.filter(
-    ({ reviewer }) => new Set(names(reviewer)).size >= 2,
-  );
+  const reviewed = judged.filter(({ reviewer }) => people(reviewer).size >= 2);
+  const reviewedIds = new Set(reviewed.map((row) => row.incident_id));
   const quiet = reviewed.filter(({ truth }) => truth === 'none');
 
   const ratio = (part: number, whole: number) =>
     whole
       ? `${part}/${whole} = ${((100 * part) / whole).toFixed(0)}%`
       : `${part}/0 = unknown`;
-  const enough = reviewed.length >= 30 && quiet.length > 0;
+  const enough = reviewed.length >= ENOUGH && quiet.length > 0;
   /** Too few incidents say nothing, however good the number looks. */
   const verdict = (known: boolean, good: boolean): Result =>
     !real.length
@@ -109,7 +134,8 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
   const secondsOf = (mode: string) =>
     new Map(
       of(mode)
-        .filter(({ seconds_to_evidence: it }) => it && Number.isFinite(+it))
+        .filter((row) => reviewedIds.has(row.incident_id))
+        .filter(({ seconds_to_evidence: it }) => it)
         .map((row) => [row.incident_id, Number(row.seconds_to_evidence)]),
     );
   const paired = (first: string, second: string) => {
@@ -125,13 +151,20 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
   const times = paired('manual', 'off');
   const saved = times.first ? 1 - times.second / times.first : Number.NaN;
 
-  const helpful = (mode: string) => {
-    const asked = of(mode).filter(({ first_check_helpful: it }) =>
-      ['yes', 'no'].includes(it ?? ''),
+  // Only incidents where both modes were judged, so both are asked the same.
+  const helpfulIn = (mode: string) =>
+    new Map(
+      of(mode)
+        .filter((row) => reviewedIds.has(row.incident_id))
+        .filter(({ first_check_helpful: it }) => it)
+        .map((row) => [row.incident_id, row.first_check_helpful === 'yes']),
     );
-    const yes = asked.filter(({ first_check_helpful: it }) => it === 'yes');
-    return { yes: yes.length, asked: asked.length };
-  };
+  const answers = { off: helpfulIn('off'), on: helpfulIn('on') };
+  const both = [...answers.off.keys()].filter((id) => answers.on.has(id));
+  const helpful = (mode: 'off' | 'on') => ({
+    yes: both.filter((id) => answers[mode].get(id)).length,
+    asked: both.length,
+  });
   const base = helpful('off');
   const model = helpful('on');
   const gain = model.yes / model.asked - base.yes / base.asked;
@@ -201,7 +234,10 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
     },
     {
       name: 'Median time to evidence, at least 20% shorter',
-      result: verdict(times.count > 0 && !Number.isNaN(saved), saved >= 0.2),
+      result: verdict(
+        times.count >= ENOUGH && !Number.isNaN(saved),
+        saved >= 0.2,
+      ),
       value: times.count
         ? `manual ${times.first} s, rules ${times.second} s, ${times.count} pairs`
         : '0 pairs',
@@ -218,10 +254,7 @@ export function score(rows: Row[], gates: Gates, now: Date): Line[] {
     },
     {
       name: 'Model: first check 10 points more helpful, no wrong evidence',
-      result: verdict(
-        base.asked > 0 && model.asked > 0,
-        gain >= 0.1 - 1e-9 && wrong === 0,
-      ),
+      result: verdict(both.length >= ENOUGH, gain >= 0.1 - 1e-9 && wrong === 0),
       value: `rules ${ratio(base.yes, base.asked)}, model ${ratio(model.yes, model.asked)}, ${wrong} wrong`,
     },
     {

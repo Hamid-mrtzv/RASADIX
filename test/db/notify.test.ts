@@ -236,3 +236,19 @@ test('stopping the app ends an open delivery, and it is tried again', async () =
   const [row] = await rows();
   assert.deepEqual([row?.state, row?.error], ['queued', 'interrupted']);
 });
+
+test('stopping the app never uses up the last attempt', async () => {
+  await open();
+  await db.notification.updateMany({ data: { attempts: 3 } });
+  const asked = Promise.withResolvers<void>();
+  answer = () => asked.resolve();
+  const worker = notifier();
+  const running = worker.run();
+  await asked.promise;
+  worker.stop();
+  await running;
+  assert.equal((await rows())[0]?.state, 'queued');
+  answer = status(204);
+  await notifier().run();
+  assert.equal((await rows())[0]?.state, 'sent');
+});
