@@ -1,0 +1,3069 @@
+[
+  {
+    "case": "C01",
+    "description": "Release correlation with DB capacity rejection",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-43",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "used": 92,
+          "capacity": 100,
+          "rejected": 3
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 96,
+          "capacity": 100,
+          "rejected": 4
+        }
+      }
+    ],
+    "expectedActive": [
+      "R1",
+      "R5"
+    ]
+  },
+  {
+    "case": "C02",
+    "description": "High usage without capacity rejection",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-43",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "used": 99,
+          "capacity": 100,
+          "rejected": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 98,
+          "capacity": 100,
+          "rejected": 0
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C03",
+    "description": "Two samples exactly at threshold",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-43",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "used": 90,
+          "capacity": 100,
+          "rejected": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 90,
+          "capacity": 100,
+          "rejected": 1
+        }
+      }
+    ],
+    "expectedActive": [
+      "R1"
+    ]
+  },
+  {
+    "case": "C04",
+    "description": "Non-consecutive samples",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-42",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "used": 95,
+          "capacity": 100,
+          "rejected": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 99,
+          "capacity": 100,
+          "rejected": 1
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C05",
+    "description": "Rejection outside high pair",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-42",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "used": 70,
+          "capacity": 100,
+          "rejected": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-43",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "used": 90,
+          "capacity": 100,
+          "rejected": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 90,
+          "capacity": 100,
+          "rejected": 0
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C06",
+    "description": "Exactly ten gateway failures in 200 requests",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 40,
+          "errors": 2,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 40,
+          "errors": 2,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 40,
+          "errors": 2,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 40,
+          "errors": 2,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 2
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 40,
+          "errors": 2,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 2
+        }
+      }
+    ],
+    "expectedActive": [
+      "R2"
+    ]
+  },
+  {
+    "case": "C07",
+    "description": "Origin generated errors only",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 25,
+          "upstream5xx": 25,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 25,
+          "upstream5xx": 25,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 25,
+          "upstream5xx": 25,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 25,
+          "upstream5xx": 25,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 25,
+          "upstream5xx": 25,
+          "gatewayNoOrigin": 0
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C08",
+    "description": "Gateway count too small",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 20,
+          "errors": 1,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 1
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 20,
+          "errors": 1,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 1
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 20,
+          "errors": 1,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 1
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 20,
+          "errors": 1,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 1
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 20,
+          "errors": 1,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 1
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C09",
+    "description": "No-traffic samples",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 0,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 0,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 0,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 0,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 0,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C10",
+    "description": "Proxy minute missing",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 12,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 12
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 12,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 12
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 12,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 12
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 12,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 12
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C11",
+    "description": "Unexpected exits",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-44",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      }
+    ],
+    "expectedActive": [
+      "R3"
+    ]
+  },
+  {
+    "case": "C12",
+    "description": "Planned maintenance",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": true
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": true
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-44",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": true
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C13",
+    "description": "Redelivery is not a third exit",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C14",
+    "description": "Exit intent unknown",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-44",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": null
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C15",
+    "description": "Exactly ten percent free",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "disk-42",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-43",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-44",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R4"
+    ]
+  },
+  {
+    "case": "C16",
+    "description": "Mount identity changed",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "disk-42",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-43",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-44",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "freePct": 5,
+          "mount": "tmp"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C17",
+    "description": "One healthy disk sample",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "disk-42",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-43",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-44",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "freePct": 11,
+          "mount": "main"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C18",
+    "description": "Clear correlation with zero baseline",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      }
+    ],
+    "expectedActive": [
+      "R5"
+    ]
+  },
+  {
+    "case": "C19",
+    "description": "Failed deployment ignored",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "failed"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C20",
+    "description": "Insufficient baseline",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C21",
+    "description": "Intervening release",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-36",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C22",
+    "description": "Only two percentage points increase",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 3,
+          "upstream5xx": 3,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C23",
+    "description": "Independent signals",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-43",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "used": 92,
+          "capacity": 100,
+          "rejected": 3
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 96,
+          "capacity": 100,
+          "rejected": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-42",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-43",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "disk-44",
+        "kind": "disk",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "freePct": 10,
+          "mount": "main"
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-44",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 8,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 8
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 8,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 8
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 8,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 8
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 8,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 8
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 8,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 8
+        }
+      }
+    ],
+    "expectedActive": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ]
+  },
+  {
+    "case": "C24",
+    "description": "End of window is exclusive",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "db-44",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "used": 95,
+          "capacity": 100,
+          "rejected": 1
+        }
+      },
+      {
+        "v": 1,
+        "id": "db-45",
+        "kind": "db",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:45:00Z",
+        "data": {
+          "used": 95,
+          "capacity": 100,
+          "rejected": 3
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C25",
+    "description": "Exit from different workload",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-42",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-43",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "exitCode": 1,
+          "workload": "api",
+          "planned": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-44",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "workload": "worker",
+          "exitCode": 1,
+          "planned": false
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C26",
+    "description": "Unweighted average would trigger falsely",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 1000,
+          "errors": 0,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 10,
+          "errors": 5,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 5
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 10,
+          "errors": 5,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 5
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 10,
+          "errors": 5,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 5
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 10,
+          "errors": 5,
+          "upstream5xx": 0,
+          "gatewayNoOrigin": 5
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C27",
+    "description": "Five minute window exactly after deploy",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 2,
+          "upstream5xx": 2,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-40",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 5,
+          "upstream5xx": 5,
+          "gatewayNoOrigin": 0
+        }
+      }
+    ],
+    "expectedActive": [
+      "R5"
+    ]
+  },
+  {
+    "case": "C28",
+    "description": "Newest deployment still too recent",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "proxy-30",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-31",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:31:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-32",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:32:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-33",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:33:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-34",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:34:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-35",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:35:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-36",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:36:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-37",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:37:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-38",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:38:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-39",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "total": 100,
+          "errors": 1,
+          "upstream5xx": 1,
+          "gatewayNoOrigin": 0
+        }
+      },
+      {
+        "v": 1,
+        "id": "deploy-41",
+        "kind": "deploy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "release": "rel-v2",
+          "status": "success"
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-40",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-41",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-42",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-43",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      },
+      {
+        "v": 1,
+        "id": "proxy-44",
+        "kind": "proxy",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "total": 100,
+          "errors": 22,
+          "upstream5xx": 18,
+          "gatewayNoOrigin": 4
+        }
+      }
+    ],
+    "expectedActive": []
+  }
+]

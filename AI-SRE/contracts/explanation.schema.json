@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Allowlisted selection v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R1"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "DB_CAPACITY",
+                  "POOL_BUDGET"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R2"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "ROUTE_HEALTH",
+                  "BACKEND_READINESS"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R3"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "EXIT_HISTORY",
+                  "MEMORY_EVENTS"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R4"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "DISK_GROWTH",
+                  "ROTATION_POLICY"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R5"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "RELEASE_DIFF",
+                  "TRAFFIC_SHIFT"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "items"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "R1": [
+    "DB_CAPACITY",
+    "POOL_BUDGET"
+  ],
+  "R2": [
+    "ROUTE_HEALTH",
+    "BACKEND_READINESS"
+  ],
+  "R3": [
+    "EXIT_HISTORY",
+    "MEMORY_EVENTS"
+  ],
+  "R4": [
+    "DISK_GROWTH",
+    "ROTATION_POLICY"
+  ],
+  "R5": [
+    "RELEASE_DIFF",
+    "TRAFFIC_SHIFT"
+  ]
+}

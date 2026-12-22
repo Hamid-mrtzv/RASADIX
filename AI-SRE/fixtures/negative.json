@@ -1,0 +1,55 @@
+[
+  {
+    "expected": 422,
+    "reason": "inconsistent counts",
+    "payload": {
+      "v": 1,
+      "id": "proxy-44",
+      "kind": "proxy",
+      "service": "orders",
+      "env": "stage",
+      "at": "2026-12-01T10:44:00Z",
+      "data": {
+        "total": 2,
+        "errors": 3,
+        "upstream5xx": 3,
+        "gatewayNoOrigin": 0
+      }
+    }
+  },
+  {
+    "expected": 400,
+    "reason": "unexpected property",
+    "payload": {
+      "v": 1,
+      "id": "db-44",
+      "kind": "db",
+      "service": "orders",
+      "env": "stage",
+      "at": "2026-12-01T10:44:00Z",
+      "data": {
+        "used": 90,
+        "capacity": 100,
+        "rejected": 0
+      },
+      "extra": "TEST_CANARY_NEVER_STORE"
+    }
+  },
+  {
+    "expected": 400,
+    "reason": "negative capacity",
+    "payload": {
+      "v": 1,
+      "id": "db-44",
+      "kind": "db",
+      "service": "orders",
+      "env": "stage",
+      "at": "2026-12-01T10:44:00Z",
+      "data": {
+        "used": 2,
+        "capacity": -1,
+        "rejected": 0
+      }
+    }
+  }
+]

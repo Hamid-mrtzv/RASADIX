@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "rule": "R1",
+      "evidence": [
+        "E1",
+        "E2"
+      ],
+      "check": "POOL_BUDGET"
+    },
+    {
+      "rule": "R5",
+      "evidence": [
+        "E3"
+      ],
+      "check": "RELEASE_DIFF"
+    }
+  ]
+}

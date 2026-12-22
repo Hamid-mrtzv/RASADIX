@@ -7,7 +7,8 @@ PostgreSQL. Deterministic rules find the problem; an optional model only ranks n
 
 ## Sources of truth
 
-- **Spec:** `AI-SRE/` (local, git-ignored). If it is missing, stop and ask for it.
+- **Spec:** `AI-SRE/`. Only `contracts/` and `fixtures/` are in git. If the rest is
+  missing, stop and ask for it.
   Start a phase from `AI-SRE/phase-P<n>.tex`; design is `AI-SRE/docs/03-design.tex`,
   rules are `AI-SRE/docs/04-detection.tex`, payloads are `AI-SRE/contracts/`.
 - **Progress:** `AI-SRE/features.csv` (F01-F48). A human marks rows `verified`.

@@ -28,5 +28,6 @@ evidence behind it, what is still unknown, and the next check to make.
 - [CLAUDE.md](CLAUDE.md): rules every coding agent follows
 - [GLOSSARY.md](GLOSSARY.md): the words we use, and the ones we avoid
 
-The specification kit lives in `AI-SRE/` on the maintainer's machine and is deliberately
-not in git. Ask the maintainer for a copy before starting a phase.
+The specification kit lives in `AI-SRE/`. Only its `contracts/` and `fixtures/` are in git,
+because tests need them; the fixtures are synthetic. The design docs and phase prompts stay
+on the maintainer's machine. Ask for a copy before starting a phase.
