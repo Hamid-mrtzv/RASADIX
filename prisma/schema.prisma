@@ -44,10 +44,13 @@ model Event {
 
 /// How far detection has come for one service in one environment.
 model Scan {
-  env       String
-  service   String
+  env         String
+  service     String
   /// End of the last evaluated window.
-  watermark DateTime @db.Timestamptz
+  watermark   DateTime  @db.Timestamptz
+  /// When the last window, and the one before it, were first evaluated.
+  evaluatedAt DateTime? @map("evaluated_at") @db.Timestamptz
+  previousAt  DateTime? @map("previous_at") @db.Timestamptz
 
   @@id([env, service])
   @@map("scan")
@@ -60,7 +63,7 @@ model Incident {
   env         String
   /// open, acknowledged or closed.
   state       String
-  /// Window ends of the first and the latest finding.
+  /// End of the window that opened it, and of the latest one with a finding.
   openedAt    DateTime  @map("opened_at") @db.Timestamptz
   seenAt      DateTime  @map("seen_at") @db.Timestamptz
   /// Rises with every state change and every new or corrected result.

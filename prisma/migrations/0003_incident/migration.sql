@@ -3,6 +3,8 @@ CREATE TABLE "scan" (
     "env" TEXT NOT NULL,
     "service" TEXT NOT NULL,
     "watermark" TIMESTAMPTZ NOT NULL,
+    "evaluated_at" TIMESTAMPTZ,
+    "previous_at" TIMESTAMPTZ,
 
     CONSTRAINT "scan_pkey" PRIMARY KEY ("env","service")
 );

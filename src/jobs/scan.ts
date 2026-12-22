@@ -26,6 +26,16 @@ const LATE = 2 * MINUTE;
 const minutesFrom = (date: Date, count: number) =>
   new Date(date.getTime() + count * MINUTE);
 
+/** A sample describes a whole minute, so it is due when that minute ends. */
+const isInTime = (row: {
+  at: Date;
+  receivedAt: Date;
+  slotKey: string | null;
+}) => {
+  const complete = row.at.getTime() + (row.slotKey === null ? 0 : MINUTE);
+  return row.receivedAt.getTime() - complete <= LATE;
+};
+
 /** Evaluates each complete minute once and records the result. */
 export class Scanner {
   private readonly logger = new Logger('Scan');
@@ -50,6 +60,7 @@ export class Scanner {
       orderBy: [{ env: 'asc' }, { service: 'asc' }],
     });
     for (const { env, service } of scopes) {
+      if (this.stopping) return;
       try {
         await this.scanScope({ env, service }, target);
       } catch (error) {
@@ -73,10 +84,14 @@ export class Scanner {
     let done = oldest;
     if (row) {
       // Data up to two minutes late can only touch the last two windows.
-      for (const back of [-1, 0]) {
+      for (const [back, evaluatedAt] of [
+        [-1, row.previousAt],
+        [0, row.evaluatedAt],
+      ] as const) {
         const windowEnd = minutesFrom(row.watermark, back);
-        if (await this.hasLateData(scope, windowEnd)) {
-          await this.evaluateWindow(scope, windowEnd, true);
+        if (!evaluatedAt || this.stopping) continue;
+        if (await this.hasLateData(scope, windowEnd, evaluatedAt)) {
+          await this.evaluateWindow(scope, windowEnd, evaluatedAt);
         }
       }
       if (row.watermark >= oldest) done = row.watermark;
@@ -89,50 +104,52 @@ export class Scanner {
     }
     while (done < target && !this.stopping) {
       done = minutesFrom(done, 1);
-      await this.evaluateWindow(scope, done, false);
+      await this.evaluateWindow(scope, done);
     }
   }
 
   private async hasLateData(
     { env, service }: Scope,
     windowEnd: Date,
+    evaluatedAt: Date,
   ): Promise<boolean> {
     const rows = await this.db.event.findMany({
       where: {
         env,
         service,
-        at: {
-          gte: new Date(windowEnd.getTime() - LOOKBACK),
-          lt: windowEnd,
-        },
+        at: { gte: new Date(windowEnd.getTime() - LOOKBACK), lt: windowEnd },
         // 10 seconds early: an event is stamped before its row becomes visible.
-        receivedAt: {
-          gt: new Date(windowEnd.getTime() + SETTLE - 10 * SECOND),
-        },
+        receivedAt: { gt: new Date(evaluatedAt.getTime() - 10 * SECOND) },
       },
       select: { at: true, receivedAt: true, slotKey: true },
     });
-    return rows.some(({ at, receivedAt, slotKey }) => {
-      // A sample describes a whole minute, so it is due when that minute ends.
-      const complete = at.getTime() + (slotKey === null ? 0 : MINUTE);
-      return receivedAt.getTime() - complete <= LATE;
-    });
+    return rows.some(isInTime);
   }
 
   /**
    * Reads, decides and writes one window in one transaction, together with the
    * watermark. After a failure nothing of the window remains, so it can repeat.
+   * A correction passes the time of the first evaluation, and leaves out data
+   * that arrived after it and too late.
    */
-  private async evaluateWindow(scope: Scope, windowEnd: Date, again: boolean) {
+  private async evaluateWindow(
+    scope: Scope,
+    windowEnd: Date,
+    firstEvaluatedAt?: Date,
+  ) {
     const { env, service } = scope;
+    const now = this.clock();
+    const again = firstEvaluatedAt !== undefined;
     await this.db.$transaction(async (tx) => {
       await tx.scan.createMany({
         data: { env, service, watermark: minutesFrom(windowEnd, -1) },
         skipDuplicates: true,
       });
       // The lock on this row makes concurrent scans of one service take turns.
-      const [scan] = await tx.$queryRaw<{ watermark: Date }[]>`
-        SELECT watermark FROM scan
+      const [scan] = await tx.$queryRaw<
+        { watermark: Date; evaluatedAt: Date | null }[]
+      >`
+        SELECT watermark, evaluated_at AS "evaluatedAt" FROM scan
         WHERE env = ${env} AND service = ${service} FOR UPDATE`;
       if (!scan || scan.watermark >= windowEnd !== again) return;
 
@@ -151,8 +168,17 @@ export class Scanner {
         new Date(windowEnd.getTime() - LOOKBACK),
         windowEnd,
       );
+      const usable = events.filter(({ id }) => {
+        const row = rows.get(id);
+        return (
+          !firstEvaluatedAt ||
+          !row ||
+          row.receivedAt <= firstEvaluatedAt ||
+          isInTime(row)
+        );
+      });
       const findings = evaluate(
-        events,
+        usable,
         windowEnd,
         THRESHOLDS,
         lastClosed?.closedAt ?? undefined,
@@ -169,7 +195,15 @@ export class Scanner {
       if (!again) {
         await tx.scan.update({
           where: { env_service: scope },
-          data: { watermark: windowEnd },
+          data: {
+            watermark: windowEnd,
+            evaluatedAt: now,
+            // Unknown when the window before this one was skipped.
+            previousAt:
+              scan.watermark.getTime() === windowEnd.getTime() - MINUTE
+                ? scan.evaluatedAt
+                : null,
+          },
         });
       }
     });

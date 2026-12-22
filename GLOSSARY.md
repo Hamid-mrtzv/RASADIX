@@ -54,7 +54,8 @@ The next investigation step offered to the **Operator**, chosen from an approved
 _Avoid_: Fix, action, remediation
 
 **Severity**:
-Critical when connection pressure or missing origin answers come with 20% errors; otherwise warning.
+Critical when connection pressure or missing origin answers come with 20% errors, over five
+complete minutes and at least 100 requests; otherwise warning.
 _Avoid_: Priority, level
 
 ## Response

@@ -8,6 +8,8 @@ export function createDatabase(url: string): PrismaClient {
     adapter: new PrismaPg({
       connectionString: url,
       connectionTimeoutMillis: TIMEOUT_MS,
+      // The driver adapter reads every timestamp as UTC, whatever the server says.
+      options: '-c TimeZone=UTC',
       // The server gives up first, so the transaction can still be rolled back.
       statement_timeout: TIMEOUT_MS,
       query_timeout: TIMEOUT_MS + 500,

@@ -7,7 +7,7 @@ import { createDatabase } from '../../src/database.js';
 import { digest, type Event, slotKey } from '../../src/events/event.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Incidents } from '../../src/incidents/incidents.js';
-import { Scanner } from '../../src/jobs/scan.js';
+import { Scanner, ScanSchedule } from '../../src/jobs/scan.js';
 
 type Case = { case: string; expectedActive: string[]; events: Event[] };
 const cases: Case[] = JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
@@ -301,6 +301,69 @@ test('a scan that waited its turn skips windows finished meanwhile', async () =>
   assert.deepEqual(logs, []);
 });
 
+test('a close that commits during a scan is respected', async () => {
+  await store([full('10:43'), full('10:44'), full('10:45')]);
+  await scanAt('10:45');
+  now = due('10:46');
+  let scan: Promise<void> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.incident.updateMany({
+      data: { state: 'closed', closedAt: at('10:46'), version: 2 },
+    });
+    scan = scanner.scan();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  await scan;
+  assert.equal((await only()).version, 2);
+  assert.equal(await db.finding.count(), 1);
+});
+
+test('stopping starts no other window, not even a correction', async () => {
+  await store([full('10:43')]);
+  await scanAt('10:45');
+  await store([full('10:44')], new Date('2026-12-01T10:45:50Z'));
+  now = due('10:46');
+  const stopped = new Scanner(db, () => now);
+  stopped.stop();
+  await stopped.scan();
+  assert.equal(await db.finding.count(), 0);
+});
+
+test('shutdown waits for the window that is being written', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await db.scan.create({ data: { ...scope, watermark: at('10:44') } });
+  now = due('10:45');
+  const schedule = new ScanSchedule(new Scanner(db, () => now));
+  let stopped = false;
+  let stopping: Promise<void> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM scan FOR UPDATE`;
+    schedule.onApplicationBootstrap();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    stopping = schedule.onModuleDestroy().then(() => {
+      stopped = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(stopped, false);
+  });
+  await stopping;
+  assert.equal(await db.finding.count(), 1);
+});
+
+test('a database in another time zone changes nothing', async () => {
+  await db.$executeRaw`ALTER DATABASE rasadix SET timezone = 'Asia/Tehran'`;
+  const other = createDatabase(process.env.DATABASE_URL ?? '');
+  try {
+    await store([full('10:43'), full('10:44')]);
+    now = due('10:45');
+    await new Scanner(other, () => now).scan();
+    assert.deepEqual((await only()).openedAt, at('10:45'));
+  } finally {
+    await other.$disconnect();
+    await db.$executeRaw`ALTER DATABASE rasadix RESET timezone`;
+  }
+});
+
 test('the database refuses a second active incident', async () => {
   const row = { ...scope, openedAt: at('10:45'), seenAt: at('10:45') };
   const results = await Promise.allSettled([
@@ -374,6 +437,77 @@ test('data up to two minutes late corrects the window and keeps the old result',
   assert.equal(unchanged.length, 1);
   assert.equal((await only()).version, 2);
   assert.deepEqual(await actions(), ['system:opened', 'system:revised']);
+
+  // The next scan looks at window 10:46 again and finds nothing new.
+  await scanAt('10:48');
+  assert.equal((await only()).version, 2);
+});
+
+test('exactly two minutes late still corrects both earlier windows', async () => {
+  await store([full('10:43')]);
+  await scanAt('10:45');
+  await scanAt('10:46');
+  await store([full('10:44')], new Date('2026-12-01T10:47:00Z'));
+  await scanAt('10:47');
+  assert.deepEqual(
+    (await live()).map(({ windowEnd }) => windowEnd),
+    [at('10:45'), at('10:46'), at('10:47')],
+  );
+});
+
+test('correcting an earlier window does not move the last sighting back', async () => {
+  const disk = (time: string, freePct: number) =>
+    make('disk', time, { mount: 'main', freePct });
+  await store([full('10:41'), full('10:42')]);
+  await store([disk('10:42', 5), disk('10:43', 5), disk('10:45', 50)]);
+  await scanAt('10:45');
+  await store([disk('10:44', 5)], new Date('2026-12-01T10:45:50Z'));
+  await scanAt('10:46');
+  // This scan looks at window 10:45 once more, but not at 10:46.
+  await scanAt('10:47');
+  assert.deepEqual(
+    (await live()).map(({ rule, windowEnd }) => [rule, windowEnd]).at(-2),
+    ['R4', at('10:45')],
+  );
+  assert.deepEqual((await only()).seenAt, at('10:46'));
+});
+
+test('an event stored just after the scan it was meant for is not lost', async () => {
+  await store([full('10:43')]);
+  await scanAt('10:45');
+  await store([full('10:44')], new Date('2026-12-01T10:45:25Z'));
+  await scanAt('10:46');
+  assert.equal((await live()).length, 2);
+});
+
+test('a correction does not let in data that came too late', async () => {
+  await store([full('10:41')]);
+  await scanAt('10:45');
+  const received = new Date('2026-12-01T10:45:50Z');
+  // One sample is 2:50 late. The other is in time and reopens window 10:45.
+  await store([full('10:42')], received);
+  await store(
+    [make('disk', '10:44', { mount: 'main', freePct: 60 })],
+    received,
+  );
+  await scanAt('10:46');
+  assert.deepEqual(
+    (await live()).map(({ windowEnd }) => windowEnd),
+    [at('10:46')],
+  );
+});
+
+test('a correction keeps the delayed data a catch-up scan has used', async () => {
+  // The sender was cut off and delivered everything at 10:45.
+  await store([full('10:41'), full('10:42')], at('10:45'));
+  await scanAt('10:45');
+  const before = await db.finding.findMany();
+  assert.equal(before.length, 3);
+  const disk = make('disk', '10:44', { mount: 'main', freePct: 60 });
+  await store([disk], new Date('2026-12-01T10:45:50Z'));
+  await scanAt('10:46');
+  assert.equal(await db.finding.count({ where: { supersededAt: null } }), 4);
+  assert.equal(await db.finding.count(), 4);
 });
 
 test('later data stays in the history and changes no result', async () => {
