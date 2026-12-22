@@ -140,6 +140,30 @@ export const describe = ({
   ...WORDS[rule](facts, resource),
 });
 
+/** Every check in contracts/checks.json. A model may only pick one of these. */
+const CHECKS: Record<string, string> = {
+  DB_CAPACITY: 'ظرفیت بانک و اتصال‌های باز آن را ببینید.',
+  POOL_BUDGET:
+    'جمع سقف استخر همهٔ نمونه‌های برنامه را با ظرفیت بانک مقایسه کنید.',
+  ROUTE_HEALTH: 'نگاشت مسیر به سرویس و مهلت ارتباط دروازه را بررسی کنید.',
+  BACKEND_READINESS: 'ببینید سرویس مبدأ بالا و آمادهٔ پاسخ هست یا نه.',
+  EXIT_HISTORY: 'تاریخچهٔ خروج و آخرین لاگ پیش از هر توقف را بررسی کنید.',
+  MEMORY_EVENTS:
+    'مصرف حافظه و رویدادهای کمبود حافظه را در زمان هر توقف ببینید.',
+  DISK_GROWTH: 'ببینید کدام مسیر فضا را می‌گیرد و با چه سرعتی رشد می‌کند.',
+  ROTATION_POLICY: 'سیاست چرخش و نگه‌داری لاگ را بررسی کنید.',
+  RELEASE_DIFF: 'تفاوت این انتشار با نسخهٔ قبل را بررسی کنید.',
+  TRAFFIC_SHIFT: 'تغییر حجم و نوع ترافیک را پیش و پس از انتشار مقایسه کنید.',
+};
+
+/** One step of an explanation in the server's words. The model writes none. */
+export const describeCheck = (rule: Rule, check: string) => ({
+  rule,
+  check,
+  title: TITLES[rule],
+  text: CHECKS[check] ?? check,
+});
+
 const KINDS: Record<Gap['kind'], string> = {
   proxy: 'پراکسی',
   db: 'بانک',

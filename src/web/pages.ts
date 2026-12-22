@@ -1,6 +1,7 @@
 import type {
   IncidentDetail,
   IncidentList,
+  ModelStatus,
   ScanStatus,
   SourceStatus,
 } from '../incidents/read.js';
@@ -25,6 +26,32 @@ const OPINIONS: Record<string, string> = {
   right: 'درست',
   wrong: 'نادرست',
   unsure: 'نامطمئن',
+};
+const SUBJECTS: Record<string, string> = {
+  rules: 'قاعده‌ها',
+  model: 'ترتیب پیشنهادی مدل',
+};
+const MODES: Record<string, string> = {
+  off: 'خاموش',
+  fake: 'آزمایشی، بدون شبکه',
+  claude: 'روشن',
+};
+/** Why the fixed report stands alone. */
+const FALLBACKS: Record<string, string> = {
+  stale: 'نتیجه در این میان تغییر کرد',
+  no_findings: 'یافته‌ای برای پرسیدن نبود',
+  invalid_input: 'دادهٔ یافته برای مدل مناسب نبود',
+  too_large: 'مدرک‌ها بیش از حد مجاز بودند',
+  quota: 'سقف روزانهٔ درخواست پر شده است',
+  model_off: 'مدل خاموش شد',
+  timeout: 'مدل به‌موقع پاسخ نداد',
+  interrupted: 'درخواست نیمه‌کاره ماند',
+  service_error: 'سرویس مدل خطا داد',
+  incomplete: 'پاسخ مدل کامل نبود',
+  invalid_json: 'پاسخ مدل خوانا نبود',
+  invalid_schema: 'پاسخ مدل با قرارداد نمی‌خواند',
+  wrong_rules: 'پاسخ مدل با یافته‌ها نمی‌خواند',
+  wrong_evidence: 'پاسخ مدل با مدرک‌ها نمی‌خواند',
 };
 const ACTIONS: Record<string, string> = {
   opened: 'رخداد باز شد',
@@ -157,6 +184,7 @@ ${
       html`<li><strong>${title}</strong> (<bdi>${resource}</bdi>): ${text}<br><strong>بررسی بعدی:</strong> ${next}</li>`,
   )}</ul>`
 }
+${report.explanation && explanation(report.explanation)}
 ${viewer.user.role === 'operator' && actions(id, incident, viewer.csrf)}
 <h2>سابقه</h2>
 ${incident.historyCut && html`<p>فقط ${number(incident.history.length)} مورد آخر نشان داده شده است.</p>`}
@@ -164,7 +192,7 @@ ${incident.historyCut && html`<p>فقط ${number(incident.history.length)} مو�
 <tbody>${incident.history.map(
       ({ at, actor, action, detail }) => html`<tr><td>${time(at)}</td>
 <td>${actor === 'system' ? 'سامانه' : html`<bdi>${actor}</bdi>`}</td><td>${ACTIONS[action] ?? action}</td>
-<td>${OPINIONS[String(detail.verdict)]} <bdi>${detail.reason ?? detail.note}</bdi>${Number(detail.superseded) > 0 && html` ${number(Number(detail.superseded))} نتیجهٔ پیشین با دادهٔ دیررس کنار گذاشته شد`}</td></tr>`,
+<td>${detail.about && `${SUBJECTS[String(detail.about)]}: `}${OPINIONS[String(detail.verdict)]} <bdi>${detail.reason ?? detail.note}</bdi>${Number(detail.superseded) > 0 && html` ${number(Number(detail.superseded))} نتیجهٔ پیشین با دادهٔ دیررس کنار گذاشته شد`}</td></tr>`,
     )}</tbody></table></div>`,
     viewer,
   );
@@ -190,6 +218,22 @@ ${finding && html`<p>${tag(finding.severity, SEVERITIES)} <span class="muted">${
 ${finding && evidence(finding.evidence)}
 </article>`;
 
+const explanation = ({
+  state,
+  reason,
+  model,
+  items,
+}: NonNullable<IncidentDetail['report']['explanation']>) =>
+  state === 'accepted'
+    ? html`<h2>ترتیب پیشنهادی بررسی</h2><section class="card" data-explanation>
+<p class="muted">این ترتیب پیشنهاد مدل <bdi>${model}</bdi> است. یافته‌ها، عددها و متن بررسی‌ها از مدل نیامده‌اند.</p>
+<ol>${items.map(({ title, text }) => html`<li><strong>${title}:</strong> ${text}</li>`)}</ol></section>`
+    : html`<p class="muted" data-explanation>${
+        state === 'fallback'
+          ? `مدل ترتیبی پیشنهاد نداد: ${FALLBACKS[String(reason)] ?? reason}.`
+          : 'مدل هنوز ترتیبی پیشنهاد نداده است.'
+      } گزارش بالا کامل است و به مدل نیاز ندارد.</p>`;
+
 const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
   html`<details><summary>${number(items.length)} مدرک</summary>
 <div class="scroll"><table><thead><tr><th scope="col">زمان رویداد</th><th scope="col">نوع</th><th scope="col">منبع</th><th scope="col">تأخیر ورود</th><th scope="col">داده</th></tr></thead>
@@ -204,7 +248,7 @@ const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
 
 const actions = (
   id: string,
-  { state, version }: IncidentDetail,
+  { state, version, report }: IncidentDetail,
   csrf: string,
 ) => {
   const form = (action: string, body: Html) =>
@@ -219,20 +263,22 @@ ${
     html`<h3>بستن</h3><label>علت بستن<input name="reason" maxlength="500" required></label><button>بستن رخداد</button>`,
   )
 }
-${form(
-  'feedback',
-  html`<h3>بازخورد دربارهٔ تشخیص</h3>
-<fieldset><legend>تشخیص قاعده‌ها</legend>${Object.entries(OPINIONS).map(
+${form('feedback', opinion('rules', 'بازخورد دربارهٔ تشخیص', 'تشخیص قاعده‌ها'))}
+${report.mode === 'model' && form('feedback', opinion('model', 'بازخورد دربارهٔ پیشنهاد مدل', 'ترتیب و بررسی پیشنهادی'))}</div>`;
+};
+
+const opinion = (about: string, title: string, legend: string) =>
+  html`<h3>${title}</h3><input type="hidden" name="about" value="${about}">
+<fieldset><legend>${legend}</legend>${Object.entries(OPINIONS).map(
     ([value, label]) =>
       html`<label><input type="radio" name="verdict" value="${value}" required>${label}</label>`,
   )}</fieldset>
-<label>یادداشت (اختیاری)<textarea name="note" rows="2" maxlength="500"></textarea></label><button>ثبت بازخورد</button>`,
-)}</div>`;
-};
+<label>یادداشت (اختیاری)<textarea name="note" rows="2" maxlength="500"></textarea></label><button>ثبت بازخورد</button>`;
 
 export function sourcesPage(
   sources: SourceStatus,
   scans: ScanStatus,
+  model: ModelStatus,
   viewer: Viewer,
 ): string {
   return layout(
@@ -255,7 +301,15 @@ ${
           html`<tr><th scope="row"><bdi>${service}</bdi></th><td><bdi>${env}</bdi></td><td>${time(watermark)}</td></tr>`,
       )}</tbody></table></div>`
     : html`<p class="card">هنوز هیچ سرویسی ارزیابی نشده است.</p>`
-}`,
+}
+<h2>مدل</h2>
+<p>مدل فقط ترتیب بررسی‌ها را پیشنهاد می‌کند و گزارش بدون آن کامل است.</p>
+<dl class="card facts" data-model="${model.name ?? 'off'}">
+${fact('وضعیت', model.name || model.mode === 'off' ? MODES[model.mode] : 'خاموش، چون کلید آن تنظیم نشده است')}
+${fact('درخواست‌های امروز', html`${number(model.usedToday)} از ${number(model.perDay)}`)}
+${fact('در صف', number(model.waiting))}
+${model.last?.finishedAt && fact('آخرین نتیجه', html`${model.last.reason ? (FALLBACKS[model.last.reason] ?? model.last.reason) : 'پذیرفته شد'}، ${time(model.last.finishedAt)}`)}
+</dl>`,
     viewer,
   );
 }

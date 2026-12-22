@@ -8,8 +8,10 @@ import {
 import { RequestError } from '../errors.js';
 import type { Kind } from '../events/event.js';
 import { readEvents } from '../events/history.js';
+import { type Item, startOfDay } from '../explanation/contract.js';
+import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
-import { describe, describeUnknown } from '../reports/report.js';
+import { describe, describeCheck, describeUnknown } from '../reports/report.js';
 import { NAME, type Scope, sourcesOf } from '../sources/sources.js';
 import { checkId, Incidents } from './incidents.js';
 
@@ -99,6 +101,42 @@ const summary = (total: Total | undefined) => ({
   windows: total?.windows ?? 0,
 });
 
+/** The latest current finding for each problem, with how often it was seen. */
+export async function latestFindings(
+  db: Prisma.TransactionClient,
+  incidentId: string,
+) {
+  const problems = await db.$queryRaw<
+    { id: bigint; windows: number; first: Date }[]
+  >`
+    SELECT DISTINCT ON (rule, resource) id,
+      (count(*) OVER problem)::int AS windows,
+      min(window_end) OVER problem AS first
+    FROM finding
+    WHERE incident_id = ${incidentId} AND superseded_at IS NULL
+    WINDOW problem AS (PARTITION BY rule, resource)
+    ORDER BY rule, resource, window_end DESC, id DESC`;
+  const rows = await db.finding.findMany({
+    where: { id: { in: problems.map(({ id }) => id) } },
+    orderBy: [{ rule: 'asc' }, { resource: 'asc' }],
+    include: { evidence: { orderBy: { id: 'asc' } } },
+  });
+  const byId = new Map(problems.map((problem) => [problem.id, problem]));
+  return rows.map((row) => ({
+    rule: row.rule as Rule,
+    resource: row.resource,
+    verdict: row.verdict,
+    severity: row.severity,
+    checkId: row.checkId,
+    ruleVersion: row.ruleVersion,
+    facts: row.facts as unknown as Facts,
+    windows: byId.get(row.id)?.windows ?? 0,
+    firstWindowEnd: byId.get(row.id)?.first ?? row.windowEnd,
+    windowEnd: row.windowEnd,
+    evidence: row.evidence.map(toEvidence),
+  }));
+}
+
 /** Everything the pages and the API show. Nothing here writes. */
 export class IncidentReader {
   private readonly incidents: Incidents;
@@ -106,6 +144,7 @@ export class IncidentReader {
   constructor(
     private readonly db: PrismaClient,
     private readonly clock: () => Date,
+    private readonly modelState: ModelState,
   ) {
     this.incidents = new Incidents(db, clock);
   }
@@ -222,7 +261,7 @@ export class IncidentReader {
     if (!incident) throw new RequestError(404, 'not_found');
     const { audits, ...fields } = incident;
     const { env, service } = incident;
-    const findings = await this.latestFindings(id);
+    const findings = await latestFindings(this.db, id);
     const scan = await this.db.scan.findUnique({
       where: { env_service: { env, service } },
     });
@@ -241,6 +280,7 @@ export class IncidentReader {
       },
       orderBy: { at: 'desc' },
     });
+    const explanation = await this.explanation(id, incident.revision);
     return {
       ...fields,
       ...summary((await this.totals([id])).get(id)),
@@ -252,12 +292,13 @@ export class IncidentReader {
       lastSampleAt: lastEvent?.at ?? null,
       suggestsClosing: await this.incidents.suggestsClosing(id),
       report: {
-        mode: 'rules',
+        mode: explanation?.state === 'accepted' ? 'model' : 'rules',
         items: findings.map(describe),
         unknown:
           scan && incident.state !== 'closed'
             ? await this.unknown({ env, service }, scan.watermark, findings)
             : [],
+        explanation,
       },
       findings,
       historyCut: audits.length > HISTORY,
@@ -271,6 +312,45 @@ export class IncidentReader {
           detail: detail as Record<string, string | number | string[]>,
         })),
     };
+  }
+
+  /** Kept apart from the facts. Switching the model off hides it at once. */
+  private async explanation(incidentId: string, revision: number) {
+    if (!this.modelState.name) return null;
+    const row = await this.db.explanation.findUnique({
+      where: { incidentId_revision: { incidentId, revision } },
+    });
+    if (!row) return null;
+    const { state, reason, model, items } = row;
+    return {
+      state,
+      reason,
+      model,
+      items: ((items ?? []) as unknown as Item[]).map(
+        ({ rule, check, evidence }) => ({
+          ...describeCheck(rule, check),
+          evidence,
+        }),
+      ),
+    };
+  }
+
+  /** Whether the model is on, what waits for it and how much of the day is left. */
+  async model() {
+    const [waiting, usedToday, last] = await Promise.all([
+      this.db.explanation.count({
+        where: { state: { in: ['queued', 'running'] } },
+      }),
+      this.db.explanation.count({
+        where: { reservedAt: { gte: startOfDay(this.clock()) } },
+      }),
+      this.db.explanation.findFirst({
+        where: { finishedAt: { not: null } },
+        orderBy: { finishedAt: 'desc' },
+        select: { state: true, reason: true, finishedAt: true },
+      }),
+    ]);
+    return { ...this.modelState, waiting, usedToday, last };
   }
 
   async evidence(incidentId: string, eid: string) {
@@ -316,39 +396,6 @@ export class IncidentReader {
     return this.db.scan.findMany({
       orderBy: [{ env: 'asc' }, { service: 'asc' }],
     });
-  }
-
-  /** The latest current finding for each problem, with how often it was seen. */
-  private async latestFindings(incidentId: string) {
-    const problems = await this.db.$queryRaw<
-      { id: bigint; windows: number; first: Date }[]
-    >`
-      SELECT DISTINCT ON (rule, resource) id,
-        (count(*) OVER problem)::int AS windows,
-        min(window_end) OVER problem AS first
-      FROM finding
-      WHERE incident_id = ${incidentId} AND superseded_at IS NULL
-      WINDOW problem AS (PARTITION BY rule, resource)
-      ORDER BY rule, resource, window_end DESC, id DESC`;
-    const rows = await this.db.finding.findMany({
-      where: { id: { in: problems.map(({ id }) => id) } },
-      orderBy: [{ rule: 'asc' }, { resource: 'asc' }],
-      include: { evidence: { orderBy: { id: 'asc' } } },
-    });
-    const byId = new Map(problems.map((problem) => [problem.id, problem]));
-    return rows.map((row) => ({
-      rule: row.rule as Rule,
-      resource: row.resource,
-      verdict: row.verdict,
-      severity: row.severity,
-      checkId: row.checkId,
-      ruleVersion: row.ruleVersion,
-      facts: row.facts as unknown as Facts,
-      windows: byId.get(row.id)?.windows ?? 0,
-      firstWindowEnd: byId.get(row.id)?.first ?? row.windowEnd,
-      windowEnd: row.windowEnd,
-      evidence: row.evidence.map(toEvidence),
-    }));
   }
 
   /** What cannot be judged in the last evaluated window, and why. */
@@ -408,4 +455,5 @@ export class IncidentReader {
 export type IncidentList = Awaited<ReturnType<IncidentReader['list']>>;
 export type IncidentDetail = Awaited<ReturnType<IncidentReader['detail']>>;
 export type SourceStatus = Awaited<ReturnType<IncidentReader['sources']>>;
+export type ModelStatus = Awaited<ReturnType<IncidentReader['model']>>;
 export type ScanStatus = Awaited<ReturnType<IncidentReader['scans']>>;

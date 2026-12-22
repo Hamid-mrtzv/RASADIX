@@ -18,9 +18,11 @@ import type { Config } from './config.js';
 import { createDatabase } from './database.js';
 import { ErrorFilter } from './errors.js';
 import { Intake } from './events/intake.js';
+import { createModel } from './explanation/model.js';
 import { PrismaClient } from './generated/prisma/client.js';
 import { Incidents } from './incidents/incidents.js';
 import { IncidentReader } from './incidents/read.js';
+import { Explainer, ExplainSchedule } from './jobs/explain.js';
 import { Scanner, ScanSchedule } from './jobs/scan.js';
 import {
   IncidentsController,
@@ -105,6 +107,14 @@ export async function createApp(
   clock = () => new Date(),
 ): Promise<NestExpressApplication> {
   const db = createDatabase(config.databaseUrl);
+  const model = createModel(config.model);
+  const { mode, perDay } = config.model;
+  if (mode !== 'off' && !model) {
+    new Logger('Explain').warn('ANTHROPIC_API_KEY is empty: the model is off');
+  }
+  const modelState = { mode, perDay, name: model?.name ?? null };
+  const reader = new IncidentReader(db, clock, modelState);
+  const explainer = new Explainer(db, clock, model, perDay);
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
@@ -120,12 +130,18 @@ export async function createApp(
         { provide: Intake, useValue: new Intake(db, clock) },
         { provide: Sessions, useValue: new Sessions(db, clock) },
         { provide: Incidents, useValue: new Incidents(db, clock) },
-        { provide: IncidentReader, useValue: new IncidentReader(db, clock) },
+        { provide: IncidentReader, useValue: reader },
+        {
+          provide: ExplainSchedule,
+          useValue: new ExplainSchedule(explainer, model !== null),
+        },
         ...(config.detection
           ? [
               {
                 provide: ScanSchedule,
-                useValue: new ScanSchedule(new Scanner(db, clock)),
+                useValue: new ScanSchedule(
+                  new Scanner(db, clock, model !== null),
+                ),
               },
             ]
           : []),

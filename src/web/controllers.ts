@@ -136,6 +136,7 @@ export class PagesController {
     return sourcesPage(
       sources,
       await stored(this.reader.scans()),
+      await stored(this.reader.model()),
       viewerOf(request),
     );
   }
@@ -207,6 +208,7 @@ export class IncidentsController {
   ) {
     const { login } = viewerOf(request).user;
     const opinion = {
+      about: field(body, 'about'),
       verdict: field(body, 'verdict'),
       note: field(body, 'note'),
     };

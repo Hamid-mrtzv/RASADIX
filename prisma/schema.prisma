@@ -68,11 +68,14 @@ model Incident {
   seenAt      DateTime  @map("seen_at") @db.Timestamptz
   /// Rises with every state change and every new or corrected result.
   version     Int       @default(1)
+  /// Rises only with a new or corrected result. An explanation belongs to one revision.
+  revision    Int       @default(1)
   closedAt    DateTime? @map("closed_at") @db.Timestamptz
   closeReason String?   @map("close_reason")
 
-  findings Finding[]
-  audits   Audit[]
+  findings     Finding[]
+  audits       Audit[]
+  explanations Explanation[]
 
   @@index([openedAt(sort: Desc), id(sort: Desc)])
   @@map("incident")
@@ -112,6 +115,34 @@ model Evidence {
   @@index([findingId])
   @@index([eventPk])
   @@map("evidence")
+}
+
+/// One question to the model about one revision, and how it ended. Never asked twice.
+model Explanation {
+  id            BigInt    @id @default(autoincrement())
+  incidentId    String    @map("incident_id")
+  revision      Int
+  /// queued, running, accepted or fallback. After a fallback the fixed report stands alone.
+  state         String    @default("queued")
+  /// Why the fixed report was kept.
+  reason        String?
+  /// Which model was asked. Both are set together with reservedAt.
+  model         String?
+  promptVersion Int?      @map("prompt_version")
+  createdAt     DateTime  @map("created_at") @db.Timestamptz
+  /// Set before the request leaves. The daily limit counts these.
+  reservedAt    DateTime? @map("reserved_at") @db.Timestamptz
+  finishedAt    DateTime? @map("finished_at") @db.Timestamptz
+  /// Rules in the model's order, each with one check and its evidence IDs. No facts.
+  items         Json?
+  inputTokens   Int?      @map("input_tokens")
+  outputTokens  Int?      @map("output_tokens")
+  incident      Incident  @relation(fields: [incidentId], references: [id])
+
+  @@unique([incidentId, revision])
+  @@index([state, id])
+  @@index([reservedAt])
+  @@map("explanation")
 }
 
 /// Who changed an incident, and when.

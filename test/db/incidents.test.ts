@@ -114,6 +114,7 @@ test('AT18 a finding opens one incident with its evidence', async () => {
     openedAt: at('10:45'),
     seenAt: at('10:45'),
     version: 1,
+    revision: 1,
     closedAt: null,
     closeReason: null,
   });
@@ -538,12 +539,15 @@ test('the app scans by itself unless detection is off', async () => {
   now = due('10:45');
   const databaseUrl = process.env.DATABASE_URL ?? '';
   const run = async (detection: boolean) => {
-    const app = await createApp({
-      port: 0,
-      databaseUrl,
-      detection,
-      model: { mode: 'off', apiKey: '', perDay: 20 },
-    }, () => now);
+    const app = await createApp(
+      {
+        port: 0,
+        databaseUrl,
+        detection,
+        model: { mode: 'off', apiKey: '', perDay: 20 },
+      },
+      () => now,
+    );
     await app.init();
     for (let tries = 0; tries < 20 && !(await db.incident.count()); tries++) {
       await new Promise((resolve) => setTimeout(resolve, 50));

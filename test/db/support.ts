@@ -5,6 +5,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 /** Removes incidents and events, and leaves one source to store events for. */
 export async function reset(db: PrismaClient) {
   await db.audit.deleteMany();
+  await db.explanation.deleteMany();
   await db.finding.deleteMany();
   await db.incident.deleteMany();
   await db.scan.deleteMany();

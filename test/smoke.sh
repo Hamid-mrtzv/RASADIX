@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 
 export POSTGRES_PASSWORD="canary$(openssl rand -hex 16)"
 export RASADIX_PORT="${RASADIX_PORT:-3199}"
+# Asked for, but without a key: everything below must work with the model off.
+export MODEL_MODE=claude ANTHROPIC_API_KEY=
 url="http://127.0.0.1:$RASADIX_PORT"
 compose() { docker compose -p rasadix-smoke "$@"; }
 sql() { compose exec -T db psql -U rasadix -d rasadix -tAc "$1"; }
@@ -124,6 +126,12 @@ for url_value in "" "not-a-url-$POSTGRES_PASSWORD"; do
   esac
 done
 pass "production image refuses missing or invalid settings"
+
+case $(compose logs app 2>&1) in
+  *"ANTHROPIC_API_KEY is empty"*) ;;
+  *) fail "the app does not say why the model is off" ;;
+esac
+pass "an empty model key leaves the model off and the app running"
 
 # Captured first, so a failing inspection stops the script instead of passing.
 database=$(compose ps -q db)

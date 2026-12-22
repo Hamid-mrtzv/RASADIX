@@ -1,8 +1,4 @@
-import {
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { evaluate, type Finding, THRESHOLDS } from '../detection/evaluate.js';
 import { causeOf } from '../errors.js';
 import { readEvents, type Scope } from '../events/history.js';
@@ -13,6 +9,7 @@ import {
   merge,
   type Recorded,
 } from '../incidents/merge.js';
+import { Schedule } from './schedule.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -44,6 +41,8 @@ export class Scanner {
   constructor(
     private readonly db: PrismaClient,
     private readonly clock: () => Date,
+    /** Whether new problems are also put to a model. */
+    private readonly explains = false,
   ) {}
 
   /** One failing service does not hold back the others; its next scan retries. */
@@ -214,12 +213,13 @@ export class Scanner {
     { env, service }: Scope,
     windowEnd: Date,
     activeId: string | undefined,
-    { action, add, supersede, news }: EpisodeDecision,
+    { action, add, supersede, news, fresh }: EpisodeDecision,
     { seen, rows }: { seen: boolean; rows: EventRows },
   ) {
     if (action === 'none') return;
     const now = this.clock();
     let id = activeId;
+    let revision = 1;
     if (!id) {
       const created = await tx.incident.create({
         data: {
@@ -233,10 +233,10 @@ export class Scanner {
       id = created.id;
     } else {
       if (news) {
-        await tx.incident.update({
+        ({ revision } = await tx.incident.update({
           where: { id },
-          data: { version: { increment: 1 } },
-        });
+          data: { version: { increment: 1 }, revision: { increment: 1 } },
+        }));
       }
       if (seen) {
         await tx.incident.updateMany({
@@ -268,6 +268,11 @@ export class Scanner {
             superseded: supersede.length,
           },
         },
+      });
+    }
+    if (fresh && this.explains) {
+      await tx.explanation.create({
+        data: { incidentId: id, revision, createdAt: now },
       });
     }
   }
@@ -333,36 +338,13 @@ async function readActive(
 }
 
 /** Runs the scanner 30 seconds after every minute, and never twice at once. */
-export class ScanSchedule implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly logger = new Logger('Scan');
-  private timer?: NodeJS.Timeout;
-  private running = Promise.resolve();
-  private stopped = false;
-
-  constructor(private readonly scanner: Scanner) {}
-
-  /** The first scan starts at once, to catch up after an outage. */
-  onApplicationBootstrap() {
-    this.running = this.run();
-  }
-
-  async onModuleDestroy() {
-    this.stopped = true;
-    clearTimeout(this.timer);
-    this.scanner.stop();
-    await this.running;
-  }
-
-  private async run() {
-    try {
-      await this.scanner.scan();
-    } catch (error) {
-      this.logger.error(`Scan failed: ${causeOf(error)}`);
-    }
-    if (this.stopped) return;
-    const wait = MINUTE - ((Date.now() - SETTLE) % MINUTE);
-    this.timer = setTimeout(() => {
-      this.running = this.run();
-    }, wait);
+export class ScanSchedule extends Schedule {
+  constructor(scanner: Scanner) {
+    super(
+      'Scan',
+      () => scanner.scan(),
+      () => scanner.stop(),
+      () => MINUTE - ((Date.now() - SETTLE) % MINUTE),
+    );
   }
 }

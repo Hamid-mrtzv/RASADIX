@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { createApp } from '../../src/app.js';
+import type { Config } from '../../src/config.js';
 import { createDatabase } from '../../src/database.js';
 import type { Event } from '../../src/events/event.js';
-import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import {
+  Prisma,
+  type PrismaClient,
+} from '../../src/generated/prisma/client.js';
 import { Scanner } from '../../src/jobs/scan.js';
 import { addUser, disableUser, resetPassword } from '../../src/web/users.js';
 import { replayEvents, reset, storeEvents } from './support.js';
@@ -107,12 +111,15 @@ before(async () => {
     passwords[login] = await addUser(db, login, role);
   }
   const databaseUrl = process.env.DATABASE_URL ?? '';
-  app = await createApp({
+  app = await createApp(
+    {
       port: 0,
       databaseUrl,
       detection: false,
       model: { mode: 'off', apiKey: '', perDay: 20 },
-    }, () => now);
+    },
+    () => now,
+  );
   await app.listen(0, '127.0.0.1');
   url = await app.getUrl();
 });
@@ -510,7 +517,12 @@ test('AT24 acknowledge, feedback and close are recorded with who and when', asyn
       at: '2026-12-01T10:46:00.000Z',
       actor: 'sara',
       action: 'feedback',
-      detail: { version: 2, verdict: 'wrong', note: 'نقشه اشتباه بود' },
+      detail: {
+        version: 2,
+        about: 'rules',
+        verdict: 'wrong',
+        note: 'نقشه اشتباه بود',
+      },
     },
     {
       at: '2026-12-01T10:47:00.000Z',
@@ -803,4 +815,193 @@ test('AT22 missing data names the source that should have sent it', async () => 
     body.report.unknown[0].text,
     '۱ نمونهٔ دقیقه‌ای پراکسی از منبع web-proxy نرسیده است.',
   );
+});
+
+/** Runs `work` against an app of its own with another model setting. */
+async function withModel(
+  model: Config['model'],
+  work: () => Promise<void>,
+  detection = false,
+) {
+  const databaseUrl = process.env.DATABASE_URL ?? '';
+  const other = await createApp(
+    { port: 0, databaseUrl, detection, model },
+    () => now,
+  );
+  await other.listen(0, '127.0.0.1');
+  const usual = url;
+  url = await other.getUrl();
+  try {
+    await work();
+  } finally {
+    url = usual;
+    await other.close();
+  }
+}
+const FAKE: Config['model'] = { mode: 'fake', apiKey: '', perDay: 20 };
+const settled = async () => {
+  for (let tries = 0; tries < 100; tries++) {
+    const row = await db.explanation.findFirst({
+      where: { finishedAt: { not: null } },
+    });
+    if (row) return row;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return assert.fail('the question was never settled');
+};
+/** An incident whose first revision still waits for the model. */
+const waiting = async (name = 'C01') => {
+  const { id } = await replay(name);
+  await db.explanation.create({
+    data: { incidentId: id, revision: 1, createdAt: now },
+  });
+  return id;
+};
+const SUGGESTED = 'ترتیب پیشنهادی بررسی';
+
+test('AT25 an accepted order is shown beside the same facts', async () => {
+  const id = await waiting();
+  const path = `/v1/incidents/${id}`;
+  const before = (await viewer.json(path)).body.report;
+  assert.deepEqual([before.mode, before.explanation], ['rules', null]);
+  await withModel(FAKE, async () => {
+    await settled();
+    const { report } = (await viewer.json(path)).body;
+    assert.deepEqual(report.items, before.items);
+    assert.deepEqual(report.unknown, before.unknown);
+    assert.equal(report.mode, 'model');
+    assert.deepEqual(
+      report.explanation.items.map(
+        ({ rule, check }: { rule: string; check: string }) => [rule, check],
+      ),
+      [
+        ['R1', 'POOL_BUDGET'],
+        ['R5', 'TRAFFIC_SHIFT'],
+      ],
+    );
+    for (const { evidence } of report.explanation.items) {
+      for (const eid of evidence) {
+        assert.equal(
+          (await viewer.json(`${path}/evidence/${eid}`)).status,
+          200,
+        );
+      }
+    }
+    const { text } = await viewer.get(`/incidents/${id}`);
+    assert.ok(text.includes(SUGGESTED));
+    assert.ok(text.includes('تغییر حجم و نوع ترافیک'));
+  });
+  // Switched off again, the stored order disappears at once.
+  assert.deepEqual((await viewer.json(path)).body.report, before);
+  const { text } = await viewer.get(`/incidents/${id}`);
+  assert.ok(!text.includes(SUGGESTED));
+});
+
+test('AT28 the page is complete while the model waits and after it failed', async () => {
+  const id = await waiting();
+  await withModel({ ...FAKE, perDay: 1 }, async () => {
+    await settled();
+    // Later than the first look for work, so this one stays in its state.
+    await db.explanation.updateMany({
+      data: { state: 'running', items: Prisma.DbNull, reservedAt: now },
+    });
+    const early = await viewer.get(`/incidents/${id}`);
+    assert.ok(early.text.includes('مدل هنوز ترتیبی پیشنهاد نداده است'));
+    await db.explanation.updateMany({
+      data: { state: 'fallback', reason: 'timeout' },
+    });
+    const late = await viewer.get(`/incidents/${id}`);
+    assert.ok(late.text.includes('مدل به‌موقع پاسخ نداد'));
+    for (const { text } of [early, late]) {
+      assert.ok(text.includes('فشار ظرفیت اتصال بانک'));
+      assert.ok(text.includes('افزایش خطا پس از انتشار'));
+      assert.ok(!text.includes(SUGGESTED));
+    }
+  });
+});
+
+test('AT25 without a key the app runs, says so and cancels what waits', async () => {
+  const id = await waiting();
+  logs.length = 0;
+  await withModel({ ...FAKE, mode: 'claude' }, async () => {
+    assert.equal((await settled()).reason, 'model_off');
+    const page = await viewer.get(`/incidents/${id}`);
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes('فشار ظرفیت اتصال بانک'));
+    const { text } = await viewer.get('/sources');
+    assert.match(text, /data-model="off"/);
+    assert.ok(text.includes('کلید آن تنظیم نشده است'));
+  });
+  assert.match(logs.join('\n'), /ANTHROPIC_API_KEY is empty/);
+});
+
+test('the sources page shows the model, the queue and the calls of today', async () => {
+  const off = await viewer.get('/sources');
+  assert.match(off.text, /data-model="off"/);
+  await waiting();
+  await withModel(FAKE, async () => {
+    await settled();
+    const { text } = await viewer.get('/sources');
+    assert.match(text, /data-model="fake"/);
+    assert.ok(text.includes('۱ از ۲۰'));
+    assert.ok(text.includes('پذیرفته شد'));
+  });
+});
+
+test('a scan in the running app queues a question only when the model is on', async () => {
+  const run = (model: Config['model']) =>
+    withModel(
+      model,
+      async () => {
+        for (let tries = 0; tries < 100; tries++) {
+          if (await db.incident.count()) return;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      },
+      true,
+    );
+  await storeEvents(db, replayEvents('C01', 'orders'));
+  await run({ ...FAKE, mode: 'off' });
+  assert.deepEqual(
+    [await db.incident.count(), await db.explanation.count()],
+    [1, 0],
+  );
+  await reset(db);
+  await storeEvents(db, replayEvents('C01', 'orders'));
+  await run(FAKE);
+  assert.deepEqual(
+    [await db.incident.count(), await db.explanation.count()],
+    [1, 1],
+  );
+});
+
+test('the model is judged apart from the rules', async () => {
+  const id = await waiting();
+  const path = `/v1/incidents/${id}/feedback`;
+  const opinion = { version: 1, about: 'model', verdict: 'wrong' };
+  const early = await operator.post(path, opinion);
+  assert.deepEqual([early.status, early.body.error], [422, 'no_explanation']);
+  const other = await operator.post(path, { ...opinion, about: 'canary' });
+  assert.deepEqual([other.status, other.body.error], [422, 'invalid_subject']);
+  await withModel(FAKE, async () => {
+    await settled();
+    const { text } = await operator.get(`/incidents/${id}`);
+    assert.match(text, /name="about" value="rules"/);
+    assert.match(text, /name="about" value="model"/);
+    assert.equal((await operator.submit(path, opinion)).status, 303);
+    const after = await operator.get(`/incidents/${id}`);
+    assert.ok(after.text.includes('ترتیب پیشنهادی مدل: نادرست'));
+  });
+  const { detail } = await db.audit.findFirstOrThrow({
+    where: { action: 'feedback' },
+  });
+  assert.deepEqual(detail, {
+    version: 1,
+    about: 'model',
+    revision: 1,
+    verdict: 'wrong',
+  });
+  // Without the model there is nothing to judge on the page.
+  const { text } = await operator.get(`/incidents/${id}`);
+  assert.doesNotMatch(text, /value="model"/);
 });

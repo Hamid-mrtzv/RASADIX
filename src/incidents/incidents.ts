@@ -19,6 +19,8 @@ export function checkId(id: string) {
 }
 
 const VERDICTS = ['right', 'wrong', 'unsure'];
+/** The rules and the model are judged apart. */
+const SUBJECTS = ['rules', 'model'];
 
 /** What an operator does with an incident. Callers check the role first. */
 export class Incidents {
@@ -93,22 +95,33 @@ export class Incidents {
   async feedback(
     id: string,
     version: number,
-    opinion: { verdict: string; note: string },
+    opinion: { about: string; verdict: string; note: string },
     actor: string,
   ) {
     const note = shortText(opinion.note);
     if (!VERDICTS.includes(opinion.verdict)) {
       throw new RequestError(422, 'invalid_verdict');
     }
+    const about = opinion.about || 'rules';
+    if (!SUBJECTS.includes(about)) {
+      throw new RequestError(422, 'invalid_subject');
+    }
     checkId(id);
     const state = await this.db.$transaction(async (tx) => {
       // The lock makes a close in progress finish first.
       const [incident] = await tx.$queryRaw<
-        { state: string; version: number }[]
-      >`SELECT state, version FROM incident WHERE id = ${id} FOR UPDATE`;
+        { state: string; version: number; revision: number }[]
+      >`SELECT state, version, revision FROM incident WHERE id = ${id} FOR UPDATE`;
       if (!incident) throw new RequestError(404, 'not_found');
       if (incident.version !== version) {
         throw new RequestError(409, 'stale_version');
+      }
+      if (about === 'model') {
+        const { revision } = incident;
+        const explanation = await tx.explanation.findFirst({
+          where: { incidentId: id, revision, state: 'accepted' },
+        });
+        if (!explanation) throw new RequestError(422, 'no_explanation');
       }
       await tx.audit.create({
         data: {
@@ -116,7 +129,14 @@ export class Incidents {
           incidentId: id,
           action: 'feedback',
           at: this.clock(),
-          detail: { version, verdict: opinion.verdict, ...(note && { note }) },
+          detail: {
+            version,
+            about,
+            // The explanation is found by revision, not by version.
+            ...(about === 'model' && { revision: incident.revision }),
+            verdict: opinion.verdict,
+            ...(note && { note }),
+          },
         },
       });
       return incident.state;

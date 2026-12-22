@@ -20,6 +20,8 @@ export interface EpisodeDecision {
   supersede: bigint[];
   /** Something an operator has not seen: a new problem, worse, or corrected. */
   news: boolean;
+  /** A new problem or a worse one. Only this is worth asking a model about. */
+  fresh: boolean;
 }
 
 /** Decides what one evaluated window means for the active incident. */
@@ -29,8 +31,9 @@ export function merge(
   ruleVersion: number,
 ): EpisodeDecision {
   if (!active) {
-    const action = findings.length ? 'open' : 'none';
-    return { action, add: findings, supersede: [], news: findings.length > 0 };
+    const news = findings.length > 0;
+    const action = news ? 'open' : 'none';
+    return { action, add: findings, supersede: [], news, fresh: news };
   }
   const same = (old: Recorded, finding: Finding) =>
     isDeepStrictEqual(
@@ -50,11 +53,13 @@ export function merge(
         old.resource === resource &&
         (old.severity === 'critical' || severity === 'warning'),
     );
+  const fresh = add.some(isNew);
   return {
     action: findings.length || supersede.length ? 'update' : 'none',
     add,
     supersede,
-    news: supersede.length > 0 || add.some(isNew),
+    news: supersede.length > 0 || fresh,
+    fresh,
   };
 }
 
