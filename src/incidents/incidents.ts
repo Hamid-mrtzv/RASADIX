@@ -1,14 +1,18 @@
-import { type Rule, THRESHOLDS, verdict } from '../detection/evaluate.js';
+import {
+  type Rule,
+  servesRequests,
+  THRESHOLDS,
+  verdict,
+} from '../detection/evaluate.js';
 import { RequestError } from '../errors.js';
 import { readEvents } from '../events/history.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 
 const MINUTE = 60_000;
 
-/**
- * What an operator does with an incident. No route or provider reaches this
- * yet: that needs the sessions and roles of phase P3.
- */
+const VERDICTS = ['right', 'wrong', 'unsure'];
+
+/** What an operator does with an incident. Callers check the role first. */
 export class Incidents {
   constructor(
     private readonly db: PrismaClient,
@@ -20,9 +24,9 @@ export class Incidents {
   }
 
   async close(id: string, version: number, reason: string, actor: string) {
-    const closeReason = reason.trim();
+    const closeReason = shortText(reason);
     if (!closeReason) throw new RequestError(422, 'reason_required');
-    await this.change(id, version, actor, ['open', 'acknowledged'], {
+    return this.change(id, version, actor, ['open', 'acknowledged'], {
       state: 'closed',
       closedAt: this.clock(),
       closeReason,
@@ -31,7 +35,7 @@ export class Incidents {
 
   /**
    * True when the last three windows are complete and clear for everything this
-   * incident reported. Only an operator closes it.
+   * incident reported, and requests succeed. Only an operator closes it.
    */
   async suggestsClosing(id: string): Promise<boolean> {
     const incident = await this.db.incident.findUnique({ where: { id } });
@@ -54,18 +58,45 @@ export class Incidents {
       new Date(end - 22 * MINUTE),
       scan.watermark,
     );
-    return [0, 1, 2].every((back) =>
-      problems.every(
-        ({ rule, resource }) =>
-          verdict(
-            rule as Rule,
-            resource,
-            events,
-            new Date(end - back * MINUTE),
-            THRESHOLDS,
-          ) === 'clear',
-      ),
-    );
+    return [0, 1, 2].every((back) => {
+      const windowEnd = new Date(end - back * MINUTE);
+      return (
+        servesRequests(events, windowEnd, THRESHOLDS) &&
+        problems.every(
+          ({ rule, resource }) =>
+            verdict(rule as Rule, resource, events, windowEnd, THRESHOLDS) ===
+            'clear',
+        )
+      );
+    });
+  }
+
+  /** Kept beside the finding, never in it: an opinion does not change a result. */
+  async feedback(
+    id: string,
+    version: number,
+    opinion: { verdict: string; note: string },
+    actor: string,
+  ) {
+    const note = shortText(opinion.note);
+    if (!VERDICTS.includes(opinion.verdict)) {
+      throw new RequestError(422, 'invalid_verdict');
+    }
+    const incident = await this.db.incident.findUnique({ where: { id } });
+    if (!incident) throw new RequestError(404, 'not_found');
+    if (incident.version !== version) {
+      throw new RequestError(409, 'stale_version');
+    }
+    await this.db.audit.create({
+      data: {
+        actor,
+        incidentId: id,
+        action: 'feedback',
+        at: this.clock(),
+        detail: { version, verdict: opinion.verdict, ...(note && { note }) },
+      },
+    });
+    return { id, state: incident.state, version };
   }
 
   /** The version in the condition makes a stale page lose instead of overwrite. */
@@ -100,5 +131,12 @@ export class Incidents {
         },
       });
     });
+    return { id, state: data.state, version: version + 1 };
   }
+}
+
+function shortText(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length > 500) throw new RequestError(422, 'text_too_long');
+  return trimmed;
 }

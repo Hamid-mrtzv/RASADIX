@@ -13,7 +13,12 @@ import {
   view,
 } from './rules.js';
 
-export { type Gap, THRESHOLDS, type Thresholds } from './rules.js';
+export {
+  type Facts,
+  type Gap,
+  THRESHOLDS,
+  type Thresholds,
+} from './rules.js';
 
 // In display order. The check is the first step contracts/checks.json allows.
 const RULES = {
@@ -83,4 +88,24 @@ export function verdict(...args: Parameters<typeof completeness>): Verdict {
   );
   if (active) return active.verdict;
   return completeness(...args).length ? 'unknown' : 'clear';
+}
+
+/**
+ * False while requests are known to fail, or while traffic is absent or partly
+ * unknown. A clear rule is not enough: below its minimum traffic a rule is
+ * silent about a service that answers nothing. True without any proxy data,
+ * because then only the other rules can speak.
+ */
+export function servesRequests(
+  events: Event[],
+  windowEnd: Date,
+  thresholds: Thresholds,
+): boolean {
+  if (!events.some(({ kind }) => kind === 'proxy')) return true;
+  const traffic = currentTraffic(view(events, windowEnd, thresholds));
+  return (
+    traffic !== null &&
+    traffic.total > 0 &&
+    traffic.errorRate < thresholds.releaseErrorPct / 100
+  );
 }

@@ -4,10 +4,11 @@ import { after, before, beforeEach, test } from 'node:test';
 import { Logger } from '@nestjs/common';
 import { createApp } from '../../src/app.js';
 import { createDatabase } from '../../src/database.js';
-import { digest, type Event, slotKey } from '../../src/events/event.js';
+import type { Event } from '../../src/events/event.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Incidents } from '../../src/incidents/incidents.js';
 import { Scanner, ScanSchedule } from '../../src/jobs/scan.js';
+import { reset, storeEvents } from './support.js';
 
 type Case = { case: string; expectedActive: string[]; events: Event[] };
 const cases: Case[] = JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
@@ -47,24 +48,8 @@ const full = (time: string, rejected = 1, service?: string) =>
 const healthy = (time: string) =>
   make('db', time, { used: 40, capacity: 100, rejected: 0 });
 
-/** Stores events as intake does. By default each arrives 5 seconds after its minute. */
-async function store(events: Event[], received?: Date) {
-  await db.event.createMany({
-    data: events.map((event) => ({
-      sourceId: 'test',
-      externalId: event.id,
-      service: event.service,
-      env: event.env,
-      kind: event.kind,
-      at: new Date(event.at),
-      receivedAt: received ?? new Date(Date.parse(event.at) + 65_000),
-      payload: event.data,
-      digest: digest(event),
-      slotKey: slotKey(event),
-    })),
-    skipDuplicates: true,
-  });
-}
+const store = (events: Event[], received?: Date) =>
+  storeEvents(db, events, received && { received });
 
 const live = () =>
   db.finding.findMany({
@@ -96,15 +81,7 @@ before(() => {
 after(() => db?.$disconnect());
 beforeEach(async () => {
   logs.length = 0;
-  await db.audit.deleteMany();
-  await db.finding.deleteMany();
-  await db.incident.deleteMany();
-  await db.scan.deleteMany();
-  await db.event.deleteMany();
-  await db.source.deleteMany();
-  await db.source.create({
-    data: { id: 'test', tokenHash: 'none', scopes: {} },
-  });
+  await reset(db);
 });
 
 test('every replay case gives the same rules through the database', async () => {
@@ -572,4 +549,45 @@ test('the app scans by itself unless detection is off', async () => {
   assert.equal(await run(false), 0);
   assert.equal(await db.scan.count(), 0);
   assert.equal(await run(true), 1);
+});
+
+test('no closing is suggested while requests still fail', async () => {
+  const proxy = (time: string, total: number, errors: number) =>
+    make('proxy', time, {
+      total,
+      errors,
+      upstream5xx: 0,
+      gatewayNoOrigin: errors,
+    });
+  await store(
+    ['10:40', '10:41', '10:42', '10:43', '10:44'].map((time) =>
+      proxy(time, 40, 40),
+    ),
+  );
+  await scanAt('10:45');
+  const { id } = await only();
+  // R2 needs 100 requests, so this quiet but broken service has no signal.
+  const later = [
+    '10:45',
+    '10:46',
+    '10:47',
+    '10:48',
+    '10:49',
+    '10:50',
+    '10:51',
+    '10:52',
+  ];
+  await store(later.map((time) => proxy(time, 5, 5)));
+  await scanAt('10:53');
+  assert.equal(await incidents.suggestsClosing(id), false);
+
+  const quiet = ['10:53', '10:54', '10:55', '10:56', '10:57', '10:58', '10:59'];
+  await store(quiet.map((time) => proxy(time, 0, 0)));
+  await scanAt('11:00');
+  assert.equal(await incidents.suggestsClosing(id), false);
+
+  const well = ['11:00', '11:01', '11:02', '11:03', '11:04', '11:05', '11:06'];
+  await store(well.map((time) => proxy(time, 5, 0)));
+  await scanAt('11:07');
+  assert.equal(await incidents.suggestsClosing(id), true);
 });
