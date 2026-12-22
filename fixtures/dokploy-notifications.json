@@ -1,0 +1,28 @@
+{
+  "success": {
+    "title": "Build Success",
+    "message": "Build completed successfully",
+    "projectName": "Shop",
+    "applicationName": "orders-api",
+    "applicationType": "application",
+    "buildLink": "https://dokploy.example.invalid/dashboard/project/TEST_CANARY_NEVER_STORE",
+    "timestamp": "2026-12-01T10:40:12.345Z",
+    "date": "12/1/2026, 10:40:12 AM",
+    "domains": "orders.example.invalid",
+    "status": "success",
+    "type": "build"
+  },
+  "error": {
+    "title": "Build Error",
+    "message": "Build failed with errors",
+    "projectName": "Shop",
+    "applicationName": "orders-api",
+    "applicationType": "application",
+    "buildLink": "https://dokploy.example.invalid/dashboard/project/TEST_CANARY_NEVER_STORE",
+    "timestamp": "2026-12-01T10:40:12.345Z",
+    "date": "12/1/2026, 10:40:12 AM",
+    "errorMessage": "TEST_CANARY_NEVER_STORE",
+    "status": "error",
+    "type": "build"
+  }
+}
