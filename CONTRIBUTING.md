@@ -9,7 +9,8 @@ Phases run in order, P0 to P5. Finish one before starting the next.
 3. **Branch** from `main`: `p<phase>/<short-name>`, for example `p1/ingest-proxy-events`.
    Work outside a phase uses the commit type: `docs/…`, `fix/…`.
 4. **Build** the smallest version test-first: `minimalist`, then `tdd`.
-5. **Check** everything the PR touches: build, lint, typecheck, tests.
+5. **Check** with `pnpm lint`, `pnpm build` and `pnpm test`, plus `pnpm smoke` for changes to
+   startup, the database, Docker or health checks.
 6. **Review** in a fresh session with `code-review` and the phase's review prompt.
    The session that wrote the code does not approve it.
 7. **Repair** confirmed findings only, each with a failing test first.

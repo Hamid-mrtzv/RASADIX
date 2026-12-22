@@ -1,0 +1,48 @@
+name: rasadix
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql://rasadix:${POSTGRES_PASSWORD:?copy .env.example to .env and set it}@db:5432/rasadix
+
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: rasadix
+      POSTGRES_DB: rasadix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks: [private]
+    healthcheck:
+      # Over TCP: the server that runs during first-time setup listens on a socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rasadix"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment: *database-url
+    networks: [private]
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    build: { context: ., target: app }
+    environment: *database-url
+    ports: ["127.0.0.1:${RASADIX_PORT:-3100}:3100"]
+    networks: [private, public]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  # No route in or out: only the app and the migration reach the database.
+  private: { internal: true }
+  public: {}
+
+volumes:
+  db-data: {}

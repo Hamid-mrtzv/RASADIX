@@ -15,6 +15,7 @@
 # Build output
 node_modules/
 dist/
+/src/generated/
 coverage/
 *.log
 

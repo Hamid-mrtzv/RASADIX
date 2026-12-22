@@ -1,0 +1,4 @@
+# Prisma downloads its migration engine at install time.
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true

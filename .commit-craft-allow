@@ -1,0 +1,4 @@
+641a417beeb1ed2b  # example URL in the DATABASE_URL error message
+954bb52a339a749d  # made-up password in test/config.test.ts
+33932704832b8437  # made-up password in test/config.test.ts
+10d4e2dc5c8264ef  # made-up password in test/health.test.ts
