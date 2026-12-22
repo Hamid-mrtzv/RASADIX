@@ -63,9 +63,48 @@ test('summarizing the same minute twice gives the same event', () => {
   assert.deepEqual(summarize(['ok@file']), summarize(['ok@file']));
 });
 
-test('refuses a log that cannot show whether the origin answered', () => {
-  const withoutHeader = log.replaceAll('"origin_Date"', '"other"');
-  assert.throws(() => summarize(['ok@file'], withoutHeader), /Date=keep/);
+const lines = log.trim().split('\n');
+const without = (field: string, text = log) =>
+  text.replaceAll(`"${field}"`, '"dropped"');
+
+for (const [name, text, message] of [
+  ['the Date header', without('origin_Date'), /Date=keep/],
+  [
+    'the Date header, when every request failed',
+    without('origin_Date', lines.slice(2, 8).join('\n')),
+    /Date=keep/,
+  ],
+  [
+    'the Date header on one 503 from the app',
+    [lines[0], without('origin_Date', lines[3])].join('\n'),
+    /Date=keep/,
+  ],
+  ['OriginStatus', without('OriginStatus'), /line 1 .*OriginStatus/],
+  ['DownstreamStatus', without('DownstreamStatus'), /DownstreamStatus/],
+  ['StartUTC', without('StartUTC'), /line 1 .*StartUTC/],
+  ['RouterName', without('RouterName'), /line 1 .*RouterName/],
+  ['an object on the line', 'null', /line 1/],
+] as const) {
+  test(`refuses a log without ${name}`, () => {
+    assert.throws(
+      () => summarize(['ok@file', 'app502@file', 'app503@file'], text),
+      message,
+    );
+  });
+}
+
+test('a WebSocket upgrade needs no Date header', () => {
+  const upgrade = without('origin_Date', lines[0]).replace(
+    /"(Origin|Downstream)Status": 200/g,
+    '"$1Status": 101',
+  );
+  const [event] = summarize(['ok@file'], `${log}${upgrade}`);
+  assert.deepEqual(event?.data, {
+    total: 2,
+    errors: 0,
+    upstream5xx: 0,
+    gatewayNoOrigin: 0,
+  });
 });
 
 test('a broken log line is reported by number, without its content', () => {

@@ -1,15 +1,28 @@
 import type { Event } from '../src/events/event.js';
 import { stableId, type Target } from './target.js';
 
+const NEEDS_DATE =
+  'cannot tell whether the origin answered: run Traefik with accesslog.fields.headers.names.Date=keep';
+
+// Statuses Traefik writes itself when a client leaves or no backend answers.
+const TRAEFIK_STATUSES = [499, 500, 502, 504];
+
 /**
  * Summarizes one minute of a Traefik JSON access log, one event per target.
+ * `routers` maps Traefik router names; requests to other routers are ignored.
  *
  * Traefik writes OriginStatus 502 or 504 itself when no backend answers, so the
  * status alone cannot tell a dead backend from an app that returned 502. Only a
  * real answer carries response headers. Traefik must therefore run with
- * accesslog.fields.headers.names.Date=keep
+ * accesslog.fields.headers.names.Date=keep, and `log` should reach back far
+ * enough to hold one answered request. Without that proof this throws.
  *
- * `routers` maps Traefik router names; requests to other routers are ignored.
+ * The caller must know the log covers the whole minute: an empty log reads as no
+ * traffic. Call once per minute, after slow requests had time to finish, because
+ * a later summary with other counts has the same ID and is refused as a conflict.
+ *
+ * An open circuit breaker or a failing auth service also logs 503 without an
+ * origin, and counts as gatewayNoOrigin. The log does not tell them apart.
  */
 export function summarizeTraefik(
   log: string,
@@ -29,43 +42,62 @@ export function summarizeTraefik(
     });
   }
 
+  let headerSeen = false;
+  let headerNeeded = false;
   for (const [index, line] of log.split('\n').entries()) {
     if (!line.trim()) continue;
-    const entry = parse(line, index + 1);
-    if (String(entry.StartUTC).slice(0, 16) !== minute.slice(0, 16)) continue;
-    const router = String(entry.RouterName);
-    const target = Object.hasOwn(routers, router) && routers[router];
+    // Never quote the line itself: it holds user data.
+    const refuse = (reason: string) =>
+      new Error(`Traefik log line ${index + 1} ${reason}`);
+
+    const entry = parse(line);
+    if (!entry) throw refuse('is not a JSON object');
+    const { StartUTC, RouterName, OriginStatus, DownstreamStatus } = entry;
+    const originAnswered = entry.origin_Date !== undefined;
+    headerSeen ||= originAnswered;
+
+    if (typeof StartUTC !== 'string') throw refuse('has no StartUTC');
+    if (StartUTC.slice(0, 16) !== minute.slice(0, 16)) continue;
+    if (typeof OriginStatus !== 'number') throw refuse('has no OriginStatus');
+    if (typeof DownstreamStatus !== 'number') {
+      throw refuse('has no DownstreamStatus');
+    }
+    // Requests that matched no router have no name, and reach no origin.
+    if (typeof RouterName !== 'string') {
+      if (OriginStatus !== 0) throw refuse('has no RouterName');
+      continue;
+    }
+    const target = Object.hasOwn(routers, RouterName) && routers[RouterName];
     if (!target) continue;
 
-    const status = Number(entry.DownstreamStatus);
-    const originStatus = Number(entry.OriginStatus ?? 0);
-    const originAnswered = entry.origin_Date !== undefined;
-    if (originStatus >= 200 && originStatus < 400 && !originAnswered) {
-      throw new Error(
-        'Cannot tell whether the origin answered: run Traefik with accesslog.fields.headers.names.Date=keep',
-      );
+    if (!originAnswered && OriginStatus >= 200) {
+      if (!TRAEFIK_STATUSES.includes(OriginStatus)) throw refuse(NEEDS_DATE);
+      headerNeeded = true;
     }
     // Redirects, logins and rate limits answered by Traefik on purpose.
-    if (originStatus === 0 && status < 500) continue;
+    if (OriginStatus === 0 && DownstreamStatus < 500) continue;
 
     const data = events.get(`${target.env}/${target.service}`)?.data;
     if (!data) continue;
     data.total += 1;
-    if (status < 500) continue;
+    if (DownstreamStatus < 500) continue;
     data.errors += 1;
-    if (originAnswered && originStatus >= 500) data.upstream5xx += 1;
-    if (!originAnswered && [502, 503, 504].includes(status)) {
+    if (originAnswered && OriginStatus >= 500) data.upstream5xx += 1;
+    if (!originAnswered && [502, 503, 504].includes(DownstreamStatus)) {
       data.gatewayNoOrigin += 1;
     }
+  }
+  if (headerNeeded && !headerSeen) {
+    throw new Error(`Traefik log ${NEEDS_DATE}`);
   }
   return [...events.values()];
 }
 
-// JSON.parse quotes its input in errors, and log lines hold user data.
-function parse(line: string, number: number): Record<string, unknown> {
+function parse(line: string): Record<string, unknown> | null {
   try {
-    return Object(JSON.parse(line));
+    const value = JSON.parse(line);
+    return typeof value === 'object' ? value : null;
   } catch {
-    throw new Error(`Traefik log line ${number} is not JSON`);
+    return null;
   }
 }

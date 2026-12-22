@@ -6,7 +6,7 @@ export interface Target {
   env: string;
 }
 
-/** The same input always gives the same ID, so sending again is harmless. */
+/** The same parts always give the same ID, so an unchanged event can be resent. */
 export function stableId(prefix: string, ...parts: string[]): string {
   const hash = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
   return `${prefix}-${hash.slice(0, 32)}`;
