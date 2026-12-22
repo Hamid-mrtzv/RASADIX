@@ -15,13 +15,15 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P3. The app stores events from known sources, runs the five rules every
-minute, and shows each incident with its evidence and a fixed report. Notifications and
-the optional model are not built yet; the diagram is the target.
+**Status:** phase P4. The app stores events from known sources, runs the five rules every
+minute, and shows each incident with its evidence and a fixed report. An optional model,
+off by default, can suggest the order of the next checks. Notifications are not built yet;
+the diagram is the target.
 
 ## See it
 
 With Docker, Node and pnpm, this replays three problems and prints a login for each role.
+The model in it is a fake.
 It needs no network once the packages and the PostgreSQL image are there, and keeps nothing:
 
 ```sh
@@ -102,16 +104,41 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 |---|---|
 | `/` | Incidents, newest first, by state and service |
 | `/incidents/<id>` | The report, evidence, what is unknown, and the history |
-| `/sources` | When each source last reported, and how far detection has come |
+| `/sources` | When each source last reported, how far detection has come, and the state of the model |
 
 A viewer can only read. An operator can also acknowledge, close with a reason, and say
-whether the rules were right. An incident with
+whether the rules, and separately the model, were right. An incident with
 repeated exits (R3) never gets a hint to close, because silence does not prove a restart loop
 ended. Feedback is stored in the history and never changes a finding.
 A form from an outdated page is refused, so nobody overwrites a colleague's decision.
 
 The same data is under `/v1/incidents` as JSON, with the same session. Sessions last 12
 hours. Times are shown for Tehran and stored in UTC.
+
+## Model
+
+Off unless you switch it on in `.env`, followed by `docker compose up -d`:
+
+| Setting | Meaning |
+|---|---|
+| `MODEL_MODE` | `off`, `fake` (a test answer without a network) or `claude` |
+| `ANTHROPIC_API_KEY` | Needed by `claude`. While it is empty, the model stays off |
+| `MODEL_CALLS_PER_DAY` | 20 by default, from midnight UTC. Failed calls count too |
+
+For a new problem, or one that got worse, the app sends one request. It holds the rule codes,
+temporary evidence IDs, one rounded number per rule and the allowed checks: no service names,
+releases, paths, comments or secrets. The address is fixed in
+[model.ts](src/explanation/model.ts), and the model is Claude Opus 5.6, which needs 30 days
+of data retention at Anthropic.
+
+The answer may only order the rules and pick one allowed check for each. Every word and number
+on the page comes from the server. An answer that is late (10 seconds), malformed, about other
+evidence or about an older result is dropped, and the fixed report, which never waits, stands
+alone. The page says why. Nothing is asked twice. Switching the model off hides its
+suggestions and cancels what waits.
+
+`pnpm compare` prints both modes for the replay cases in the format of the pilot scorecard. It
+uses the fake model, so it shows that the facts stay equal, not that a model helps.
 
 ## Adapters
 

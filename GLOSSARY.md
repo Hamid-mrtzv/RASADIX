@@ -72,10 +72,18 @@ _Avoid_: Analysis, summary
 The model's optional, validated ordering of **Checks** in a **Report**.
 _Avoid_: AI diagnosis, answer
 
+**Revision**:
+One state of an **Incident**'s **Findings**. It rises with a new or corrected result, not when an **Operator** acts.
+_Avoid_: Version
+
+**Fallback**:
+A **Report** that keeps its fixed form because there is no valid **Explanation**, with the reason.
+_Avoid_: Error, retry
+
 **Operator**:
 A person who can acknowledge, close and give feedback on an **Incident**. A viewer can only read.
 _Avoid_: User, admin
 
 **Feedback**:
-An **Operator**'s opinion on whether the **Findings** were right. It is kept beside them and changes nothing.
+An **Operator**'s opinion on whether the **Findings**, or separately the **Explanation**, were right. It is kept beside them and changes nothing.
 _Avoid_: Correction, override
