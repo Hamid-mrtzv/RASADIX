@@ -8,7 +8,7 @@ import {
   Inject,
   Logger,
   Module,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
   Post,
   Res,
 } from '@nestjs/common';
@@ -19,11 +19,12 @@ import { createDatabase } from './database.js';
 import { ErrorFilter } from './errors.js';
 import { Intake } from './events/intake.js';
 import { PrismaClient } from './generated/prisma/client.js';
+import { Scanner, ScanSchedule } from './jobs/scan.js';
 
 type Reply = { status(code: number): unknown };
 
 @Controller()
-class HealthController implements OnModuleDestroy {
+class HealthController implements OnApplicationShutdown {
   private readonly logger = new Logger('Health');
 
   constructor(@Inject(PrismaClient) private readonly db: PrismaClient) {}
@@ -47,7 +48,8 @@ class HealthController implements OnModuleDestroy {
     return { status: 'ok' };
   }
 
-  async onModuleDestroy() {
+  // After the running scan and the open requests have finished.
+  async onApplicationShutdown() {
     await this.db.$disconnect();
   }
 }
@@ -86,6 +88,14 @@ export async function createApp(
       providers: [
         { provide: PrismaClient, useValue: db },
         { provide: Intake, useValue: new Intake(db, clock) },
+        ...(config.detection
+          ? [
+              {
+                provide: ScanSchedule,
+                useValue: new ScanSchedule(new Scanner(db, clock)),
+              },
+            ]
+          : []),
       ],
     },
     { bodyParser: false },

@@ -15,28 +15,111 @@ model Source {
   disabledAt DateTime? @map("disabled_at") @db.Timestamptz
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz
 
-  events     Event[]
+  events Event[]
 
   @@map("source")
 }
 
 /// One sanitized fact from a source. The raw request body is never stored.
 model Event {
-  pk         BigInt   @id @default(autoincrement())
-  sourceId   String   @map("source_id")
-  externalId String   @map("external_id")
+  pk         BigInt     @id @default(autoincrement())
+  sourceId   String     @map("source_id")
+  externalId String     @map("external_id")
   service    String
   env        String
   kind       String
-  at         DateTime @db.Timestamptz
-  receivedAt DateTime @map("received_at") @db.Timestamptz
-  payload    Json     @map("payload_json")
+  at         DateTime   @db.Timestamptz
+  receivedAt DateTime   @map("received_at") @db.Timestamptz
+  payload    Json       @map("payload_json")
   digest     String
   /// Set for per-minute samples only, so one minute is never counted twice.
-  slotKey    String?  @unique @map("slot_key")
-  source     Source   @relation(fields: [sourceId], references: [id])
+  slotKey    String?    @unique @map("slot_key")
+  source     Source     @relation(fields: [sourceId], references: [id])
+  evidence   Evidence[]
 
   @@unique([sourceId, externalId])
   @@index([env, service, kind, at(sort: Desc)])
   @@map("event")
+}
+
+/// How far detection has come for one service in one environment.
+model Scan {
+  env       String
+  service   String
+  /// End of the last evaluated window.
+  watermark DateTime @db.Timestamptz
+
+  @@id([env, service])
+  @@map("scan")
+}
+
+/// One active problem. A partial unique index allows one active row per scope.
+model Incident {
+  id          String    @id @default(uuid())
+  service     String
+  env         String
+  /// open, acknowledged or closed.
+  state       String
+  /// Window ends of the first and the latest finding.
+  openedAt    DateTime  @map("opened_at") @db.Timestamptz
+  seenAt      DateTime  @map("seen_at") @db.Timestamptz
+  /// Rises with every state change and every new or corrected result.
+  version     Int       @default(1)
+  closedAt    DateTime? @map("closed_at") @db.Timestamptz
+  closeReason String?   @map("close_reason")
+
+  findings Finding[]
+  audits   Audit[]
+
+  @@map("incident")
+}
+
+/// The result of one rule for one resource and window. Never edited, only superseded.
+model Finding {
+  id           BigInt    @id @default(autoincrement())
+  incidentId   String    @map("incident_id")
+  rule         String
+  resource     String
+  windowEnd    DateTime  @map("window_end") @db.Timestamptz
+  ruleVersion  Int       @map("rule_version")
+  verdict      String
+  severity     String
+  facts        Json      @map("facts_json")
+  checkId      String    @map("check_id")
+  /// Set when late data changed this result. A partial unique index allows one current row.
+  supersededAt DateTime? @map("superseded_at") @db.Timestamptz
+  incident     Incident  @relation(fields: [incidentId], references: [id])
+
+  evidence Evidence[]
+
+  @@index([incidentId, windowEnd])
+  @@map("finding")
+}
+
+/// What an event said when it supported a finding. It outlives the event.
+model Evidence {
+  id        BigInt  @id @default(autoincrement())
+  findingId BigInt  @map("finding_id")
+  eventPk   BigInt? @map("event_pk")
+  snapshot  Json    @map("snapshot_json")
+  finding   Finding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  event     Event?  @relation(fields: [eventPk], references: [pk], onDelete: SetNull)
+
+  @@index([findingId])
+  @@index([eventPk])
+  @@map("evidence")
+}
+
+/// Who changed an incident, and when.
+model Audit {
+  id         BigInt   @id @default(autoincrement())
+  actor      String
+  incidentId String   @map("incident_id")
+  action     String
+  at         DateTime @db.Timestamptz
+  detail     Json
+  incident   Incident @relation(fields: [incidentId], references: [id])
+
+  @@index([incidentId])
+  @@map("audit")
 }

@@ -8,7 +8,18 @@ test('reads the port and database URL', () => {
   assert.deepEqual(loadConfig({ PORT: '8080', DATABASE_URL }), {
     port: 8080,
     databaseUrl: DATABASE_URL,
+    detection: true,
   });
+});
+
+test('detection is on unless it is switched off', () => {
+  const detection = (value: string) =>
+    loadConfig({ DETECTION: value, DATABASE_URL }).detection;
+  assert.equal(detection('on'), true);
+  assert.equal(detection('off'), false);
+  for (const typo of ['', 'false', 'OFF']) {
+    assert.throws(() => detection(typo), /DETECTION/);
+  }
 });
 
 test('listens on 3100 when no port is set', () => {

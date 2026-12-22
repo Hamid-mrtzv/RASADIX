@@ -15,8 +15,9 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P1. The app receives, checks and stores events from known sources.
-Detection and reports are not built yet; the diagram is the target.
+**Status:** phase P2. The app stores events from known sources, runs the five rules every
+minute and keeps the resulting incidents. Pages, reports and notifications are not built
+yet, so incidents are only visible in the database; the diagram is the target.
 
 ## Run it
 
@@ -59,6 +60,25 @@ curl http://127.0.0.1:3100/v1/events -H "Authorization: Bearer $TOKEN" \
 | 429 | More than 10 events per second for one source |
 | 503 | Not stored: the database did not answer. Send the same event again |
 
+## Detection
+
+30 seconds after each minute, the app evaluates the last five complete minutes of every
+service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
+
+| Rule | Reports |
+|---|---|
+| R1 | Database connections at 90% of capacity twice in a row, with a refused connection |
+| R2 | At least 10 gateway errors without an answer from the origin, and 5% of 100 or more requests |
+| R3 | Three unplanned exits of one workload |
+| R4 | A mount with 10% or less free space for three minutes |
+| R5 | More errors since a release 5 to 10 minutes ago. This is context, not a cause |
+
+After an outage the app catches up on 30 minutes at most. Data up to two minutes late
+corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`
+and run `docker compose up -d` to stop detection and keep receiving events.
+
+## Adapters
+
 `adapters/` turns Traefik access logs and Dokploy build notifications into events. Nothing
 runs them yet. Traefik needs `accesslog.format=json` and
 `accesslog.fields.headers.names.Date=keep`: without that header, its log cannot tell a dead
@@ -72,7 +92,7 @@ You need Node 24 or newer and pnpm.
 pnpm install --frozen-lockfile
 pnpm build          # generates the Prisma client and type-checks
 pnpm test           # unit and contract tests; build first
-pnpm test:db        # event intake against a throwaway PostgreSQL in Docker
+pnpm test:db        # intake, scans and incidents against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
 pnpm smoke          # real stack in Docker: migrations, database loss, bad settings
 ```

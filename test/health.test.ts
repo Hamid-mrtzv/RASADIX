@@ -16,6 +16,7 @@ before(async () => {
   const { port } = silentDatabase.address() as AddressInfo;
   app = await createApp({
     port: 0,
+    detection: true,
     databaseUrl: `postgresql://app:s3cret-canary@127.0.0.1:${port}/rasadix`,
   });
   await app.listen(0, '127.0.0.1');

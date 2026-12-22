@@ -94,7 +94,7 @@ before(async () => {
     error: record,
     fatal: record,
   });
-  app = await createApp({ port: 0, databaseUrl }, () => now);
+  app = await createApp({ port: 0, databaseUrl, detection: false }, () => now);
   await app.listen(0, '127.0.0.1');
   url = await app.getUrl();
 });

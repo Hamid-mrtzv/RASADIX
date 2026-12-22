@@ -57,7 +57,7 @@ function describe(error: unknown): { status: number; code: string } {
 }
 
 // The class and code only: Prisma messages can include query arguments.
-function causeOf(error: unknown): string {
+export function causeOf(error: unknown): string {
   const cause = (error as Error)?.cause ?? error;
   const { name, code } = Object(cause);
   return `${name ?? 'unknown'}${code ? `:${code}` : ''}`;

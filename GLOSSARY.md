@@ -27,6 +27,10 @@ _Avoid_: Period, timeframe
 **Baseline**:
 The ten complete minutes before a deploy, used for comparison.
 
+**Watermark**:
+The end of the last **Window** evaluated for one service in one environment.
+_Avoid_: Cursor, offset
+
 ## Detection
 
 **Rule**:
@@ -48,6 +52,10 @@ _Avoid_: Confidence, score
 **Check**:
 The next investigation step offered to the **Operator**, chosen from an approved list.
 _Avoid_: Fix, action, remediation
+
+**Severity**:
+Critical when connection pressure or missing origin answers come with 20% errors; otherwise warning.
+_Avoid_: Priority, level
 
 ## Response
 

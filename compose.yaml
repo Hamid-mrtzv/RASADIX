@@ -32,7 +32,9 @@ services:
     build: { context: ., target: app }
     # Without an init process, a frozen database connection blocks shutdown.
     init: true
-    environment: *database-url
+    environment:
+      <<: *database-url
+      DETECTION: ${DETECTION:-on}
     ports: ["127.0.0.1:${RASADIX_PORT:-3100}:3100"]
     networks: [private, public]
     depends_on:

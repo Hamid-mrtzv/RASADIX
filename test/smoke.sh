@@ -87,6 +87,16 @@ docker start "$container" >/dev/null
 expect /ready 200
 pass "app stops promptly while the database is frozen"
 
+# It scans as soon as it starts, so the restart above must have left a watermark.
+scanned=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  scanned=$(sql "SELECT count(*) FROM scan WHERE env = 'stage' AND service = 'orders'")
+  [ "$scanned" = 1 ] && break
+  sleep 1
+done
+[ "$scanned" = 1 ] || fail "the app did not scan the stored event"
+pass "detection runs in the production image"
+
 for url_value in "" "not-a-url-$POSTGRES_PASSWORD"; do
   if output=$(compose run --rm --no-deps -T -e DATABASE_URL="$url_value" app 2>&1); then
     fail "app started with an invalid DATABASE_URL"

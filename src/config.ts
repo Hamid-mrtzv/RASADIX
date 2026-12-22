@@ -1,6 +1,8 @@
 export interface Config {
   port: number;
   databaseUrl: string;
+  /** Off stops the scans. Events are still received and stored. */
+  detection: boolean;
 }
 
 /** Errors name the setting, never its value: the URL holds a password. */
@@ -24,5 +26,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     );
   }
 
-  return { port, databaseUrl };
+  const detection = env.DETECTION ?? 'on';
+  if (detection !== 'on' && detection !== 'off') {
+    throw new Error('DETECTION must be on or off');
+  }
+
+  return { port, databaseUrl, detection: detection === 'on' };
 }

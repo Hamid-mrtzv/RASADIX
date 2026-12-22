@@ -1,0 +1,334 @@
+import {
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import { evaluate, type Finding, THRESHOLDS } from '../detection/evaluate.js';
+import { causeOf } from '../errors.js';
+import { readEvents, type Scope } from '../events/history.js';
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import {
+  type ActiveIncident,
+  type EpisodeDecision,
+  merge,
+  type Recorded,
+} from '../incidents/merge.js';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+/** Senders get this long after a minute ends before it is evaluated. */
+const SETTLE = 30 * SECOND;
+const CATCH_UP = 30;
+/** The oldest baseline minute lies this far before the end of a window. */
+const LOOKBACK = 20 * MINUTE;
+const LATE = 2 * MINUTE;
+
+const minutesFrom = (date: Date, count: number) =>
+  new Date(date.getTime() + count * MINUTE);
+
+/** Evaluates each complete minute once and records the result. */
+export class Scanner {
+  private readonly logger = new Logger('Scan');
+  private stopping = false;
+
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly clock: () => Date,
+  ) {}
+
+  /** One failing service does not hold back the others; its next scan retries. */
+  async scan(): Promise<void> {
+    const due = this.clock().getTime() - SETTLE;
+    const target = new Date(due - (due % MINUTE));
+    const scopes = await this.db.event.groupBy({
+      by: ['env', 'service'],
+      where: {
+        at: {
+          gte: new Date(minutesFrom(target, -CATCH_UP).getTime() - LOOKBACK),
+        },
+      },
+      orderBy: [{ env: 'asc' }, { service: 'asc' }],
+    });
+    for (const { env, service } of scopes) {
+      try {
+        await this.scanScope({ env, service }, target);
+      } catch (error) {
+        this.logger.error(
+          `Scan of ${env}/${service} failed: ${causeOf(error)}`,
+        );
+      }
+    }
+  }
+
+  /** Lets the current window finish and starts no other. */
+  stop() {
+    this.stopping = true;
+  }
+
+  private async scanScope(scope: Scope, target: Date) {
+    const row = await this.db.scan.findUnique({
+      where: { env_service: scope },
+    });
+    const oldest = minutesFrom(target, -CATCH_UP);
+    let done = oldest;
+    if (row) {
+      // Data up to two minutes late can only touch the last two windows.
+      for (const back of [-1, 0]) {
+        const windowEnd = minutesFrom(row.watermark, back);
+        if (await this.hasLateData(scope, windowEnd)) {
+          await this.evaluateWindow(scope, windowEnd, true);
+        }
+      }
+      if (row.watermark >= oldest) done = row.watermark;
+      else {
+        const skipped = (oldest.getTime() - row.watermark.getTime()) / MINUTE;
+        this.logger.warn(
+          `${skipped} windows of ${scope.env}/${scope.service} were not evaluated`,
+        );
+      }
+    }
+    while (done < target && !this.stopping) {
+      done = minutesFrom(done, 1);
+      await this.evaluateWindow(scope, done, false);
+    }
+  }
+
+  private async hasLateData(
+    { env, service }: Scope,
+    windowEnd: Date,
+  ): Promise<boolean> {
+    const rows = await this.db.event.findMany({
+      where: {
+        env,
+        service,
+        at: {
+          gte: new Date(windowEnd.getTime() - LOOKBACK),
+          lt: windowEnd,
+        },
+        // 10 seconds early: an event is stamped before its row becomes visible.
+        receivedAt: {
+          gt: new Date(windowEnd.getTime() + SETTLE - 10 * SECOND),
+        },
+      },
+      select: { at: true, receivedAt: true, slotKey: true },
+    });
+    return rows.some(({ at, receivedAt, slotKey }) => {
+      // A sample describes a whole minute, so it is due when that minute ends.
+      const complete = at.getTime() + (slotKey === null ? 0 : MINUTE);
+      return receivedAt.getTime() - complete <= LATE;
+    });
+  }
+
+  /**
+   * Reads, decides and writes one window in one transaction, together with the
+   * watermark. After a failure nothing of the window remains, so it can repeat.
+   */
+  private async evaluateWindow(scope: Scope, windowEnd: Date, again: boolean) {
+    const { env, service } = scope;
+    await this.db.$transaction(async (tx) => {
+      await tx.scan.createMany({
+        data: { env, service, watermark: minutesFrom(windowEnd, -1) },
+        skipDuplicates: true,
+      });
+      // The lock on this row makes concurrent scans of one service take turns.
+      const [scan] = await tx.$queryRaw<{ watermark: Date }[]>`
+        SELECT watermark FROM scan
+        WHERE env = ${env} AND service = ${service} FOR UPDATE`;
+      if (!scan || scan.watermark >= windowEnd !== again) return;
+
+      // Locked before the closures are read, so a simultaneous close is seen.
+      const [incident] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM incident
+        WHERE env = ${env} AND service = ${service} AND state <> 'closed'
+        FOR UPDATE`;
+      const lastClosed = await tx.incident.findFirst({
+        where: { env, service, state: 'closed' },
+        orderBy: { closedAt: 'desc' },
+      });
+      const { events, rows } = await readEvents(
+        tx,
+        scope,
+        new Date(windowEnd.getTime() - LOOKBACK),
+        windowEnd,
+      );
+      const findings = evaluate(
+        events,
+        windowEnd,
+        THRESHOLDS,
+        lastClosed?.closedAt ?? undefined,
+      );
+      const decision = merge(
+        incident ? await readActive(tx, incident.id, windowEnd) : null,
+        findings,
+        THRESHOLDS.version,
+      );
+      await this.apply(tx, scope, windowEnd, incident?.id, decision, {
+        seen: findings.length > 0,
+        rows,
+      });
+      if (!again) {
+        await tx.scan.update({
+          where: { env_service: scope },
+          data: { watermark: windowEnd },
+        });
+      }
+    });
+  }
+
+  private async apply(
+    tx: Prisma.TransactionClient,
+    { env, service }: Scope,
+    windowEnd: Date,
+    activeId: string | undefined,
+    { action, add, supersede, news }: EpisodeDecision,
+    { seen, rows }: { seen: boolean; rows: EventRows },
+  ) {
+    if (action === 'none') return;
+    const now = this.clock();
+    let id = activeId;
+    if (!id) {
+      const created = await tx.incident.create({
+        data: {
+          env,
+          service,
+          state: 'open',
+          openedAt: windowEnd,
+          seenAt: windowEnd,
+        },
+      });
+      id = created.id;
+    } else {
+      if (news) {
+        await tx.incident.update({
+          where: { id },
+          data: { version: { increment: 1 } },
+        });
+      }
+      if (seen) {
+        await tx.incident.updateMany({
+          where: { id, seenAt: { lt: windowEnd } },
+          data: { seenAt: windowEnd },
+        });
+      }
+    }
+    await tx.finding.updateMany({
+      where: { id: { in: supersede } },
+      data: { supersededAt: now },
+    });
+    for (const finding of add) {
+      await tx.finding.create({
+        data: toRow(id, windowEnd, finding, rows),
+      });
+    }
+    if (news) {
+      await tx.audit.create({
+        data: {
+          actor: 'system',
+          incidentId: id,
+          action: action === 'open' ? 'opened' : 'revised',
+          at: now,
+          detail: {
+            windowEnd: windowEnd.toISOString(),
+            ruleVersion: THRESHOLDS.version,
+            rules: add.map(({ rule }) => rule),
+            superseded: supersede.length,
+          },
+        },
+      });
+    }
+  }
+}
+
+type EventRows = Awaited<ReturnType<typeof readEvents>>['rows'];
+
+function toRow(
+  incidentId: string,
+  windowEnd: Date,
+  finding: Finding,
+  rows: EventRows,
+) {
+  const { evidence, ...result } = finding;
+  return {
+    ...result,
+    incidentId,
+    windowEnd,
+    ruleVersion: THRESHOLDS.version,
+    evidence: {
+      create: evidence.flatMap(({ id }) => {
+        const row = rows.get(id);
+        if (!row) return [];
+        return {
+          eventPk: row.pk,
+          snapshot: {
+            source: row.sourceId,
+            kind: row.kind,
+            at: row.at.toISOString(),
+            receivedAt: row.receivedAt.toISOString(),
+            data: row.payload as Prisma.JsonObject,
+          },
+        };
+      }),
+    },
+  };
+}
+
+async function readActive(
+  tx: Prisma.TransactionClient,
+  incidentId: string,
+  windowEnd: Date,
+): Promise<ActiveIncident> {
+  const current = { incidentId, supersededAt: null };
+  const known = await tx.finding.groupBy({
+    by: ['rule', 'resource', 'severity'],
+    where: current,
+  });
+  const window = await tx.finding.findMany({
+    where: { ...current, windowEnd },
+    include: { evidence: { orderBy: { id: 'asc' } } },
+  });
+  return {
+    known,
+    window: window.map(
+      ({ evidence, ...row }) =>
+        ({
+          ...row,
+          evidence: evidence.map(({ eventPk }) => String(eventPk)),
+        }) as unknown as Recorded,
+    ),
+  };
+}
+
+/** Runs the scanner 30 seconds after every minute, and never twice at once. */
+export class ScanSchedule implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('Scan');
+  private timer?: NodeJS.Timeout;
+  private running = Promise.resolve();
+  private stopped = false;
+
+  constructor(private readonly scanner: Scanner) {}
+
+  /** The first scan starts at once, to catch up after an outage. */
+  onApplicationBootstrap() {
+    this.running = this.run();
+  }
+
+  async onModuleDestroy() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.scanner.stop();
+    await this.running;
+  }
+
+  private async run() {
+    try {
+      await this.scanner.scan();
+    } catch (error) {
+      this.logger.error(`Scan failed: ${causeOf(error)}`);
+    }
+    if (this.stopped) return;
+    const wait = MINUTE - ((Date.now() - SETTLE) % MINUTE);
+    this.timer = setTimeout(() => {
+      this.running = this.run();
+    }, wait);
+  }
+}

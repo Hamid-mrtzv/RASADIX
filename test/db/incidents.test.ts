@@ -1,0 +1,441 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, test } from 'node:test';
+import { Logger } from '@nestjs/common';
+import { createApp } from '../../src/app.js';
+import { createDatabase } from '../../src/database.js';
+import { digest, type Event, slotKey } from '../../src/events/event.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { Incidents } from '../../src/incidents/incidents.js';
+import { Scanner } from '../../src/jobs/scan.js';
+
+type Case = { case: string; expectedActive: string[]; events: Event[] };
+const cases: Case[] = JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
+const scope = { env: 'stage', service: 'orders' };
+const logs: string[] = [];
+let db: PrismaClient;
+let now: Date;
+let scanner: Scanner;
+let incidents: Incidents;
+
+/** 30 seconds after the given minute, when its window is due. */
+const due = (minute: string) => new Date(`2026-12-01T${minute}:30Z`);
+const at = (minute: string) => new Date(`2026-12-01T${minute}:00Z`);
+const scanAt = async (minute: string) => {
+  now = due(minute);
+  await scanner.scan();
+};
+
+let next = 0;
+const make = (
+  kind: string,
+  time: string,
+  data: object,
+  service = 'orders',
+): Event =>
+  ({
+    v: 1,
+    id: `e-${next++}`,
+    kind,
+    service,
+    env: 'stage',
+    at: `2026-12-01T${time}:00Z`,
+    data,
+  }) as Event;
+const full = (time: string, rejected = 1, service?: string) =>
+  make('db', time, { used: 95, capacity: 100, rejected }, service);
+const healthy = (time: string) =>
+  make('db', time, { used: 40, capacity: 100, rejected: 0 });
+
+/** Stores events as intake does. By default each arrives 5 seconds after its minute. */
+async function store(events: Event[], received?: Date) {
+  await db.event.createMany({
+    data: events.map((event) => ({
+      sourceId: 'test',
+      externalId: event.id,
+      service: event.service,
+      env: event.env,
+      kind: event.kind,
+      at: new Date(event.at),
+      receivedAt: received ?? new Date(Date.parse(event.at) + 65_000),
+      payload: event.data,
+      digest: digest(event),
+      slotKey: slotKey(event),
+    })),
+    skipDuplicates: true,
+  });
+}
+
+const live = () =>
+  db.finding.findMany({
+    where: { supersededAt: null },
+    orderBy: [{ windowEnd: 'asc' }, { rule: 'asc' }, { resource: 'asc' }],
+  });
+const only = async () => {
+  const [incident, ...others] = await db.incident.findMany();
+  assert.ok(incident);
+  assert.equal(others.length, 0);
+  return incident;
+};
+const actions = async () =>
+  (await db.audit.findMany({ orderBy: { id: 'asc' } })).map(
+    ({ actor, action }) => `${actor}:${action}`,
+  );
+const refused = (work: Promise<unknown>, status: number, code: string) =>
+  assert.rejects(work, { status, code });
+
+before(() => {
+  db = createDatabase(process.env.DATABASE_URL ?? '');
+  const record = (...parts: unknown[]) => {
+    logs.push(parts.map(String).join(' '));
+  };
+  Logger.overrideLogger({ log: record, warn: record, error: record });
+  scanner = new Scanner(db, () => now);
+  incidents = new Incidents(db, () => now);
+});
+after(() => db?.$disconnect());
+beforeEach(async () => {
+  logs.length = 0;
+  await db.audit.deleteMany();
+  await db.finding.deleteMany();
+  await db.incident.deleteMany();
+  await db.scan.deleteMany();
+  await db.event.deleteMany();
+  await db.source.deleteMany();
+  await db.source.create({
+    data: { id: 'test', tokenHash: 'none', scopes: {} },
+  });
+});
+
+test('every replay case gives the same rules through the database', async () => {
+  for (const { case: name, events, expectedActive } of cases) {
+    await db.audit.deleteMany();
+    await db.finding.deleteMany();
+    await db.incident.deleteMany();
+    await db.event.deleteMany();
+    await db.scan.deleteMany();
+    // Only the window under test: the ones before it have their own results.
+    await db.scan.create({ data: { ...scope, watermark: at('10:44') } });
+    await store(events);
+    await scanAt('10:45');
+    assert.deepEqual(
+      (await live()).map(({ rule }) => rule),
+      expectedActive,
+      name,
+    );
+    assert.equal(await db.incident.count(), expectedActive.length ? 1 : 0);
+  }
+});
+
+test('AT18 a finding opens one incident with its evidence', async () => {
+  await store([full('10:43', 3), full('10:44', 4)]);
+  await scanAt('10:45');
+  const { id, ...incident } = await only();
+  assert.deepEqual(incident, {
+    ...scope,
+    state: 'open',
+    openedAt: at('10:45'),
+    seenAt: at('10:45'),
+    version: 1,
+    closedAt: null,
+    closeReason: null,
+  });
+  const [finding] = await live();
+  assert.deepEqual(finding?.facts, {
+    observed: { usedRatios: [0.95, 0.95], rejected: 7 },
+    limits: { usedPct: 90, rejected: 1 },
+  });
+  assert.deepEqual(
+    [finding?.incidentId, finding?.ruleVersion, finding?.checkId],
+    [id, 1, 'DB_CAPACITY'],
+  );
+
+  // The snapshot outlives the event it came from.
+  await db.event.deleteMany();
+  const evidence = await db.evidence.findMany({ orderBy: { id: 'asc' } });
+  assert.deepEqual(
+    evidence.map(({ eventPk }) => eventPk),
+    [null, null],
+  );
+  assert.deepEqual(evidence[1]?.snapshot, {
+    source: 'test',
+    kind: 'db',
+    at: '2026-12-01T10:44:00.000Z',
+    receivedAt: '2026-12-01T10:45:05.000Z',
+    data: { used: 95, capacity: 100, rejected: 4 },
+  });
+});
+
+test('AT18 repeats join the incident, and only news raises its version', async () => {
+  await store([full('10:43'), full('10:44'), full('10:45')]);
+  await scanAt('10:45');
+  await scanAt('10:46');
+  let incident = await only();
+  assert.deepEqual([incident.version, incident.seenAt], [1, at('10:46')]);
+  assert.equal((await live()).length, 2);
+
+  await store(
+    ['10:44', '10:45', '10:46'].map((time) =>
+      make('disk', time, { mount: 'main', freePct: 4 }),
+    ),
+  );
+  await scanAt('10:47');
+  incident = await only();
+  assert.equal(incident.version, 2);
+  assert.deepEqual(await actions(), ['system:opened', 'system:revised']);
+});
+
+test('AT18 a higher severity is news', async () => {
+  const proxy = (time: string) =>
+    make('proxy', time, {
+      total: 100,
+      errors: 30,
+      upstream5xx: 30,
+      gatewayNoOrigin: 0,
+    });
+  await store([full('10:43'), full('10:44'), full('10:45')]);
+  await store(['10:41', '10:42', '10:43', '10:44', '10:45'].map(proxy));
+  await scanAt('10:45');
+  assert.equal((await live())[0]?.severity, 'warning');
+  await scanAt('10:46');
+  assert.equal((await live())[1]?.severity, 'critical');
+  assert.equal((await only()).version, 2);
+});
+
+test('AT18 services do not share an incident', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await store([full('10:43', 1, 'billing'), full('10:44', 1, 'billing')]);
+  await scanAt('10:45');
+  const services = await db.incident.findMany({ orderBy: { service: 'asc' } });
+  assert.deepEqual(
+    services.map(({ service }) => service),
+    ['billing', 'orders'],
+  );
+});
+
+test('AT18 acknowledge and close need the current version and leave a trail', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  const { id } = await only();
+  await refused(incidents.acknowledge('none', 1, 'sara'), 404, 'not_found');
+  await refused(incidents.acknowledge(id, 2, 'sara'), 409, 'stale_version');
+  await incidents.acknowledge(id, 1, 'sara');
+  assert.equal((await only()).state, 'acknowledged');
+  await refused(incidents.acknowledge(id, 2, 'sara'), 409, 'stale_version');
+  await refused(incidents.close(id, 1, 'fixed', 'sara'), 409, 'stale_version');
+  await refused(incidents.close(id, 2, '  ', 'sara'), 422, 'reason_required');
+  await incidents.close(id, 2, 'fixed', 'sara');
+  const closed = await only();
+  assert.deepEqual(
+    [closed.state, closed.version, closed.closedAt, closed.closeReason],
+    ['closed', 3, now, 'fixed'],
+  );
+  await refused(incidents.close(id, 3, 'again', 'sara'), 409, 'stale_version');
+  assert.deepEqual(await actions(), [
+    'system:opened',
+    'sara:acknowledged',
+    'sara:closed',
+  ]);
+});
+
+test('AT18 of two simultaneous closes one wins', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  const { id } = await only();
+  const results = await Promise.allSettled(
+    ['a', 'b', 'c'].map((actor) => incidents.close(id, 1, 'fixed', actor)),
+  );
+  assert.equal(results.filter((it) => it.status === 'fulfilled').length, 1);
+  assert.equal((await actions()).length, 2);
+});
+
+test('AT18 only evidence after the closure opens a new incident', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  const { id } = await only();
+  now = new Date('2026-12-01T10:45:40Z');
+  await incidents.close(id, 1, 'fixed', 'sara');
+
+  // 10:45 began before the closure, so it cannot be half of a new pair.
+  await store([full('10:45'), full('10:46')]);
+  await scanAt('10:46');
+  await scanAt('10:47');
+  assert.equal(await db.incident.count(), 1);
+
+  await store([full('10:47')]);
+  await scanAt('10:48');
+  const all = await db.incident.findMany({ orderBy: { openedAt: 'asc' } });
+  assert.deepEqual(
+    all.map(({ state }) => state),
+    ['closed', 'open'],
+  );
+  assert.notEqual(all[1]?.id, id);
+});
+
+test('concurrent scans store each window once', async () => {
+  await store([full('10:43'), full('10:44'), full('10:45')]);
+  now = due('10:46');
+  await Promise.all(
+    Array.from({ length: 4 }, () => new Scanner(db, () => now).scan()),
+  );
+  await scanner.scan();
+  assert.equal((await only()).version, 1);
+  assert.equal((await live()).length, 2);
+  assert.equal(await db.finding.count(), 2);
+  assert.deepEqual(logs, []);
+});
+
+test('a scan that waited its turn skips windows finished meanwhile', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await db.scan.create({ data: { ...scope, watermark: at('10:44') } });
+  now = due('10:45');
+  let scan: Promise<void> | undefined;
+  await db.$transaction(async (tx) => {
+    // Another scan has done this window and is about to commit.
+    await tx.scan.updateMany({ data: { watermark: at('10:45') } });
+    scan = scanner.scan();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  await scan;
+  assert.equal(await db.finding.count(), 0);
+  assert.deepEqual(logs, []);
+});
+
+test('the database refuses a second active incident', async () => {
+  const row = { ...scope, openedAt: at('10:45'), seenAt: at('10:45') };
+  const results = await Promise.allSettled([
+    db.incident.create({ data: { ...row, state: 'open' } }),
+    db.incident.create({ data: { ...row, state: 'acknowledged' } }),
+  ]);
+  const failed = results.filter((it) => it.status === 'rejected');
+  assert.deepEqual(
+    failed.map(({ reason }) => reason.code),
+    ['P2002'],
+  );
+  await db.incident.create({ data: { ...row, state: 'closed' } });
+});
+
+test('a crash between two windows resumes without loss or repeats', async () => {
+  await store(['10:42', '10:43', '10:44', '10:45'].map((time) => full(time)));
+  // The third window fails in the middle of its transaction.
+  await db.$executeRaw`
+    ALTER TABLE evidence ADD CONSTRAINT crash
+    CHECK (snapshot_json->>'at' <> '2026-12-01T10:45:00.000Z')`;
+  try {
+    await scanAt('10:46');
+  } finally {
+    await db.$executeRaw`ALTER TABLE evidence DROP CONSTRAINT crash`;
+  }
+  const scan = await db.scan.findFirst();
+  assert.deepEqual(scan?.watermark, at('10:45'));
+  assert.equal(await db.finding.count(), 2);
+  assert.equal(logs.length, 1);
+  assert.match(logs.join(), /Scan of stage\/orders failed/);
+
+  await scanAt('10:47');
+  assert.deepEqual(
+    (await live()).map(({ windowEnd }) => windowEnd),
+    [at('10:44'), at('10:45'), at('10:46'), at('10:47')],
+  );
+  await only();
+});
+
+test('after an outage at most 30 minutes are caught up', async () => {
+  await db.scan.create({ data: { ...scope, watermark: at('09:00') } });
+  await store([full('10:11'), full('10:12'), full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  const windows = (await live()).map(({ windowEnd }) => windowEnd);
+  assert.deepEqual(windows, [at('10:16'), at('10:45')]);
+  assert.match(logs.join(), /75 windows of stage\/orders were not evaluated/);
+});
+
+test('data up to two minutes late corrects the window and keeps the old result', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  // This late sample touches window 10:45 but does not change its result.
+  const spare = make('disk', '10:44', { mount: 'main', freePct: 60 });
+  await store([spare], new Date('2026-12-01T10:45:50Z'));
+  // Minute 10:45 arrives one minute late and completes a pair for 10:46.
+  await scanAt('10:46');
+  await store([full('10:45', 5)], new Date('2026-12-01T10:47:00Z'));
+  await scanAt('10:47');
+
+  const rows = await db.finding.findMany({
+    where: { windowEnd: at('10:46') },
+    orderBy: { id: 'asc' },
+  });
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0]?.supersededAt, now);
+  assert.equal(rows[1]?.supersededAt, null);
+  assert.notDeepEqual(rows[0]?.facts, rows[1]?.facts);
+  const unchanged = await db.finding.findMany({
+    where: { windowEnd: at('10:45') },
+  });
+  assert.equal(unchanged.length, 1);
+  assert.equal((await only()).version, 2);
+  assert.deepEqual(await actions(), ['system:opened', 'system:revised']);
+});
+
+test('later data stays in the history and changes no result', async () => {
+  await store([full('10:41'), healthy('10:43')]);
+  await scanAt('10:45');
+  await store([full('10:42')], new Date('2026-12-01T10:45:50Z'));
+  await scanAt('10:46');
+  // 10:46 is evaluated for the first time, so it uses all that is stored.
+  assert.deepEqual(
+    (await live()).map(({ windowEnd }) => windowEnd),
+    [at('10:46')],
+  );
+});
+
+test('late data never changes a closed incident', async () => {
+  await store([full('10:42'), full('10:43')]);
+  await scanAt('10:45');
+  const { id } = await only();
+  await incidents.close(id, 1, 'fixed', 'sara');
+  const before = [await only(), await db.finding.findMany()];
+  await store([full('10:44', 9)], new Date('2026-12-01T10:45:50Z'));
+  await scanAt('10:46');
+  assert.deepEqual([await only(), await db.finding.findMany()], before);
+});
+
+test('three complete clear windows suggest closing, missing data does not', async () => {
+  await store([full('10:43'), full('10:44')]);
+  await scanAt('10:45');
+  const { id } = await only();
+  await store(
+    ['10:45', '10:46', '10:47', '10:48', '10:49', '10:50'].map(healthy),
+  );
+  await scanAt('10:49');
+  assert.equal(await incidents.suggestsClosing(id), false);
+  // The pair leaves the window at 10:49. Windows 10:49 to 10:51 are clear.
+  await scanAt('10:50');
+  assert.equal(await incidents.suggestsClosing(id), false);
+  await scanAt('10:51');
+  assert.equal(await incidents.suggestsClosing(id), true);
+  assert.equal((await only()).state, 'open');
+  // Without new scans the same windows stop counting.
+  now = due('10:56');
+  assert.equal(await incidents.suggestsClosing(id), false);
+  // Minute 10:51 never arrives.
+  await scanAt('10:52');
+  assert.equal(await incidents.suggestsClosing(id), false);
+});
+
+test('the app scans by itself unless detection is off', async () => {
+  await store([full('10:43'), full('10:44')]);
+  now = due('10:45');
+  const databaseUrl = process.env.DATABASE_URL ?? '';
+  const run = async (detection: boolean) => {
+    const app = await createApp({ port: 0, databaseUrl, detection }, () => now);
+    await app.init();
+    for (let tries = 0; tries < 20 && !(await db.incident.count()); tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await app.close();
+    return db.incident.count();
+  };
+  assert.equal(await run(false), 0);
+  assert.equal(await db.scan.count(), 0);
+  assert.equal(await run(true), 1);
+});
