@@ -18,16 +18,20 @@ import type { Config } from './config.js';
 import { createDatabase } from './database.js';
 import { ErrorFilter } from './errors.js';
 import { Intake } from './events/intake.js';
+import { Rejections } from './events/rejections.js';
 import { createModel } from './explanation/model.js';
 import { PrismaClient } from './generated/prisma/client.js';
 import { Incidents } from './incidents/incidents.js';
 import { IncidentReader } from './incidents/read.js';
+import { Cleaner, CleanSchedule } from './jobs/clean.js';
 import { Explainer, ExplainSchedule } from './jobs/explain.js';
+import { Notifier, NotifySchedule } from './jobs/notify.js';
 import { Scanner, ScanSchedule } from './jobs/scan.js';
 import {
   IncidentsController,
   PagesController,
   SessionController,
+  StatusController,
 } from './web/controllers.js';
 import { Sessions } from './web/sessions.js';
 
@@ -113,7 +117,16 @@ export async function createApp(
     new Logger('Explain').warn('ANTHROPIC_API_KEY is empty: the model is off');
   }
   const modelState = { mode, perDay, name: model?.name ?? null };
-  const reader = new IncidentReader(db, clock, modelState);
+  const { notifyUrl, keep } = config;
+  const notifies = notifyUrl !== '';
+  const rejections = new Rejections(clock);
+  const reader = new IncidentReader(
+    db,
+    clock,
+    modelState,
+    notifies,
+    rejections,
+  );
   const explainer = new Explainer(db, clock, model, perDay);
   const app = await NestFactory.create<NestExpressApplication>(
     {
@@ -124,6 +137,7 @@ export async function createApp(
         SessionController,
         PagesController,
         IncidentsController,
+        StatusController,
       ],
       providers: [
         { provide: PrismaClient, useValue: db },
@@ -138,12 +152,23 @@ export async function createApp(
           provide: ExplainSchedule,
           useValue: new ExplainSchedule(explainer, model !== null),
         },
+        {
+          provide: NotifySchedule,
+          useValue: new NotifySchedule(
+            new Notifier(db, clock, notifyUrl),
+            notifies,
+          ),
+        },
+        {
+          provide: CleanSchedule,
+          useValue: new CleanSchedule(new Cleaner(db, clock, keep)),
+        },
         ...(config.detection
           ? [
               {
                 provide: ScanSchedule,
                 useValue: new ScanSchedule(
-                  new Scanner(db, clock, model !== null),
+                  new Scanner(db, clock, model !== null, notifies),
                 ),
               },
             ]
@@ -156,6 +181,6 @@ export async function createApp(
   app.use(protect);
   app.useBodyParser('json', { limit: '16kb' });
   app.useBodyParser('urlencoded', { limit: '16kb', extended: false });
-  app.useGlobalFilters(new ErrorFilter());
+  app.useGlobalFilters(new ErrorFilter(rejections));
   return app;
 }

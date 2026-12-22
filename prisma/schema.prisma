@@ -73,9 +73,9 @@ model Incident {
   closedAt    DateTime? @map("closed_at") @db.Timestamptz
   closeReason String?   @map("close_reason")
 
-  findings     Finding[]
-  audits       Audit[]
-  explanations Explanation[]
+  findings      Finding[]
+  explanations  Explanation[]
+  notifications Notification[]
 
   @@index([openedAt(sort: Desc), id(sort: Desc)])
   @@map("incident")
@@ -137,7 +137,7 @@ model Explanation {
   items         Json?
   inputTokens   Int?      @map("input_tokens")
   outputTokens  Int?      @map("output_tokens")
-  incident      Incident  @relation(fields: [incidentId], references: [id])
+  incident      Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
   @@unique([incidentId, revision])
   @@index([state, id])
@@ -145,7 +145,30 @@ model Explanation {
   @@map("explanation")
 }
 
-/// Who changed an incident, and when.
+/// One message about a new or more severe incident. The key is incident and revision.
+model Notification {
+  id         BigInt    @id @default(autoincrement())
+  incidentId String    @map("incident_id")
+  revision   Int
+  /// Fixed when it is queued, so a repeated delivery has the same content.
+  payload    Json      @map("payload_json")
+  /// queued, running, sent, failed or cancelled.
+  state      String    @default("queued")
+  attempts   Int       @default(0)
+  createdAt  DateTime  @map("created_at") @db.Timestamptz
+  /// The next attempt. While running, the end of the lease.
+  dueAt      DateTime  @map("due_at") @db.Timestamptz
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz
+  /// Why the last attempt failed.
+  error      String?
+  incident   Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@unique([incidentId, revision])
+  @@index([state, dueAt])
+  @@map("notification")
+}
+
+/// Who changed an incident, and when. It outlives the incident, so nothing links them.
 model Audit {
   id         BigInt   @id @default(autoincrement())
   actor      String
@@ -153,7 +176,6 @@ model Audit {
   action     String
   at         DateTime @db.Timestamptz
   detail     Json
-  incident   Incident @relation(fields: [incidentId], references: [id])
 
   @@index([incidentId])
   @@map("audit")

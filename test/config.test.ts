@@ -11,6 +11,8 @@ test('reads the port and database URL', () => {
     databaseUrl: DATABASE_URL,
     detection: true,
     model: { mode: 'off', apiKey: '', perDay: 20 },
+    notifyUrl: '',
+    keep: { events: 7, incidents: 30, audits: 90 },
   });
 });
 
@@ -86,3 +88,35 @@ for (const port of ['', '0', '65536', '31.5', 'abc']) {
     assert.throws(() => loadConfig({ PORT: port, DATABASE_URL }), /PORT/);
   });
 }
+
+test('a notification address is checked without printing it', () => {
+  const url = (NOTIFY_URL: string) =>
+    loadConfig({ DATABASE_URL, NOTIFY_URL }).notifyUrl;
+  assert.equal(url('https://hooks.test/s3cret'), 'https://hooks.test/s3cret');
+  for (const wrong of [
+    's3cret-canary',
+    'ftp://hooks.test/s3cret',
+    'https://s3cret@hooks.test/',
+  ]) {
+    assert.throws(
+      () => url(wrong),
+      (error: Error) =>
+        /NOTIFY_URL/.test(error.message) && !/s3cret/.test(error.message),
+    );
+  }
+});
+
+test('records are kept for a whole number of days', () => {
+  const keep = (env: NodeJS.ProcessEnv) =>
+    loadConfig({ DATABASE_URL, ...env }).keep;
+  assert.equal(keep({ EVENT_TTL_DAYS: '3' }).events, 3);
+  for (const name of [
+    'EVENT_TTL_DAYS',
+    'INCIDENT_TTL_DAYS',
+    'AUDIT_TTL_DAYS',
+  ]) {
+    for (const wrong of ['', '0', '-1', '1.5', 'week']) {
+      assert.throws(() => keep({ [name]: wrong }), new RegExp(name));
+    }
+  }
+});

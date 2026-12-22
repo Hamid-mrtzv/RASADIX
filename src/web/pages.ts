@@ -1,9 +1,7 @@
 import type {
   IncidentDetail,
   IncidentList,
-  ModelStatus,
-  ScanStatus,
-  SourceStatus,
+  Status,
 } from '../incidents/read.js';
 import type { ReportItem } from '../reports/report.js';
 import { type Html, html } from './html.js';
@@ -73,6 +71,29 @@ const SOURCE_STATES: Record<string, string> = {
   stale: 'کهنه',
   irregular: 'بدون نمونهٔ منظم',
   disabled: 'غیرفعال',
+};
+const REJECTIONS: Record<string, string> = {
+  unauthorized: 'کلید نامعتبر یا باطل‌شده',
+  rate_limited: 'بیش از ده رویداد در ثانیه',
+  invalid_event: 'رویداد با قرارداد نمی‌خواند',
+  invalid_json: 'متن خوانا نیست',
+  too_large: 'بزرگ‌تر از حد مجاز',
+  out_of_scope: 'خارج از دامنهٔ منبع',
+  time_range: 'زمان خارج از سی دقیقهٔ اخیر',
+  not_minute_start: 'نمونه از ابتدای دقیقه نیست',
+  inconsistent_counts: 'شمارش‌ها با هم نمی‌خوانند',
+  slot_conflict: 'این دقیقه پیش‌تر گزارش شده است',
+  id_conflict: 'شناسهٔ تکراری با محتوای دیگر',
+  unavailable: 'بانک اطلاعاتی پاسخ نداد',
+};
+const DELIVERIES: Record<string, string> = {
+  queued: 'تلاش دوباره',
+  failed: 'ناموفق',
+};
+const DELIVERY_ERRORS: Record<string, string> = {
+  timeout: 'مقصد به‌موقع پاسخ نداد',
+  unreachable: 'مقصد در دسترس نبود',
+  interrupted: 'ارسال نیمه‌کاره ماند',
 };
 const FIELDS: Record<string, string> = {
   total: 'درخواست',
@@ -277,15 +298,13 @@ const opinion = (about: string, title: string, legend: string) =>
 <label>یادداشت (اختیاری)<textarea name="note" rows="2" maxlength="500"></textarea></label><button>ثبت بازخورد</button>`;
 
 export function sourcesPage(
-  sources: SourceStatus,
-  scans: ScanStatus,
-  model: ModelStatus,
+  { sources, scans, rejected, notifications, model }: Status,
   viewer: Viewer,
 ): string {
   return layout(
     'منابع',
     html`<h1>منابع</h1>
-<p>منبعی که باید هر دقیقه نمونه بفرستد و بیش از پنج دقیقه ساکت مانده، کهنه است.</p>
+<p>منبعی که باید هر دقیقه نمونه بفرستد و بیش از سه دقیقه ساکت مانده، کهنه است.</p>
 <div class="scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">وضعیت</th><th scope="col">آخرین دریافت</th><th scope="col">محیط</th><th scope="col">سرویس‌ها</th><th scope="col">نوع داده</th></tr></thead>
 <tbody>${sources.map(
       ({ id, status, lastSeenAt, scope }) =>
@@ -303,12 +322,39 @@ ${
       )}</tbody></table></div>`
     : html`<p class="card">هنوز هیچ سرویسی ارزیابی نشده است.</p>`
 }
+<h2>ورودی‌های ردشده</h2>
+<p>شمارش از ${time(rejected.since)}، زمان آخرین شروع برنامه، است.</p>
+${
+  rejected.items.length
+    ? html`<div class="scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">علت</th><th scope="col">تعداد</th></tr></thead>
+<tbody>${rejected.items.map(
+        ({ source, code, count }) =>
+          html`<tr data-rejected="${code}"><th scope="row">${source ? html`<bdi>${source}</bdi>` : 'ناشناس'}</th><td>${REJECTIONS[code] ?? html`<bdi>${code}</bdi>`}</td><td>${number(count)}</td></tr>`,
+      )}</tbody></table></div>`
+    : html`<p class="card">هیچ ورودی‌ای رد نشده است.</p>`
+}
+<h2>اعلان</h2>
+<dl class="card facts" data-notifications="${notifications.on ? 'on' : 'off'}">
+${fact('وضعیت', notifications.on ? 'روشن' : 'خاموش')}
+${fact('در صف', number(notifications.waiting))}
+${notifications.oldest && fact('قدیمی‌ترین در صف', time(notifications.oldest))}
+${fact('ناموفق', number(notifications.failed))}
+</dl>
+${
+  notifications.problems.length > 0 &&
+  html`<div class="scroll"><table><thead><tr><th scope="col">رخداد</th><th scope="col">وضعیت</th><th scope="col">تلاش</th><th scope="col">آخرین خطا</th></tr></thead>
+<tbody>${notifications.problems.map(
+    ({ incidentId, state, attempts, error }) =>
+      html`<tr data-notification="${state}"><th scope="row"><a href="/incidents/${incidentId}"><bdi>${incidentId.slice(0, 8)}</bdi></a></th><td>${tag(state, DELIVERIES)}</td><td>${number(attempts)}</td><td>${DELIVERY_ERRORS[String(error)] ?? html`<bdi>${error}</bdi>`}</td></tr>`,
+  )}</tbody></table></div>`
+}
 <h2>مدل</h2>
 <p>مدل فقط ترتیب بررسی‌ها را پیشنهاد می‌کند و گزارش بدون آن کامل است.</p>
 <dl class="card facts" data-model="${model.name ?? 'off'}">
 ${fact('وضعیت', model.name || model.mode === 'off' ? MODES[model.mode] : 'خاموش، چون کلید آن تنظیم نشده است')}
 ${fact('درخواست‌های امروز', html`${number(model.usedToday)} از ${number(model.perDay)}`)}
 ${fact('در صف', number(model.waiting))}
+${model.oldest && fact('قدیمی‌ترین در صف', time(model.oldest))}
 ${model.last?.finishedAt && fact('آخرین نتیجه', html`${model.last.reason ? (FALLBACKS[model.last.reason] ?? model.last.reason) : 'پذیرفته شد'}، ${time(model.last.finishedAt)}`)}
 </dl>`,
     viewer,

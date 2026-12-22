@@ -545,6 +545,8 @@ test('the app scans by itself unless detection is off', async () => {
         databaseUrl,
         detection,
         model: { mode: 'off', apiKey: '', perDay: 20 },
+        notifyUrl: '',
+        keep: { events: 7, incidents: 30, audits: 90 },
       },
       () => now,
     );

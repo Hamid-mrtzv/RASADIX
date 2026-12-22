@@ -8,6 +8,7 @@ import {
 import { explain, type Model, type Outcome } from '../explanation/model.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { latestFindings } from '../incidents/read.js';
+import { Outgoing } from './outgoing.js';
 import { Schedule } from './schedule.js';
 
 const SECOND = 1000;
@@ -27,8 +28,7 @@ interface Claim {
 /** Puts each queued revision to the model, once at most. */
 export class Explainer {
   private readonly logger = new Logger('Explain');
-  private stopped = false;
-  private open?: AbortController;
+  private readonly outgoing: Outgoing;
 
   constructor(
     private readonly db: PrismaClient,
@@ -36,8 +36,10 @@ export class Explainer {
     /** Null means off: whatever is still waiting is cancelled. */
     private readonly model: Model | null,
     private readonly perDay: number,
-    private readonly deadline = DEADLINE,
-  ) {}
+    deadline = DEADLINE,
+  ) {
+    this.outgoing = new Outgoing(deadline);
+  }
 
   async run(): Promise<void> {
     const { model } = this;
@@ -57,33 +59,21 @@ export class Explainer {
       });
       return;
     }
-    while (!this.stopped) {
+    while (!this.outgoing.stopped) {
       const claim = await this.claim(model);
       if (claim === 'empty') return;
       if (claim === 'settled') continue;
       // Outside any transaction: the database never waits for the network.
-      await this.finish(claim, await this.ask(model, claim.question));
+      const outcome = await this.outgoing.run((signal) =>
+        explain(model, claim.question, signal),
+      );
+      await this.finish(claim, outcome);
     }
   }
 
   /** Ends the open request and starts no other. */
   stop() {
-    this.stopped = true;
-    this.open?.abort();
-  }
-
-  private async ask(model: Model, question: Question): Promise<Outcome> {
-    const request = new AbortController();
-    this.open = request;
-    if (this.stopped) request.abort();
-    const timer = setTimeout(() => {
-      request.abort(new DOMException('Too late', 'TimeoutError'));
-    }, this.deadline);
-    try {
-      return await explain(model, question, request.signal);
-    } finally {
-      clearTimeout(timer);
-    }
+    this.outgoing.stop();
   }
 
   /** Counts the call before it is made, so a crash can only waste one. */

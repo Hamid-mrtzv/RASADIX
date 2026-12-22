@@ -1,3 +1,5 @@
+import type { Keep } from './jobs/clean.js';
+
 export interface Config {
   port: number;
   databaseUrl: string;
@@ -5,6 +7,10 @@ export interface Config {
   detection: boolean;
   /** Off by default. Without a key, claude stays off too. */
   model: { mode: 'off' | 'fake' | 'claude'; apiKey: string; perDay: number };
+  /** Where new incidents are announced. Empty means off. May hold a secret. */
+  notifyUrl: string;
+  /** Days until records are deleted. */
+  keep: Keep;
 }
 
 /** Errors name the setting, never its value: the URL holds a password. */
@@ -48,10 +54,39 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error('ANTHROPIC_API_KEY must not contain spaces or line breaks');
   }
 
+  const notifyUrl = env.NOTIFY_URL ?? '';
+  const target = URL.parse(notifyUrl);
+  if (
+    notifyUrl &&
+    (!target ||
+      !['http:', 'https:'].includes(target.protocol) ||
+      target.username ||
+      target.password)
+  ) {
+    throw new Error(
+      'NOTIFY_URL must be an http or https address without a user or password',
+    );
+  }
+
+  const days = (name: string, fallback: number) => {
+    const value = Number(env[name] ?? fallback);
+    if (!Number.isInteger(value) || value < 1 || value > 3650) {
+      throw new Error(`${name} must be a whole number from 1 to 3650`);
+    }
+    return value;
+  };
+  const keep = {
+    events: days('EVENT_TTL_DAYS', 7),
+    incidents: days('INCIDENT_TTL_DAYS', 30),
+    audits: days('AUDIT_TTL_DAYS', 90),
+  };
+
   return {
     port,
     databaseUrl,
     detection: detection === 'on',
     model: { mode, apiKey, perDay },
+    notifyUrl,
+    keep,
   };
 }

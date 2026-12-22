@@ -6,6 +6,7 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common';
+import type { Rejections } from './events/rejections.js';
 import { errorPage } from './web/error-page.js';
 
 /** Browsers ask for a page. Everything else gets JSON. */
@@ -15,6 +16,9 @@ export const wantsPage = (request: {
 
 /** A refusal with a short, fixed code. Never put request content in the code. */
 export class RequestError extends Error {
+  /** The authenticated sender of a refused event. */
+  source?: string;
+
   constructor(
     readonly status: number,
     readonly code: string,
@@ -37,6 +41,8 @@ const CODES: Record<number, string> = {
 export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger('Request');
 
+  constructor(private readonly rejections: Rejections) {}
+
   catch(error: unknown, host: ArgumentsHost) {
     const { status, code } = describe(error);
     const requestId = randomUUID();
@@ -47,6 +53,9 @@ export class ErrorFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse();
     if (status === 429) response.setHeader('Retry-After', '1');
     const request = host.switchToHttp().getRequest();
+    if (request.method === 'POST' && request.path === '/v1/events') {
+      this.rejections.add(code, (error as RequestError)?.source);
+    }
     if (!wantsPage(request)) {
       response.status(status).json({ error: code, requestId });
     } else if (status === 401) {

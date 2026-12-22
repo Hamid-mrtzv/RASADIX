@@ -24,6 +24,7 @@ test('the same result again changes nothing', () => {
     supersede: [],
     news: false,
     fresh: false,
+    alert: false,
   });
 });
 
@@ -35,6 +36,7 @@ test('equal numbers from other evidence or rules are another result', () => {
       supersede: [7n],
       news: true,
       fresh: false,
+      alert: false,
     });
   }
 });

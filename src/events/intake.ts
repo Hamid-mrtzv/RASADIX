@@ -21,6 +21,18 @@ export class Intake {
     const token = /^Bearer (\S+)$/i.exec(authorization)?.[1];
     const source = token && (await stored(findSource(this.db, token)));
     if (!source) throw new RequestError(401, 'unauthorized');
+    try {
+      return await this.accept(source, body);
+    } catch (error) {
+      if (error instanceof RequestError) error.source = source.id;
+      throw error;
+    }
+  }
+
+  private async accept(
+    source: NonNullable<Awaited<ReturnType<typeof findSource>>>,
+    body: unknown,
+  ): Promise<Receipt> {
     const now = this.clock();
     if (!this.withinRate(source.id, now)) {
       throw new RequestError(429, 'rate_limited');

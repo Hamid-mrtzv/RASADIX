@@ -22,6 +22,8 @@ export interface EpisodeDecision {
   news: boolean;
   /** A new problem or a worse one. Only this is worth asking a model about. */
   fresh: boolean;
+  /** A new incident, or one that just became critical. Only this notifies. */
+  alert: boolean;
 }
 
 /** Decides what one evaluated window means for the active incident. */
@@ -33,7 +35,14 @@ export function merge(
   if (!active) {
     const news = findings.length > 0;
     const action = news ? 'open' : 'none';
-    return { action, add: findings, supersede: [], news, fresh: news };
+    return {
+      action,
+      add: findings,
+      supersede: [],
+      news,
+      fresh: news,
+      alert: news,
+    };
   }
   const same = (old: Recorded, finding: Finding) =>
     isDeepStrictEqual(
@@ -60,6 +69,9 @@ export function merge(
     supersede,
     news: supersede.length > 0 || fresh,
     fresh,
+    alert:
+      add.some(({ severity }) => severity === 'critical') &&
+      !active.known.some(({ severity }) => severity === 'critical'),
   };
 }
 

@@ -18,6 +18,8 @@ before(async () => {
     port: 0,
     detection: true,
     model: { mode: 'off', apiKey: '', perDay: 20 },
+    notifyUrl: '',
+    keep: { events: 7, incidents: 30, audits: 90 },
     databaseUrl: `postgresql://app:s3cret-canary@127.0.0.1:${port}/rasadix`,
   });
   await app.listen(0, '127.0.0.1');

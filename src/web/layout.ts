@@ -88,7 +88,7 @@ th { font-weight: 600; } thead th { color: var(--muted); font-size: .9rem; white
 time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .tag { font-weight: 700; white-space: nowrap; }
-.critical, .stale { color: var(--critical); } .warning { color: var(--warning); }
+.critical, .stale, .failed { color: var(--critical); } .warning { color: var(--warning); }
 .fresh { color: var(--ok); } .disabled, .irregular { color: var(--muted); }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: 0; }
 .facts div { display: flex; gap: .5rem; } .facts dt { color: var(--muted); } .facts dd { margin: 0; }

@@ -10,6 +10,7 @@ import {
   type PrismaClient,
 } from '../../src/generated/prisma/client.js';
 import { Scanner } from '../../src/jobs/scan.js';
+import { addSource } from '../../src/sources/sources.js';
 import { addUser, disableUser, resetPassword } from '../../src/web/users.js';
 import { replayEvents, reset, storeEvents } from './support.js';
 
@@ -18,7 +19,7 @@ const logs: string[] = [];
 let db: PrismaClient;
 let app: INestApplication;
 let url: string;
-let now: Date;
+let now = new Date('2026-12-01T10:45:30Z');
 let operator: Browser;
 let viewer: Browser;
 const passwords: Record<string, string> = {};
@@ -117,6 +118,8 @@ before(async () => {
       databaseUrl,
       detection: false,
       model: { mode: 'off', apiKey: '', perDay: 20 },
+      notifyUrl: '',
+      keep: { events: 7, incidents: 30, audits: 90 },
     },
     () => now,
   );
@@ -631,13 +634,13 @@ test('sources show when they last reported and which are stale', async () => {
       },
     });
   await db.source.deleteMany({ where: { id: 'unused' } });
-  await source('fresh', ['proxy'], '10:41:00');
+  await source('fresh', ['proxy'], '10:42:30');
   await source('deploys', ['deploy', 'exit'], '08:00:00');
   await source('off', ['proxy'], '08:00:00', true);
   const stale = async () =>
     (await viewer.json('/v1/incidents')).body.items[0].staleSource;
   assert.equal(await stale(), false);
-  await source('old', ['db'], '10:40:00');
+  await source('old', ['db'], '10:42:29');
   assert.equal(await stale(), true);
   await source('never', ['disk'], null);
 
@@ -825,7 +828,14 @@ async function withModel(
 ) {
   const databaseUrl = process.env.DATABASE_URL ?? '';
   const other = await createApp(
-    { port: 0, databaseUrl, detection, model },
+    {
+      port: 0,
+      databaseUrl,
+      detection,
+      model,
+      notifyUrl: '',
+      keep: { events: 7, incidents: 30, audits: 90 },
+    },
     () => now,
   );
   await other.listen(0, '127.0.0.1');
@@ -1004,4 +1014,95 @@ test('the model is judged apart from the rules', async () => {
   // Without the model there is nothing to judge on the page.
   const { text } = await operator.get(`/incidents/${id}`);
   assert.doesNotMatch(text, /value="model"/);
+});
+
+test('AT33 refused events are counted by source and reason, without content', async () => {
+  const token = await addSource(db, 'counted', {
+    env: 'stage',
+    services: ['orders'],
+    kinds: ['exit'],
+  });
+  const send = async (body: string, bearer = token) =>
+    (
+      await fetch(`${url}/v1/events`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          'content-type': 'application/json',
+        },
+        body,
+      })
+    ).status;
+  const exit = {
+    v: 1,
+    id: 'e-1',
+    kind: 'exit',
+    service: 'orders',
+    env: 'stage',
+    at: '2026-12-01T10:45:00Z',
+    data: { workload: 'w', exitCode: 1, planned: true },
+  };
+  const counts = async () => {
+    const { items } = (await viewer.json('/v1/status')).body.rejected;
+    return Object.fromEntries(
+      items.map((item: { source: string; code: string; count: number }) => [
+        `${item.source}/${item.code}`,
+        item.count,
+      ]),
+    );
+  };
+  const before = await counts();
+  assert.equal(await send(JSON.stringify(exit)), 202);
+  assert.equal(await send('{"CANARY'), 400);
+  assert.equal(await send(JSON.stringify(exit), 'CANARY'), 401);
+  const other = JSON.stringify({ ...exit, service: 'CANARY' });
+  assert.equal(await send(other), 403);
+  assert.equal(await send(other), 403);
+  const after = await counts();
+  const rise = (key: string) => (after[key] ?? 0) - (before[key] ?? 0);
+  assert.equal(rise('null/invalid_json'), 1);
+  assert.equal(rise('null/unauthorized'), 1);
+  assert.equal(rise('counted/out_of_scope'), 2);
+  const { text } = await viewer.get('/sources');
+  assert.match(text, /data-rejected="out_of_scope"/);
+  assert.ok(text.includes('خارج از دامنهٔ منبع'));
+  assert.ok(!text.includes('CANARY'));
+});
+
+test('AT33 the sources page shows waiting work and failed notifications', async () => {
+  const { id } = await replay('C01');
+  const row = (revision: number, state: string, error: string | null) =>
+    db.notification.create({
+      data: {
+        incidentId: id,
+        revision,
+        payload: {},
+        state,
+        error,
+        attempts: 4,
+        createdAt: at('10:40:00'),
+        dueAt: now,
+      },
+    });
+  await row(1, 'queued', null);
+  await row(2, 'failed', 'http_500');
+  await row(3, 'sent', null);
+  const { notifications } = (await viewer.json('/v1/status')).body;
+  assert.deepEqual(notifications, {
+    on: false,
+    waiting: 1,
+    oldest: '2026-12-01T10:40:00.000Z',
+    failed: 1,
+    problems: [
+      { incidentId: id, state: 'failed', attempts: 4, error: 'http_500' },
+    ],
+  });
+  const { text } = await viewer.get('/sources');
+  assert.match(text, /data-notification="failed"/);
+  assert.ok(text.includes('http_500'));
+});
+
+test('AT33 the status needs a session', async () => {
+  const response = await fetch(`${url}/v1/status`);
+  assert.equal(response.status, 401);
 });

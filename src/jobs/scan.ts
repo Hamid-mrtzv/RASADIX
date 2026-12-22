@@ -43,6 +43,8 @@ export class Scanner {
     private readonly clock: () => Date,
     /** Whether new problems are also put to a model. */
     private readonly explains = false,
+    /** Whether new and more severe incidents are also announced. */
+    private readonly notifies = false,
   ) {}
 
   /** One failing service does not hold back the others; its next scan retries. */
@@ -213,7 +215,7 @@ export class Scanner {
     { env, service }: Scope,
     windowEnd: Date,
     activeId: string | undefined,
-    { action, add, supersede, news, fresh }: EpisodeDecision,
+    { action, add, supersede, news, fresh, alert }: EpisodeDecision,
     { seen, rows }: { seen: boolean; rows: EventRows },
   ) {
     if (action === 'none') return;
@@ -273,6 +275,27 @@ export class Scanner {
     if (fresh && this.explains) {
       await tx.explanation.create({
         data: { incidentId: id, revision, createdAt: now },
+      });
+    }
+    if (alert && this.notifies) {
+      await tx.notification.create({
+        data: {
+          incidentId: id,
+          revision,
+          createdAt: now,
+          dueAt: now,
+          // Names and codes only: no release, resource, evidence or free text.
+          payload: {
+            incident: id,
+            env,
+            service,
+            severity: add.some(({ severity }) => severity === 'critical')
+              ? 'critical'
+              : 'warning',
+            rules: [...new Set(add.map(({ rule }) => rule))],
+            windowEnd: windowEnd.toISOString(),
+          },
+        },
       });
     }
   }

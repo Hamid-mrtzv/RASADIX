@@ -33,6 +33,8 @@ const app = await createApp({
   databaseUrl,
   detection: true,
   model: { mode: 'fake', apiKey: '', perDay: 20 },
+  notifyUrl: '',
+  keep: { events: 7, incidents: 30, audits: 90 },
 });
 app.enableShutdownHooks();
 await app.listen(port, '127.0.0.1');

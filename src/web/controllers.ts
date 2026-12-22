@@ -132,13 +132,7 @@ export class PagesController {
 
   @Get('sources')
   async sources(@Req() request: WebRequest) {
-    const sources = await stored(this.reader.sources());
-    return sourcesPage(
-      sources,
-      await stored(this.reader.scans()),
-      await stored(this.reader.model()),
-      viewerOf(request),
-    );
+    return sourcesPage(await stored(this.reader.status()), viewerOf(request));
   }
 }
 
@@ -214,6 +208,20 @@ export class IncidentsController {
     };
     const saved = this.incidents.feedback(id, versionOf(body), opinion, login);
     answer(request, reply, await stored(saved));
+  }
+}
+
+/** The sources page as JSON. */
+@Controller('v1/status')
+@UseGuards(AccessGuard)
+export class StatusController {
+  constructor(
+    @Inject(IncidentReader) private readonly reader: IncidentReader,
+  ) {}
+
+  @Get()
+  status() {
+    return stored(this.reader.status());
   }
 }
 

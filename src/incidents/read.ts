@@ -8,6 +8,7 @@ import {
 import { RequestError } from '../errors.js';
 import type { Kind } from '../events/event.js';
 import { readEvents } from '../events/history.js';
+import { Rejections } from '../events/rejections.js';
 import { type Item, startOfDay } from '../explanation/contract.js';
 import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
@@ -20,8 +21,9 @@ const PAGE = 25;
 const STATES = ['open', 'acknowledged', 'closed'];
 /** These arrive every minute. Exits and deploys come only when they happen. */
 const REGULAR: string[] = ['proxy', 'db', 'disk'] satisfies Kind[];
-const STALE_AFTER = 5 * MINUTE;
+const STALE_AFTER = 3 * MINUTE;
 const HISTORY = 200;
+const WAITING = { state: { in: ['queued', 'running'] } };
 
 interface Snapshot {
   source: string;
@@ -145,6 +147,8 @@ export class IncidentReader {
     private readonly db: PrismaClient,
     private readonly clock: () => Date,
     private readonly modelState: ModelState,
+    private readonly notifies = false,
+    private readonly rejections = new Rejections(clock),
   ) {
     this.incidents = new Incidents(db, clock);
   }
@@ -268,10 +272,13 @@ export class IncidentReader {
   private async readDetail(id: string) {
     const incident = await this.db.incident.findUnique({
       where: { id },
-      include: { audits: { orderBy: { id: 'desc' }, take: HISTORY + 1 } },
     });
     if (!incident) throw new RequestError(404, 'not_found');
-    const { audits, ...fields } = incident;
+    const audits = await this.db.audit.findMany({
+      where: { incidentId: id },
+      orderBy: { id: 'desc' },
+      take: HISTORY + 1,
+    });
     const { env, service } = incident;
     const findings = await latestFindings(this.db, id);
     const scan = await this.db.scan.findUnique({
@@ -294,7 +301,7 @@ export class IncidentReader {
     });
     const explanation = await this.explanation(id, incident.revision);
     return {
-      ...fields,
+      ...incident,
       ...summary((await this.totals([id])).get(id)),
       lastRelease: deploy && {
         release: String(Object(deploy.payload).release),
@@ -352,11 +359,52 @@ export class IncidentReader {
     };
   }
 
+  /** Everything about the system itself, for the sources page and for scripts. */
+  async status() {
+    return {
+      at: this.clock(),
+      sources: await this.sources(),
+      scans: await this.scans(),
+      rejected: {
+        since: this.rejections.since,
+        items: this.rejections.list(),
+      },
+      notifications: await this.notifications(),
+      model: await this.model(),
+    };
+  }
+
+  private async notifications() {
+    const [waiting, failed, problems] = await Promise.all([
+      this.db.notification.aggregate({
+        where: WAITING,
+        _count: true,
+        _min: { createdAt: true },
+      }),
+      this.db.notification.count({ where: { state: 'failed' } }),
+      this.db.notification.findMany({
+        where: { error: { not: null }, state: { in: ['queued', 'failed'] } },
+        orderBy: { id: 'desc' },
+        take: 10,
+        select: { incidentId: true, state: true, attempts: true, error: true },
+      }),
+    ]);
+    return {
+      on: this.notifies,
+      waiting: waiting._count,
+      oldest: waiting._min.createdAt,
+      failed,
+      problems,
+    };
+  }
+
   /** Whether the model is on, what waits for it and how much of the day is left. */
-  async model() {
+  private async model() {
     const [waiting, usedToday, last] = await Promise.all([
-      this.db.explanation.count({
-        where: { state: { in: ['queued', 'running'] } },
+      this.db.explanation.aggregate({
+        where: WAITING,
+        _count: true,
+        _min: { createdAt: true },
       }),
       this.db.explanation.count({
         where: { reservedAt: { gte: startOfDay(this.clock()) } },
@@ -367,7 +415,13 @@ export class IncidentReader {
         select: { state: true, reason: true, finishedAt: true },
       }),
     ]);
-    return { ...this.modelState, waiting, usedToday, last };
+    return {
+      ...this.modelState,
+      waiting: waiting._count,
+      oldest: waiting._min.createdAt,
+      usedToday,
+      last,
+    };
   }
 
   async evidence(incidentId: string, eid: string) {
@@ -471,6 +525,4 @@ export class IncidentReader {
 
 export type IncidentList = Awaited<ReturnType<IncidentReader['list']>>;
 export type IncidentDetail = Awaited<ReturnType<IncidentReader['detail']>>;
-export type SourceStatus = Awaited<ReturnType<IncidentReader['sources']>>;
-export type ModelStatus = Awaited<ReturnType<IncidentReader['model']>>;
-export type ScanStatus = Awaited<ReturnType<IncidentReader['scans']>>;
+export type Status = Awaited<ReturnType<IncidentReader['status']>>;
