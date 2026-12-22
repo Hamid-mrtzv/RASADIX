@@ -1,7 +1,8 @@
 name: rasadix
 
+# RASADIX_DATABASE names another database for a restore drill. See docs/pilot.md.
 x-database-url: &database-url
-  DATABASE_URL: postgresql://rasadix:${POSTGRES_PASSWORD:?copy .env.example to .env and set it}@db:5432/rasadix
+  DATABASE_URL: postgresql://rasadix:${POSTGRES_PASSWORD:?copy .env.example to .env and set it}@db:5432/${RASADIX_DATABASE:-rasadix}
 
 services:
   db:
@@ -38,6 +39,10 @@ services:
       MODEL_MODE: ${MODEL_MODE:-off}
       MODEL_CALLS_PER_DAY: ${MODEL_CALLS_PER_DAY:-20}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NOTIFY_URL: ${NOTIFY_URL:-}
+      EVENT_TTL_DAYS: ${EVENT_TTL_DAYS:-7}
+      INCIDENT_TTL_DAYS: ${INCIDENT_TTL_DAYS:-30}
+      AUDIT_TTL_DAYS: ${AUDIT_TTL_DAYS:-90}
     ports: ["127.0.0.1:${RASADIX_PORT:-3100}:3100"]
     networks: [private, public]
     depends_on:

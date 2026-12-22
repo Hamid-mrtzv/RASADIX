@@ -21,7 +21,7 @@ expect() {
   done
   fail "$1 returned $status, expected $2"
 }
-trap '[ $? = 0 ] || echo "FAIL smoke test stopped early" >&2; compose down -v --remove-orphans >/dev/null 2>&1' EXIT
+trap '[ $? = 0 ] || echo "FAIL smoke test stopped early" >&2; [ -z "${sender:-}" ] || docker rm -f "$sender" >/dev/null 2>&1; rm -rf "${work:-/nonexistent}"; compose down -v --remove-orphans >/dev/null 2>&1' EXIT
 compose down -v --remove-orphans >/dev/null 2>&1
 
 compose up -d --build --wait || fail "stack did not start"
@@ -115,6 +115,67 @@ done
 [ "$scanned" = 1 ] || fail "the app did not scan the stored event"
 pass "detection runs in the production image"
 
+# The local sender runs from the same image, beside a service.
+sender_token=$(source_cli add host --env stage --service orders --kind disk --kind exit)
+work=$(mktemp -d)
+mkdir "$work/in" "$work/state" && chmod 777 "$work/state"
+cat >"$work/in/sender.json" <<JSON
+{"url": "http://app:3100/v1/events", "state": "/state/queue.json", "inputs": [
+  {"type": "disk", "file": "/in/disk.jsonl", "service": "orders", "env": "stage"}]}
+JSON
+echo "{\"at\":\"$(date -u +%Y-%m-%dT%H:%M:00Z)\",\"mount\":\"root\",\"freePct\":50}" >"$work/in/disk.jsonl"
+chmod -R a+rX "$work/in"
+sender=$(RASADIX_TOKEN=$sender_token docker run -d --network rasadix-smoke_public -e RASADIX_TOKEN \
+  -v "$work/in:/in:ro" -v "$work/state:/state" --read-only --cap-drop ALL \
+  "$(docker inspect -f '{{.Image}}' "$container")" node dist/adapters/send.js /in/sender.json)
+arrived=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  arrived=$(sql "SELECT count(*) FROM event WHERE source_id = 'host'")
+  [ "$arrived" = 1 ] && break
+  sleep 1
+done
+docker stop -t 5 "$sender" >/dev/null
+[ "$arrived" = 1 ] || { docker logs "$sender" >&2; fail "the local sender delivered nothing"; }
+pass "the local sender delivers a file from a read-only container"
+
+# An event of 8 days and an incident closed 31 days ago are past their time.
+sql "INSERT INTO event (source_id, external_id, service, env, kind, at, received_at, payload_json, digest)
+  VALUES ('host', 'old', 'orders', 'stage', 'exit', now() - interval '8 days', now() - interval '8 days', '{}', 'd');
+  INSERT INTO incident (id, env, service, state, opened_at, seen_at, closed_at) VALUES
+  ('old', 'stage', 'orders', 'closed', now() - interval '32 days', now() - interval '31 days', now() - interval '31 days'),
+  ('open', 'stage', 'orders', 'open', now() - interval '32 days', now() - interval '31 days', NULL)" >/dev/null
+export COMPOSE_PROJECT_NAME=rasadix-smoke BACKUP_KEY_FILE="$work/key"
+openssl rand -hex 32 >"$BACKUP_KEY_FILE"
+state="SELECT 'event', count(*), max(pk) FROM event UNION ALL SELECT 'incident', count(*), 0 FROM incident UNION ALL SELECT 'source', count(*), 0 FROM source ORDER BY 1"
+live=$(sql "$state")
+restored() { compose exec -T db psql -U rasadix -d drill -tAc "$1"; }
+touch -t 202001010000 "$work/rasadix-20200101T000000Z.dump.enc"
+backup=$(sh ops/backup.sh "$work") || fail "the backup failed"
+[ ! -e "$work/rasadix-20200101T000000Z.dump.enc" ] || fail "an old backup was kept"
+[ "$(head -c 8 "$backup")" = Salted__ ] || fail "the backup is not encrypted"
+sh ops/restore.sh "$backup" rasadix >/dev/null 2>&1 && fail "the live database can be overwritten"
+echo wrong >"$work/wrong"
+BACKUP_KEY_FILE="$work/wrong" sh ops/restore.sh "$backup" drill >/dev/null 2>&1 &&
+  fail "a wrong key restored something"
+sh ops/restore.sh "$backup" drill >/dev/null || fail "the restore failed"
+[ "$(restored "$state")" = "$live" ] || fail "the restored database differs"
+[ "$(sql "$state")" = "$live" ] || fail "the restore changed the live database"
+sh ops/restore.sh "$backup" drill >/dev/null 2>&1 && fail "an existing database was reused"
+pass "an encrypted backup is restored into a separate database"
+
+drill=$(RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= \
+  docker compose run -d --no-deps app)
+left=
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  left=$(restored "SELECT (SELECT string_agg(id, ',') FROM incident) || ' ' || (SELECT count(*) FROM event WHERE external_id = 'old')")
+  [ "$left" = "open 0" ] && break
+  sleep 1
+done
+docker rm -f "$drill" >/dev/null
+[ "$left" = "open 0" ] || fail "the restored database kept expired records: $left"
+[ "$(sql "$state")" = "$live" ] || fail "the drill changed the live database"
+pass "the app deletes expired records from the restored database only"
+
 for url_value in "" "not-a-url-$POSTGRES_PASSWORD"; do
   if output=$(compose run --rm --no-deps -T -e DATABASE_URL="$url_value" app 2>&1); then
     fail "app started with an invalid DATABASE_URL"
@@ -141,7 +202,7 @@ image=$(docker inspect -f '{{.Image}}' "$container")
 visible=$(compose logs 2>&1 && docker image inspect "$image" && docker history --no-trunc "$image")
 case $visible in
   *"$POSTGRES_PASSWORD"*) fail "password found in the logs or the image" ;;
-  *"$token"* | *"$old_token"*) fail "source token found in the logs" ;;
+  *"$token"* | *"$old_token"* | *"$sender_token"*) fail "source token found in the logs" ;;
   *"$login_password"* | *"${session#*=}"*) fail "login secret found in the logs" ;;
   *"Database check failed"*) ;;
   *) fail "app logs do not explain why it was not ready" ;;

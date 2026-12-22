@@ -1,9 +1,12 @@
 # Sourced by scripts that need a throwaway PostgreSQL on a random local port.
+# With POSTGRES_KEEPS it survives a crash, until the script ends.
+if [ -n "${POSTGRES_KEEPS:-}" ]; then storage=; else storage="--rm --tmpfs /var/lib/postgresql"; fi
 password=$(openssl rand -hex 16)
-container=$(docker run -d --rm --tmpfs /var/lib/postgresql \
+# shellcheck disable=SC2086 # Several options in one variable.
+container=$(docker run -d $storage \
   -e POSTGRES_USER=rasadix -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=rasadix \
-  -p 127.0.0.1::5432 postgres:18.7-alpine)
-trap 'docker rm -f "$container" >/dev/null' EXIT
+  -p 127.0.0.1:${POSTGRES_PORT:-}:5432 postgres:18.7-alpine)
+trap 'docker rm -fv "$container" >/dev/null' EXIT
 
 tries=0
 until docker exec "$container" pg_isready -q -h 127.0.0.1 -U rasadix; do
