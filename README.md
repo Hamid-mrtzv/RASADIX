@@ -52,7 +52,7 @@ curl http://127.0.0.1:3100/v1/events -H "Authorization: Bearer $TOKEN" \
 | Status | Meaning |
 |---|---|
 | 202, 200 | Stored, or already stored with the same content |
-| 400, 413 | Not valid JSON or not a valid event, or above 16 KB |
+| 400, 413, 415 | Not a valid event, above 16 KB, or an unsupported encoding |
 | 401, 403 | Unknown or disabled token, or an event outside the source's scope |
 | 409 | The ID has other content, or that minute is already reported |
 | 422 | Counts that do not add up, or a time outside the last 30 minutes |

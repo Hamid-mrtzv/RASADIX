@@ -41,27 +41,26 @@ export async function addSource(
   return token;
 }
 
-/** Replaces the token. The old one stops working at once. */
+/** Replaces the token of an active source. The old one stops working at once. */
 export async function rotateToken(
   db: PrismaClient,
   id: string,
 ): Promise<string> {
   const token = newToken();
-  await update(db, id, { tokenHash: hash(token) });
+  const { count } = await db.source.updateMany({
+    where: { id, disabledAt: null },
+    data: { tokenHash: hash(token) },
+  });
+  if (count === 0) throw new Error(`No active source is called ${id}`);
   return token;
 }
 
 export async function disableSource(db: PrismaClient, id: string) {
-  await update(db, id, { disabledAt: new Date() });
-}
-
-async function update(
-  db: PrismaClient,
-  id: string,
-  data: { tokenHash: string } | { disabledAt: Date },
-) {
-  const { count } = await db.source.updateMany({ where: { id }, data });
-  if (count === 0) throw new Error(`Source ${id} does not exist`);
+  const { count } = await db.source.updateMany({
+    where: { id },
+    data: { disabledAt: new Date() },
+  });
+  if (count === 0) throw new Error(`No source is called ${id}`);
 }
 
 export async function findSource(db: PrismaClient, token: string) {

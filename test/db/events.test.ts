@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { type INestApplication, Logger } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { createApp } from '../../src/app.js';
 import { createDatabase } from '../../src/database.js';
-import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { PrismaClient } from '../../src/generated/prisma/client.js';
 import {
   addSource,
   disableSource,
@@ -248,6 +249,39 @@ test('allows 10 events per second for each key', async () => {
   assert.notEqual((await send(proxy, other)).status, 429);
   now = new Date(now.getTime() + 1000);
   assert.equal((await send(proxy)).status, 200);
+});
+
+test('a write that times out leaves no transaction open', async () => {
+  const locker = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl }),
+  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: locked, resolve: onLocked } = Promise.withResolvers<void>();
+  const lock = locker.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`LOCK TABLE event IN ACCESS EXCLUSIVE MODE`;
+      onLocked();
+      await held;
+    },
+    { timeout: 20_000 },
+  );
+  await locked;
+  try {
+    await Promise.all(
+      samples
+        .slice(0, 3)
+        .map((sample) => expectError(send(sample), 503, 'unavailable')),
+    );
+  } finally {
+    release();
+    await lock;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const open = await locker.$queryRaw`
+    SELECT pid FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'`;
+  await locker.$disconnect();
+  assert.deepEqual(open, []);
+  assert.ok((await send(proxy)).status < 300);
 });
 
 test('AT10 the canary and tokens reach no response, log or row', async () => {

@@ -9,31 +9,43 @@ const USAGE = `Usage:
   disable <id>
 add and rotate print the token once. It cannot be shown again.`;
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: {
-    env: { type: 'string', default: '' },
-    service: { type: 'string', multiple: true, default: [] },
-    kind: { type: 'string', multiple: true, default: [] },
-  },
-});
-const [command, id] = positionals;
-
-const db = createDatabase(loadConfig(process.env).databaseUrl);
-try {
-  if (command === 'add' && id) {
-    const { env, service: services, kind: kinds } = values;
-    console.log(await addSource(db, id, { env, services, kinds }));
-  } else if (command === 'rotate' && id) {
-    console.log(await rotateToken(db, id));
-  } else if (command === 'disable' && id) {
-    await disableSource(db, id);
-  } else {
+async function run(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      env: { type: 'string' },
+      service: { type: 'string', multiple: true },
+      kind: { type: 'string', multiple: true },
+    },
+  });
+  const [command, id, ...extra] = positionals;
+  const hasScope = Object.keys(values).length > 0;
+  // Ignoring input could leave a token active that someone meant to revoke.
+  if (!id || extra.length || (hasScope && command !== 'add')) {
     throw new Error(USAGE);
   }
+
+  const db = createDatabase(loadConfig(process.env).databaseUrl);
+  try {
+    if (command === 'add') {
+      const { env = '', service: services = [], kind: kinds = [] } = values;
+      console.log(await addSource(db, id, { env, services, kinds }));
+    } else if (command === 'rotate') {
+      console.log(await rotateToken(db, id));
+    } else if (command === 'disable') {
+      await disableSource(db, id);
+    } else {
+      throw new Error(USAGE);
+    }
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+try {
+  await run(process.argv.slice(2));
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;
-} finally {
-  await db.$disconnect();
 }

@@ -19,4 +19,4 @@ done
 address=$(docker port "$container" 5432/tcp | head -n 1)
 export DATABASE_URL="postgresql://rasadix:$password@$address/rasadix"
 node_modules/.bin/prisma migrate deploy
-node --test "dist/test/db/*.test.js"
+node --test --test-concurrency=1 "dist/test/db/*.test.js"
