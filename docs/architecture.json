@@ -9,7 +9,8 @@
 {"id":"rules","type":"backend","label":"Rule engine","sublabel":"R1-R5, pure functions","detail":"Runs every minute on complete windows. Missing samples give unknown, never healthy."},
 {"id":"reports","type":"backend","label":"Report builder","sublabel":"Fixed template"},
 {"id":"model","type":"external","label":"Model provider","sublabel":"Optional, off by default","detail":"Receives rule codes and approved numbers only. It ranks checks from an approved list."},
-{"id":"web","type":"frontend","label":"Operator pages","sublabel":"Evidence and next check"}],
+{"id":"web","type":"frontend","label":"Operator pages","sublabel":"Evidence and next check"},
+{"id":"notify","type":"external","label":"Webhook","sublabel":"Optional, off by default","detail":"One message when an incident opens or becomes critical. Names and rule codes only, with a stable key and three retries."}],
 "connections":[
 {"id":"read","from":"sources","to":"adapter","label":"Read signals","variant":"emphasis"},
 {"id":"send","from":"adapter","to":"ingest","label":"Sanitized events","variant":"emphasis"},
@@ -17,7 +18,8 @@
 {"id":"scan","from":"db","to":"rules","label":"Complete windows","variant":"emphasis"},
 {"id":"find","from":"rules","to":"reports","label":"Findings + evidence","variant":"emphasis"},
 {"id":"rank","from":"reports","to":"model","label":"Rank checks","variant":"dashed","detail":"One call per report revision. On timeout, error or invalid output the fixed report stands."},
-{"id":"show","from":"reports","to":"web","label":"Report","variant":"emphasis"}],
+{"id":"show","from":"reports","to":"web","label":"Report","variant":"emphasis"},
+{"id":"announce","from":"reports","to":"notify","label":"Opened or critical","variant":"dashed"}],
 "cards":[
 {"dot":"emerald","title":"Read-only","items":["No path sends a command back to the monitored stack.","The operator decides and closes the incident."]},
 {"dot":"amber","title":"When something is missing","items":["Missing samples are shown as unknown.","A failed model call leaves the fixed report in place."]}]}

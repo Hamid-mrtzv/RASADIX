@@ -15,10 +15,11 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P4. The app stores events from known sources, runs the five rules every
-minute, and shows each incident with its evidence and a fixed report. An optional model,
-off by default, can suggest the order of the next checks. Notifications are not built yet;
-the diagram is the target.
+**Status:** phase P5. Local senders deliver events from files, the app runs the five rules
+every minute and shows each incident with its evidence and a fixed report. An optional model can
+suggest the order of the next checks, and a webhook can announce incidents; both are off by
+default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
+[still open](docs/pilot-report.md).
 
 ## See it
 
@@ -104,7 +105,7 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 |---|---|
 | `/` | Incidents, newest first, by state and service |
 | `/incidents/<id>` | The report, evidence, what is unknown, and the history |
-| `/sources` | When each source last reported, how far detection has come, and the state of the model |
+| `/sources` | When each source last reported, refused events, how far detection has come, notifications, and the state of the model |
 
 A viewer can only read. An operator can also acknowledge, close with a reason, and say
 whether the rules, and separately the model, were right. An incident with
@@ -112,7 +113,7 @@ repeated exits (R3) never gets a hint to close, because silence does not prove a
 ended. Feedback is stored in the history and never changes a finding.
 A form from an outdated page is refused, so nobody overwrites a colleague's decision.
 
-The same data is under `/v1/incidents` as JSON, with the same session. Sessions last 12
+The same data is under `/v1/incidents` and `/v1/status` as JSON, with the same session. Sessions last 12
 hours. Times are shown for Tehran and stored in UTC.
 
 ## Model
@@ -143,12 +144,10 @@ changed.
 `pnpm compare` prints what each mode tells the operator for the replay cases, in the format of
 the pilot scorecard. It uses the fake model, so it does not show whether a real one helps.
 
-## Adapters
+## Pilot
 
-`adapters/` turns Traefik access logs and Dokploy build notifications into events. Nothing
-runs them yet. Traefik needs `accesslog.format=json` and
-`accesslog.fields.headers.names.Date=keep`: without that header, its log cannot tell a dead
-backend from an app that returned 502.
+[docs/pilot.md](docs/pilot.md) explains the local sender, notifications, retention, backup and
+restore, what to do when something fails, and how to judge a pilot.
 
 ## Develop
 
@@ -160,10 +159,12 @@ pnpm build          # generates the Prisma client and type-checks
 pnpm test           # unit and contract tests; build first
 pnpm test:db        # intake, scans, incidents and pages against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
-pnpm smoke          # real stack in Docker: migrations, database loss, bad settings
+pnpm smoke          # real stack in Docker: migrations, database loss, backup and restore
+pnpm load           # load, then a crash of the database and the app; counts every event
 ```
 
-`pnpm smoke` uses its own throwaway containers and port 3199. CI runs the same commands.
+`pnpm smoke` uses its own throwaway containers and port 3199, and `pnpm load` ports 3196 and 3197.
+CI runs the same commands, except the load test.
 
 ## Working on it
 

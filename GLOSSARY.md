@@ -16,6 +16,10 @@ _Avoid_: Permission, role
 Code that runs beside the monitored stack and turns its raw signals into **Events**.
 _Avoid_: Agent, collector
 
+**Sender**:
+The program that runs the **Adapters** over an allowlist of files and delivers the **Events**.
+_Avoid_: Agent, forwarder
+
 **Event**:
 One sanitized fact from a **Source**: a proxy or database summary for one minute, a disk sample, an exit, or a deploy.
 _Avoid_: Log, message, metric
@@ -80,6 +84,10 @@ _Avoid_: Version
 A **Report** that keeps its fixed form because there is no valid **Explanation**, with the reason.
 _Avoid_: Error, retry
 
+**Notification**:
+One message that an **Incident** opened or became critical, sent to one configured address.
+_Avoid_: Alert, page
+
 **Operator**:
 A person who can acknowledge, close and give feedback on an **Incident**. A viewer can only read.
 _Avoid_: User, admin
@@ -87,3 +95,16 @@ _Avoid_: User, admin
 **Feedback**:
 An **Operator**'s opinion on whether the **Findings**, or separately the **Explanation**, were right. It is kept beside them and changes nothing.
 _Avoid_: Correction, override
+
+## Pilot
+
+**Shadow mode**:
+Running beside the usual investigation without telling the team's channel.
+_Avoid_: Dry run, beta
+
+**Scorecard**:
+One row per **Incident** and mode, with what was true, what was found and how long it took.
+
+**Gate**:
+A condition the pilot must meet before a decision. Only an operator's evidence can meet it.
+_Avoid_: Checklist, KPI

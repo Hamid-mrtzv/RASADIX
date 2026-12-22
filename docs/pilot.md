@@ -1,0 +1,169 @@
+# Pilot guide
+
+How to run RASADIX beside one low-risk service, watch it, and decide whether it goes on.
+Use a separate test environment, three sources you control and a named operations owner.
+Start with the model and notifications off.
+
+## Connect the sources
+
+The local sender reads only the files in its settings, takes named fields from them, and
+sends each event until the server has it. It runs beside the service, has no Docker socket
+and starts no commands. One sender needs one token, and one token may cover several kinds.
+
+```sh
+docker compose exec app node dist/src/sources/cli.js add stage-host --env stage \
+  --service orders --kind proxy --kind db --kind disk --kind exit --kind deploy
+```
+
+```json
+{
+  "url": "http://rasadix.internal:3100/v1/events",
+  "state": "/state/queue.json",
+  "inputs": [
+    { "type": "traefik", "file": "/in/access.log",
+      "routers": { "orders@docker": { "service": "orders", "env": "stage" } } },
+    { "type": "dokploy", "file": "/in/deploys.jsonl",
+      "apps": { "shop/orders": { "service": "orders", "env": "stage" } } },
+    { "type": "db", "file": "/in/db.jsonl", "service": "orders", "env": "stage" },
+    { "type": "disk", "file": "/in/disk.jsonl", "service": "orders", "env": "stage" },
+    { "type": "exit", "file": "/in/exits.jsonl", "service": "orders", "env": "stage" }
+  ]
+}
+```
+
+```sh
+docker run -d --name rasadix-sender --restart unless-stopped --read-only --cap-drop ALL \
+  -e RASADIX_TOKEN -v /srv/rasadix/in:/in:ro -v /srv/rasadix/state:/state \
+  rasadix-app node dist/adapters/send.js /in/sender.json
+```
+
+The container runs as user 1000, who must be able to read the files and write to the state
+folder. Mount folders, not single files, or the sender keeps reading a rotated log. Run one
+sender per state file. Between hosts, put HTTPS in front of the app.
+
+**Traefik** writes the log itself, with `accesslog.format=json`,
+`accesslog.fields.headers.names.Date=keep` and no buffering. A minute is sent 15 seconds after
+it ends; a request that takes longer is not counted. After a rotation, the minutes that may be
+split between two files are not sent: they are unknown, not quiet.
+
+**The other files** hold one JSON object per line, appended by monitoring you already have.
+Other fields are ignored.
+
+```text
+db.jsonl     {"at":"2026-12-01T10:44:00Z","used":41,"capacity":97,"rejected":0}
+disk.jsonl   {"at":"2026-12-01T10:44:00Z","mount":"root","freePct":38.5}
+exits.jsonl  {"at":"2026-12-01T10:44:12Z","workload":"orders-worker","exitCode":1,"planned":false}
+deploys.jsonl  the body of a Dokploy "custom" notification
+```
+
+- `at` is UTC. `db` and `disk` have one line per minute, dated at the start of the minute.
+- `used` counts client sessions, and `capacity` leaves out reserved connections.
+- `rejected` counts connections the database refused because it was full. Take it from the
+  database log. If you cannot, write no line: a zero would claim that nothing was refused.
+- `planned` is `null` when nobody knows.
+
+While the server is away, the sender keeps 30 minutes or 20 MB and drops the oldest first. It
+logs how many it dropped or had refused, and keeps both counts in its state file.
+
+## Notifications
+
+Set `NOTIFY_URL` to announce an incident when it opens, and again when it becomes critical.
+**In the pilot this is a test receiver, never the team's channel.** The app posts:
+
+```json
+{ "key": "<incident>:<revision>", "incident": "<id>", "env": "stage", "service": "orders",
+  "severity": "critical", "rules": ["R1"], "windowEnd": "2026-12-01T10:45:00.000Z" }
+```
+
+`Idempotency-Key` repeats the key. When an answer gets lost, the same message comes again, so
+the receiver must drop keys it has seen. No answer, a 5xx, 408, 425 or 429 is tried again after
+30, 120 and 600 seconds. Then, and at once for any other answer, the message has failed, and the
+sources page shows it. An empty `NOTIFY_URL` cancels what waits.
+
+## Watch the system itself
+
+`/sources` shows it to people, and `/v1/status` gives the same as JSON to a signed-in user:
+the last event of each source, refused events by reason since the app started, how far detection
+is, the age of the oldest waiting work, and failed notifications. A periodic source is stale
+after three minutes. Deploys and exits have no rhythm, so their silence means nothing.
+
+RASADIX cannot report that its own host is down. Have something outside it call `/ready`.
+
+## Retention, backup and restore
+
+Every hour, and at startup, the app deletes events after 7 days, incidents 30 days after they
+closed, and the audit trail after 90. Open incidents stay. The periods are settings in `.env`.
+Deleting an event leaves the evidence snapshot in its incident.
+
+```sh
+umask 077 && openssl rand -hex 32 > ~/rasadix-backup.key    # keep a copy elsewhere
+BACKUP_KEY_FILE=~/rasadix-backup.key sh ops/backup.sh /srv/backups
+BACKUP_KEY_FILE=~/rasadix-backup.key sh ops/restore.sh /srv/backups/<file> drill
+```
+
+Run the backup daily. It deletes backups of 7 days and older from that folder. The restore only
+creates a new database and refuses an existing one. While it runs, a decrypted copy is in the
+temporary folder.
+
+A restored database holds records that expired since. Start an app on it with detection, the
+model and notifications off. It deletes them at startup and logs how many; stop it with Ctrl-C:
+
+```sh
+RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= \
+  docker compose run --rm --no-deps app
+docker compose exec db dropdb -U rasadix drill    # when the drill is done
+```
+
+Never restore over the live database without a plan for the data it has received since.
+
+## When something fails
+
+| What you see | What to do |
+|---|---|
+| A source is stale | Read the sender's log, then the refused events on `/sources` |
+| Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
+| `/ready` answers 503 | Restore the database. Senders keep their events and repeat them. Compare their dropped count |
+| The model does not answer | `MODEL_MODE=off`. The fixed report stays |
+| Data has leaked | Empty `NOTIFY_URL`, `MODEL_MODE=off`, disable the source, find the path. Start again after the redaction tests pass |
+
+To stop everything that leaves the app: empty `NOTIFY_URL`, set `MODEL_MODE=off` and
+`DETECTION=off`, then `docker compose up -d`. `disable <id>` revokes a source. Nothing here
+changes the monitored services.
+
+**To go back a version:** stop as above, check out the previous version, run
+`docker compose up -d --build --no-deps app`, then check `/ready`, one new event and one
+repeated event. Leave the database as it is. Migrations only add or loosen, and dropping a column
+waits for a later release, so the previous version still works.
+
+## Load and failure test
+
+```sh
+pnpm build && pnpm load                                    # about 2 minutes
+LOAD_SECONDS=600 OUTAGE_SECONDS=120 pnpm load              # the full run
+```
+
+It starts its own database and app, sends 5 events a second from 10 sources with 10% repeats,
+kills the database and the app, floods one source, and counts the events.
+
+## Shadow mode and the decision
+
+Run at least seven days without the team's channel, beside the usual manual investigation. For
+each incident add up to three rows to a scorecard: `manual`, `off` (rules) and `on` (rules and
+model). Keep it outside git and without customer data.
+
+| Column | Values |
+|---|---|
+| `truth`, `predicted` | Rules with spaces between, `none`, or `unknown` |
+| `coverage` | `complete` or `partial` |
+| `seconds_to_evidence` | From noticing the problem to the first useful evidence |
+| `first_check_helpful` | `yes` or `no` |
+| `evidence_error` | Empty, or what was wrong |
+| `reviewer` | Two names. They judge separately and do not see the mode |
+| `data` | `real`. Anything else is ignored |
+
+The other columns are those of `pnpm compare`. Copy [pilot-gates.json](pilot-gates.json), fill it
+in, and run `pnpm score <scorecard.csv> <gates.json>`. Below 30 real incidents with two reviewers
+each, the result is unknown: go on longer. The script never decides. Record the decision in a copy
+of [pilot-report.md](pilot-report.md).
+
+Stop at once if data leaks, someone gets access they should not have, or accepted events are lost.
