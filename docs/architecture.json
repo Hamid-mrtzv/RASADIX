@@ -6,11 +6,11 @@
 {"id":"adapter","type":"backend","label":"Local adapters","sublabel":"Summarize and redact","detail":"Runs beside the source. Raw logs, paths, cookies and user data never leave it. It can send, not receive commands."},
 {"id":"ingest","type":"security","label":"Event ingest","sublabel":"Scope, schema, dedup","detail":"Rejects events outside the source's scope, unknown fields and conflicting duplicates."},
 {"id":"db","type":"database","label":"Product database","sublabel":"PostgreSQL"},
-{"id":"rules","type":"backend","label":"Rule engine","sublabel":"R1-R5, pure functions","detail":"Runs every minute on complete windows. Missing samples give unknown, never healthy."},
+{"id":"rules","type":"backend","label":"Rule engine","sublabel":"R1-R8, pure functions","detail":"Runs every minute on complete windows. Missing samples give unknown, never healthy."},
 {"id":"reports","type":"backend","label":"Report builder","sublabel":"Fixed template"},
 {"id":"model","type":"external","label":"Model provider","sublabel":"Optional, off by default","detail":"Receives rule codes and approved numbers only. It ranks checks from an approved list."},
 {"id":"web","type":"frontend","label":"Operator pages","sublabel":"Evidence and next check"},
-{"id":"notify","type":"external","label":"Webhook","sublabel":"Optional, off by default","detail":"One message when an incident opens or becomes critical. Names and rule codes only, with a stable key and three retries."}],
+{"id":"notify","type":"external","label":"Telegram or webhook","sublabel":"Optional, off by default","detail":"One message when an incident opens or becomes critical, or a collector is silent. Names and problems only, with three retries."}],
 "connections":[
 {"id":"read","from":"sources","to":"adapter","label":"Read signals","variant":"emphasis"},
 {"id":"send","from":"adapter","to":"ingest","label":"Sanitized events","variant":"emphasis"},

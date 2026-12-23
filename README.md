@@ -5,7 +5,7 @@
 RASADIX (from Persian _rasad_, رصد: to observe) helps a small on-call team answer one
 question after an alert: did the app fail, did the proxy never reach it, or did the
 database run out of connections? It collects summarized signals from Docker, Dokploy,
-Traefik and PostgreSQL, runs five deterministic rules, and shows the likely cause, the
+Traefik and PostgreSQL, runs eight deterministic rules, and shows the likely cause, the
 evidence behind it, what is still unknown, and the next check to make.
 
 - **Rules decide, the model only assists.** An optional LLM may rank the next checks.
@@ -16,15 +16,16 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P6. A collector finds the services of a Docker host by itself, local senders
-deliver events from files, the app runs the five rules every minute and shows each incident with its evidence and a fixed report. An optional model can
-suggest the order of the next checks, and a webhook can announce incidents; both are off by
-default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
+**Status:** phase P7. A collector finds the services of a Docker host by itself, and local senders
+deliver events from files. The app runs the eight rules every minute, shows which services are
+broken, unknown, off or healthy, and gives each incident its evidence and a fixed report. An
+optional model can suggest the order of the next checks, and Telegram or a webhook can announce
+incidents and a silent collector; both are off by default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
 [still open](docs/pilot-report.md).
 
 ## See it
 
-With Docker, Node and pnpm, this replays three problems and prints a login for each role.
+With Docker, Node and pnpm, this replays a few problems and prints a login for each role.
 The model in it is a fake.
 It needs no network once the packages and the PostgreSQL image are there, and keeps nothing:
 
@@ -59,8 +60,10 @@ reports every exit, and the free space of the partition Docker uses.
 | Running but failing its health check | The state Docker shows |
 | Not known | It ended while nobody watched, Swarm replaced it, or the collector was away for longer than Docker remembers |
 
-R3 reports a container that crashes three times in five minutes, and R4 a full disk. The state
-of a service is stored but **no rule or page uses it yet**.
+R3, R4 and R6 to R8 [report problems](#detection), and `/status` shows every service. A service
+that was removed becomes unknown, not broken, and leaves the page after a day of reports without
+it. When the collector itself is silent for three minutes, everything it watched becomes unknown,
+and one message says so.
 
 The collector never sees the socket. The `gate` container does, and answers exactly
 `GET /containers/json` and `GET /events` ([why](docs/adr/0001-docker-gate.md)). Command lines,
@@ -111,6 +114,9 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 | R3 | Three unplanned exits of one workload |
 | R4 | A mount with 10% or less free space for three minutes |
 | R5 | More errors since a release 5 to 10 minutes ago. This is context, not a cause |
+| R6 | A service that should run, with nothing running for three minutes. Critical |
+| R7 | Fewer ready instances than there should be for five minutes, or a restart loop for three. Not shown while R6 is |
+| R8 | An exit for lack of memory, as Docker reports it. Exit code 137 alone is not enough |
 
 After an outage the app catches up on 30 minutes at most. Data up to two minutes late
 corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`
@@ -130,17 +136,18 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 
 | Path | Shows |
 |---|---|
+| `/status` | Every service a collector reports: broken, unknown, off on purpose or healthy, and what that covers |
 | `/` | Incidents, newest first, by state and service |
 | `/incidents/<id>` | The report, evidence, what is unknown, and the history |
-| `/sources` | When each source last reported, refused events, how far detection has come, notifications, and the state of the model |
+| `/sources` | When each source last reported, refused events, the latest silences of a collector, how far detection has come, notifications, and the state of the model |
 
 A viewer can only read. An operator can also acknowledge, close with a reason, and say
 whether the rules, and separately the model, were right. An incident with
-repeated exits (R3) never gets a hint to close, because silence does not prove a restart loop
-ended. Feedback is stored in the history and never changes a finding.
+repeated exits (R3) or a lack of memory (R8) never gets a hint to close, because silence does
+not prove that it ended. Feedback is stored in the history and never changes a finding.
 A form from an outdated page is refused, so nobody overwrites a colleague's decision.
 
-The same data is under `/v1/incidents` and `/v1/status` as JSON, with the same session. Sessions last 12
+The same data is under `/v1/incidents`, `/v1/status` and `/v1/status/services` as JSON, with the same session. Sessions last 12
 hours. Times are shown for Tehran and stored in UTC.
 
 ## Model

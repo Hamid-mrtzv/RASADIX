@@ -75,6 +75,8 @@ h3 { font-size: 1.05rem; margin: 0 0 .5rem; }
   padding: 1rem 1.25rem; margin-bottom: 1rem; }
 .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; }
+.card + .scroll { margin-top: .75rem; }
+.why { min-width: 14rem; }
 .steps { list-style: persian; }
 ul.card, .card ol { padding-inline-start: 2.25rem; }
 .card table { margin: .75rem 0; }

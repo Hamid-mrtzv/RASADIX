@@ -77,18 +77,31 @@ logs how many it dropped or had refused, and keeps both counts in its state file
 
 ## Notifications
 
-Set `NOTIFY_URL` to announce an incident when it opens, and again when it becomes critical.
-**In the pilot this is a test receiver, never the team's channel.** The app posts:
+The app announces an incident when it opens, and again when it becomes critical. It also says once
+that a collector was silent for three minutes; its return is recorded on `/sources` and not sent.
+**In the pilot this goes to a test receiver or a private chat, never the team's channel.** Choose one:
+
+- **Telegram:** get a token from `@BotFather`, write to the bot once from the chat, and set
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. The server must reach `api.telegram.org`. The
+  message holds the service, the environment, the names of the problems and the time.
+- **Your own receiver:** set `NOTIFY_URL`. The app posts:
 
 ```json
 { "key": "<incident>:<revision>", "incident": "<id>", "env": "stage", "service": "orders",
   "severity": "critical", "rules": ["R1"], "windowEnd": "2026-12-01T10:45:00.000Z" }
+{ "key": "silence:<number>", "source": "collector", "env": "stage",
+  "silentSince": "2026-12-01T10:41:03.000Z" }
 ```
 
 `Idempotency-Key` repeats the key. When an answer gets lost, the same message comes again, so
-the receiver must drop keys it has seen. No answer, a 5xx, 408, 425 or 429 is tried again after
-30, 120 and 600 seconds. Then, and at once for any other answer, the message has failed, and the
-sources page shows it. An empty `NOTIFY_URL` cancels what waits.
+your receiver must drop keys it has seen. **Telegram cannot do that, so a message may arrive
+twice.** No answer, a 5xx, 408, 425 or 429 is tried again after 30, 120 and 600 seconds. When
+Telegram answers 429 with a waiting time, nothing is sent before it is over. After the last
+attempt, and at once for any other answer, the message has failed, and the sources page shows it.
+With no destination set, what waits is cancelled.
+
+An incident stays open until an operator closes it. While it is open, a problem that went away
+and came back belongs to it and sends no new message. Close what is solved.
 
 ## Watch the system itself
 
@@ -122,7 +135,7 @@ A restored database holds records that expired since. Start an app on it with de
 model and notifications off. It deletes them at startup and logs how many; stop it with Ctrl-C:
 
 ```sh
-RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= \
+RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= TELEGRAM_BOT_TOKEN= \
   docker compose run --rm --no-deps app
 docker compose exec db dropdb -U rasadix drill    # when the drill is done
 ```
@@ -134,22 +147,29 @@ Never restore over the live database without a plan for the data it has received
 | What you see | What to do |
 |---|---|
 | A source is stale | Read the sender's log, then the refused events on `/sources` |
-| The collector is stale | `docker compose logs collector gate`. It names what it could not read. Nothing is reported meanwhile |
+| The collector is stale | `docker compose logs collector gate`. It names what it could not read. Nothing is reported meanwhile, and `/status` shows unknown |
 | `enroll` fails after an upgrade | Someone disabled the source `collector`. The rest keeps running |
 | The collector gets 401 after `rotate` or a restore | `docker compose up -d`, then `docker compose restart collector`: it reads its token when it starts |
 | Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
 | `/ready` answers 503 | Restore the database. Senders keep their events and repeat them. Compare their dropped count |
 | The model does not answer | `MODEL_MODE=off`. The fixed report stays |
-| Data has leaked | Empty `NOTIFY_URL`, `MODEL_MODE=off`, disable the source, find the path. Start again after the redaction tests pass |
+| Data has leaked | Empty `NOTIFY_URL` and `TELEGRAM_BOT_TOKEN`, `MODEL_MODE=off`, disable the source, find the path. Start again after the redaction tests pass |
 
-To stop everything that leaves the app: empty `NOTIFY_URL`, set `MODEL_MODE=off` and
-`DETECTION=off`, then `docker compose up -d`. `disable <id>` revokes a source. Nothing here
+To stop everything that leaves the app: empty `NOTIFY_URL` and `TELEGRAM_BOT_TOKEN`, set
+`MODEL_MODE=off` and `DETECTION=off`, then `docker compose up -d`. `disable <id>` revokes a source. Nothing here
 changes the monitored services.
 
 **To go back a version:** stop as above, check out the previous version, run
 `docker compose up -d --build --no-deps app`, then check `/ready`, one new event and one
 repeated event. Leave the database as it is. Migrations only add or loosen, and dropping a column
 waits for a later release, so the previous version still works.
+
+Versions before P7 cannot read a message about a silent collector. When you go back to one, first
+stop the app and delete them:
+
+```sh
+docker compose exec db psql -U rasadix -c 'DELETE FROM notification WHERE incident_id IS NULL'
+```
 
 ## Load and failure test
 

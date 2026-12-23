@@ -52,7 +52,7 @@ _Avoid_: Cursor, offset
 ## Detection
 
 **Rule**:
-A deterministic check, R1 to R5, over the **Events** in a **Window**.
+A deterministic check, R1 to R8, over the **Events** in a **Window**.
 _Avoid_: Detector, alert, heuristic
 
 **Finding**:
@@ -72,9 +72,19 @@ The next investigation step offered to the **Operator**, chosen from an approved
 _Avoid_: Fix, action, remediation
 
 **Severity**:
-Critical when connection pressure or missing origin answers come with 20% errors, over five
-complete minutes and at least 100 requests; otherwise warning.
+Critical when nothing of a **Service** runs (R6), or when connection pressure or missing origin
+answers come with 20% errors, over five complete minutes and at least 100 requests; otherwise warning.
 _Avoid_: Priority, level
+
+**Status**:
+What the latest **Events** say about one **Service**: broken, unknown, off or healthy, in that order. Off means
+off on purpose. Healthy covers only what was checked.
+_Avoid_: Health, state (that is what a **Collector** reports)
+
+**Silence**:
+A time in which a **Collector** sent nothing for three minutes or more, although the app could receive it.
+Everything it watches is unknown.
+_Avoid_: Outage, downtime
 
 ## Response
 
@@ -99,8 +109,13 @@ A **Report** that keeps its fixed form because there is no valid **Explanation**
 _Avoid_: Error, retry
 
 **Notification**:
-One message that an **Incident** opened or became critical, sent to one configured address.
+One message that an **Incident** opened or became critical, or that a **Silence** began. It goes to one
+**Destination**.
 _Avoid_: Alert, page
+
+**Destination**:
+The one place that gets **Notifications**: a webhook or a Telegram chat.
+_Avoid_: Channel, integration
 
 **Operator**:
 A person who can acknowledge, close and give feedback on an **Incident**. A viewer can only read.

@@ -292,7 +292,7 @@ const service = (row: Overview['services'][number]) => {
     : UNKNOWN[String(row.reason)];
   return html`<tr data-service="${row.service}" data-state="${row.state}"><th scope="row"><bdi>${row.service}</bdi> <span class="muted"><bdi>${row.env}</bdi></span></th>
 <td>${tag(row.state, SERVICE_STATES)}</td>
-<td>${row.incidentId ? html`${why} <a href="/incidents/${row.incidentId}">رخداد باز</a>` : why}</td>
+<td class="why">${row.incidentId ? html`${why} <a href="/incidents/${row.incidentId}">رخداد باز</a>` : why}</td>
 <td>${row.ready !== null && html`${number(row.ready)} از ${row.desired === null ? 'نامعلوم' : number(row.desired)}`}</td>
 <td>${row.lastSampleAt && time(row.lastSampleAt)}</td></tr>`;
 };

@@ -21,6 +21,26 @@ for (const [name, service] of [
   await addSource(db, source, { env: 'stage', services: [service], kinds });
   await storeEvents(db, events, { source });
 }
+// What a collector finds: broken, not ready, off on purpose, unknown and healthy.
+await addSource(db, 'collector-demo', {
+  ...{ env: 'stage', services: ['*'], kinds: ['state', 'exit'] },
+});
+for (const [name, service] of [
+  ['C29', 'web'],
+  ['C35', 'search'],
+  ['C30', 'nightly-import'],
+  ['C32', 'old-worker'],
+  ['C40', 'mail'],
+] as const) {
+  const events = replayEvents(name, service, end);
+  await storeEvents(db, events, { source: 'collector-demo' });
+}
+const running = replayEvents('C40', 'shop', end);
+await storeEvents(
+  db,
+  running.filter(({ kind }) => kind === 'state'),
+  { source: 'collector-demo' },
+);
 await db.source.updateMany({ data: { lastSeenAt: new Date() } });
 const users = [
   ['operator', await addUser(db, 'operator', 'operator')],
