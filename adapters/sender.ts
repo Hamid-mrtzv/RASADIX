@@ -28,6 +28,8 @@ interface State {
   /** Events given up since the state file was created. */
   dropped: number;
   refused: number;
+  /** What a collector must remember across a restart. */
+  memory?: unknown;
 }
 
 /**
@@ -69,6 +71,11 @@ export class Sender {
 
   stop() {
     this.outgoing.stop();
+  }
+
+  /** Adds events that come from no file. */
+  push(events: Event[]) {
+    for (const event of events) this.state.queue.push(event);
   }
 
   private collect() {
@@ -145,7 +152,7 @@ export class Sender {
   }
 
   /** Logs a state once, when it changes. */
-  private report(name: string, problem: string) {
+  report(name: string, problem: string) {
     const before = this.known.get(name) ?? '';
     if (before === problem) return;
     this.known.set(name, problem);

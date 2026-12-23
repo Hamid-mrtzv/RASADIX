@@ -1,0 +1,1399 @@
+{
+ "about": "Recorded from Docker 29.9.3. Only the fields listed here were kept, the names are invented, and Command and label values hold CANARY where a real one could hold a secret.",
+ "plain": {
+  "containers": [
+   {
+    "Id": "a074bd1855a0737cba524d240f22ecdcaa8b2fd387bad956513c567d239cf59b",
+    "Names": [
+     "/self"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011321,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (143) 13 seconds ago"
+   },
+   {
+    "Id": "d0b822aabe01094bf0d9d60a45843ab4dce5b9094ff221c5359496fa0deba8c9",
+    "Names": [
+     "/done"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (0) 14 seconds ago"
+   },
+   {
+    "Id": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+    "Names": [
+     "/sick"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 2 seconds (unhealthy)"
+   },
+   {
+    "Id": "a5b978194eb8c82e2bdbd72c6d88183526f401b21c2bdd619a8fa8088a095b12",
+    "Names": [
+     "/oomchild"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 14 seconds"
+   },
+   {
+    "Id": "458b76cc825efeb67662bc7c9f3a49e8c36a59dff273165fd0a45e8eead95313",
+    "Names": [
+     "/oom"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (137) 14 seconds ago"
+   },
+   {
+    "Id": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+    "Names": [
+     "/kill9"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (137) 3 seconds ago"
+   },
+   {
+    "Id": "9496fdcb28fac46a5b6649f8e06541161bc5ad4b44cc5d2e90b13c23b57cfee0",
+    "Names": [
+     "/stop"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (130) 4 seconds ago"
+   },
+   {
+    "Id": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+    "Names": [
+     "/loop"
+    ],
+    "Image": "postgres:18.7-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011320,
+    "Labels": {},
+    "State": "exited",
+    "Status": "Exited (1) 9 seconds ago"
+   }
+  ],
+  "events": [
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320316032293
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "9496fdcb28fac46a5b6649f8e06541161bc5ad4b44cc5d2e90b13c23b57cfee0",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "stop"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320429078293
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "kill9"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320545578127
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "458b76cc825efeb67662bc7c9f3a49e8c36a59dff273165fd0a45e8eead95313",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "oom"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320651209293
+   },
+   {
+    "Action": "oom",
+    "Actor": {
+     "ID": "458b76cc825efeb67662bc7c9f3a49e8c36a59dff273165fd0a45e8eead95313",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "oom"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320688938710
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "458b76cc825efeb67662bc7c9f3a49e8c36a59dff273165fd0a45e8eead95313",
+     "Attributes": {
+      "exitCode": "137",
+      "image": "postgres:18.7-alpine",
+      "name": "oom"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320725458752
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "a5b978194eb8c82e2bdbd72c6d88183526f401b21c2bdd619a8fa8088a095b12",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "oomchild"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320765548960
+   },
+   {
+    "Action": "oom",
+    "Actor": {
+     "ID": "a5b978194eb8c82e2bdbd72c6d88183526f401b21c2bdd619a8fa8088a095b12",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "oomchild"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320801590877
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "sick"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320880509377
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "d0b822aabe01094bf0d9d60a45843ab4dce5b9094ff221c5359496fa0deba8c9",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "done"
+     }
+    },
+    "time": 1798011320,
+    "timeNano": 1798011320999413752
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "d0b822aabe01094bf0d9d60a45843ab4dce5b9094ff221c5359496fa0deba8c9",
+     "Attributes": {
+      "exitCode": "0",
+      "image": "postgres:18.7-alpine",
+      "name": "done"
+     }
+    },
+    "time": 1798011321,
+    "timeNano": 1798011321044805752
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "a074bd1855a0737cba524d240f22ecdcaa8b2fd387bad956513c567d239cf59b",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "self"
+     }
+    },
+    "time": 1798011321,
+    "timeNano": 1798011321113680752
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "exitCode": "1",
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011321,
+    "timeNano": 1798011321357237169
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011321,
+    "timeNano": 1798011321463416794
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "a074bd1855a0737cba524d240f22ecdcaa8b2fd387bad956513c567d239cf59b",
+     "Attributes": {
+      "exitCode": "143",
+      "image": "postgres:18.7-alpine",
+      "name": "self"
+     }
+    },
+    "time": 1798011322,
+    "timeNano": 1798011322194833461
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "exitCode": "1",
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011322,
+    "timeNano": 1798011322515045628
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011322,
+    "timeNano": 1798011322712336461
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "exitCode": "1",
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011324,
+    "timeNano": 1798011324016016128
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011324,
+    "timeNano": 1798011324415907087
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "1482e6028ba2bcff6cb299ec2fd8a12a9780709fed134396076ceae851e3c5d4",
+     "Attributes": {
+      "exitCode": "1",
+      "image": "postgres:18.7-alpine",
+      "name": "loop"
+     }
+    },
+    "time": 1798011325,
+    "timeNano": 1798011325486153296
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "9496fdcb28fac46a5b6649f8e06541161bc5ad4b44cc5d2e90b13c23b57cfee0",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "stop",
+      "signal": "2"
+     }
+    },
+    "time": 1798011331,
+    "timeNano": 1798011331149417340
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "kill9",
+      "signal": "2"
+     }
+    },
+    "time": 1798011331,
+    "timeNano": 1798011331150332007
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "9496fdcb28fac46a5b6649f8e06541161bc5ad4b44cc5d2e90b13c23b57cfee0",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "stop"
+     }
+    },
+    "time": 1798011331,
+    "timeNano": 1798011331216929549
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "9496fdcb28fac46a5b6649f8e06541161bc5ad4b44cc5d2e90b13c23b57cfee0",
+     "Attributes": {
+      "exitCode": "130",
+      "image": "postgres:18.7-alpine",
+      "name": "stop"
+     }
+    },
+    "time": 1798011331,
+    "timeNano": 1798011331219715424
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "kill9",
+      "signal": "9"
+     }
+    },
+    "time": 1798011332,
+    "timeNano": 1798011332157250091
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "kill9"
+     }
+    },
+    "time": 1798011332,
+    "timeNano": 1798011332219476632
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "fdc657a7f11177772245090f93d0792157e68f02c82593edf54e93ea91b5e70c",
+     "Attributes": {
+      "exitCode": "137",
+      "image": "postgres:18.7-alpine",
+      "name": "kill9"
+     }
+    },
+    "time": 1798011332,
+    "timeNano": 1798011332221799299
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "sick",
+      "signal": "2"
+     }
+    },
+    "time": 1798011332,
+    "timeNano": 1798011332252890424
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "sick",
+      "signal": "9"
+     }
+    },
+    "time": 1798011333,
+    "timeNano": 1798011333262016300
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "sick"
+     }
+    },
+    "time": 1798011333,
+    "timeNano": 1798011333325227175
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "exitCode": "137",
+      "image": "postgres:18.7-alpine",
+      "name": "sick"
+     }
+    },
+    "time": 1798011333,
+    "timeNano": 1798011333327185466
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "f162536201178a7e4c408e57545bada68ae31450c43466541a23091c4d1f6070",
+     "Attributes": {
+      "image": "postgres:18.7-alpine",
+      "name": "sick"
+     }
+    },
+    "time": 1798011333,
+    "timeNano": 1798011333377348341
+   }
+  ]
+ },
+ "swarm": {
+  "containers": [
+   {
+    "Id": "4fd5fd4a8e7c211e9ccb16ebf3949208e538ef5fa178d7cc8c44aa0d7b2a9118",
+    "Names": [
+     "/shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011554,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-crash-ab12cd",
+     "com.docker.swarm.task.name": "shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a"
+    },
+    "State": "exited",
+    "Status": "Exited (3) Less than a second ago"
+   },
+   {
+    "Id": "e34a24f43eb4b2b0d5f7f3416fabc80e1c85a3636bc550e452c9fc46296ea520",
+    "Names": [
+     "/shop-sick-ab12cd.1.aa8xpown5xdyiizvkk114qf9i"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011553,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-sick-ab12cd",
+     "com.docker.swarm.task.name": "shop-sick-ab12cd.1.aa8xpown5xdyiizvkk114qf9i"
+    },
+    "State": "created",
+    "Status": "Created"
+   },
+   {
+    "Id": "7c6b9043b7d7aec835778737941bf9e0a126a1a90ac5b01e0402b6522b964d4b",
+    "Names": [
+     "/shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011551,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-crash-ab12cd",
+     "com.docker.swarm.task.name": "shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988"
+    },
+    "State": "exited",
+    "Status": "Exited (3) 4 seconds ago"
+   },
+   {
+    "Id": "6eca3d79fb54fc9bc7408ae8233f840454a4f65951c2eaade0e8189bff461320",
+    "Names": [
+     "/shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011547,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-crash-ab12cd",
+     "com.docker.swarm.task.name": "shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic"
+    },
+    "State": "exited",
+    "Status": "Exited (3) 7 seconds ago"
+   },
+   {
+    "Id": "b241faf9dcac614bc636fd7a96be93bd0531c3c6e3b161e0b38ab90c1a1656c9",
+    "Names": [
+     "/shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011544,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-crash-ab12cd",
+     "com.docker.swarm.task.name": "shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq"
+    },
+    "State": "exited",
+    "Status": "Exited (3) 11 seconds ago"
+   },
+   {
+    "Id": "7b32583f471dbb7aa52cc2b8ade1d3ad860d6f117e8e714f91103d04bb5d1f70",
+    "Names": [
+     "/shop-down-ab12cd.1.shsfvqyrxdxxetyowqzoi180h"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011540,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-down-ab12cd",
+     "com.docker.swarm.task.name": "shop-down-ab12cd.1.shsfvqyrxdxxetyowqzoi180h"
+    },
+    "State": "running",
+    "Status": "Up 15 seconds"
+   },
+   {
+    "Id": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+    "Names": [
+     "/shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011540,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-sick-ab12cd",
+     "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu"
+    },
+    "State": "exited",
+    "Status": "Exited (137) 4 seconds ago"
+   },
+   {
+    "Id": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+    "Names": [
+     "/shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011540,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-pull-ab12cd",
+     "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp"
+    },
+    "State": "exited",
+    "Status": "Exited (137) 2 seconds ago"
+   },
+   {
+    "Id": "dec092ba126ffb7f0e6264a6b71816f344f9e2eccc8cfb30f9d8a73089bed23f",
+    "Names": [
+     "/shop-web-ab12cd.1.sblh56ueo8gk0ii343uo4vx7r"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011540,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-web-ab12cd",
+     "com.docker.swarm.task.name": "shop-web-ab12cd.1.sblh56ueo8gk0ii343uo4vx7r"
+    },
+    "State": "running",
+    "Status": "Up 16 seconds"
+   },
+   {
+    "Id": "bc864ddcb798452708efe1ac32e4404a396abf440e3b13cf1e64c4179744fbe7",
+    "Names": [
+     "/shop-web-ab12cd.2.4pw6gmdunbge73dwhi1lwxm90"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011540,
+    "Labels": {
+     "com.docker.swarm.service.name": "shop-web-ab12cd",
+     "com.docker.swarm.task.name": "shop-web-ab12cd.2.4pw6gmdunbge73dwhi1lwxm90"
+    },
+    "State": "running",
+    "Status": "Up 16 seconds"
+   },
+   {
+    "Id": "988230cc6646934c4cb4df78ee6d3fe7c33d449e44e46257d22d5e50a38850ee",
+    "Names": [
+     "/shop-one-run-9ccdbeb75ad1"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "True",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "one"
+    },
+    "State": "running",
+    "Status": "Up 18 seconds"
+   },
+   {
+    "Id": "e4cb3bbb38613fecf520dfd7af78735501a310aead1b2d95674d7317d2d9637d",
+    "Names": [
+     "/shop-worker-1"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "worker"
+    },
+    "State": "exited",
+    "Status": "Exited (7) 18 seconds ago"
+   },
+   {
+    "Id": "9bafdb22ccd7c8292545e53a9592359da440c36f1665b3e41549efd03a1c9df6",
+    "Names": [
+     "/shop-one-1"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "one"
+    },
+    "State": "running",
+    "Status": "Up 18 seconds"
+   },
+   {
+    "Id": "c02bf78fde9609c6f577fa406ff4420052a3914dc9ed7673dea79852f67bb7f2",
+    "Names": [
+     "/shop-seed-1"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "seed"
+    },
+    "State": "exited",
+    "Status": "Exited (0) 18 seconds ago"
+   },
+   {
+    "Id": "21aa7b885f4319ded4285bae9545808a2094b3bd43b628ae4580d9af376c8fec",
+    "Names": [
+     "/shop-api-2"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "api"
+    },
+    "State": "running",
+    "Status": "Up 18 seconds"
+   },
+   {
+    "Id": "2246cc8bdbeb2da6de71cdab48b2d5662673fd3cb9ad4a3ea9adeb3570f8f9bb",
+    "Names": [
+     "/shop-api-1"
+    ],
+    "Image": "haproxy:lts-alpine",
+    "Command": "run --token CANARY",
+    "Created": 1798011538,
+    "Labels": {
+     "com.docker.compose.oneoff": "False",
+     "com.docker.compose.project": "shop",
+     "com.docker.compose.project.working_dir": "/srv/shop",
+     "com.docker.compose.service": "api"
+    },
+    "State": "running",
+    "Status": "Up 18 seconds"
+   }
+  ],
+  "events": [
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "e4cb3bbb38613fecf520dfd7af78735501a310aead1b2d95674d7317d2d9637d",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "worker",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-worker-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538225341547
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "e4cb3bbb38613fecf520dfd7af78735501a310aead1b2d95674d7317d2d9637d",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "worker",
+      "exitCode": "7",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-worker-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538277711755
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "2246cc8bdbeb2da6de71cdab48b2d5662673fd3cb9ad4a3ea9adeb3570f8f9bb",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "api",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-api-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538286986964
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "9bafdb22ccd7c8292545e53a9592359da440c36f1665b3e41549efd03a1c9df6",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "one",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-one-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538326494089
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "c02bf78fde9609c6f577fa406ff4420052a3914dc9ed7673dea79852f67bb7f2",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "seed",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-seed-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538363408005
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "c02bf78fde9609c6f577fa406ff4420052a3914dc9ed7673dea79852f67bb7f2",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "seed",
+      "exitCode": "0",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-seed-1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538403722339
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "21aa7b885f4319ded4285bae9545808a2094b3bd43b628ae4580d9af376c8fec",
+     "Attributes": {
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "api",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-api-2"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538413165172
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "988230cc6646934c4cb4df78ee6d3fe7c33d449e44e46257d22d5e50a38850ee",
+     "Attributes": {
+      "com.docker.compose.oneoff": "True",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "one",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-one-run-9ccdbeb75ad1"
+     }
+    },
+    "time": 1798011538,
+    "timeNano": 1798011538519305547
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "bc864ddcb798452708efe1ac32e4404a396abf440e3b13cf1e64c4179744fbe7",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-web-ab12cd",
+      "com.docker.swarm.task.name": "shop-web-ab12cd.2.4pw6gmdunbge73dwhi1lwxm90",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-web-ab12cd.2.4pw6gmdunbge73dwhi1lwxm90"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540126480881
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "dec092ba126ffb7f0e6264a6b71816f344f9e2eccc8cfb30f9d8a73089bed23f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-web-ab12cd",
+      "com.docker.swarm.task.name": "shop-web-ab12cd.1.sblh56ueo8gk0ii343uo4vx7r",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-web-ab12cd.1.sblh56ueo8gk0ii343uo4vx7r"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540129214756
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540635735090
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-pull-ab12cd",
+      "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540640059007
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-sick-ab12cd",
+      "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540642605298
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540917141673
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "42c0117f920cb5b309201779f9a8966e971595f4afa5b0a762bf790ae005e734",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.yjw97mrbhgwisppzdtivmmi2x",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.yjw97mrbhgwisppzdtivmmi2x"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540920671548
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "7b32583f471dbb7aa52cc2b8ade1d3ad860d6f117e8e714f91103d04bb5d1f70",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.1.shsfvqyrxdxxetyowqzoi180h",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.1.shsfvqyrxdxxetyowqzoi180h"
+     }
+    },
+    "time": 1798011540,
+    "timeNano": 1798011540923289757
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-sick-ab12cd",
+      "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "signal": "10"
+     }
+    },
+    "time": 1798011541,
+    "timeNano": 1798011541672026840
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "42c0117f920cb5b309201779f9a8966e971595f4afa5b0a762bf790ae005e734",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.yjw97mrbhgwisppzdtivmmi2x",
+      "exitCode": "3",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.yjw97mrbhgwisppzdtivmmi2x"
+     }
+    },
+    "time": 1798011541,
+    "timeNano": 1798011541983858674
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "signal": "10"
+     }
+    },
+    "time": 1798011543,
+    "timeNano": 1798011543742171466
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "signal": "10"
+     }
+    },
+    "time": 1798011543,
+    "timeNano": 1798011543742185633
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-pull-ab12cd",
+      "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "signal": "10"
+     }
+    },
+    "time": 1798011543,
+    "timeNano": 1798011543742374216
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "b241faf9dcac614bc636fd7a96be93bd0531c3c6e3b161e0b38ab90c1a1656c9",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq"
+     }
+    },
+    "time": 1798011544,
+    "timeNano": 1798011544558915050
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "b241faf9dcac614bc636fd7a96be93bd0531c3c6e3b161e0b38ab90c1a1656c9",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq",
+      "exitCode": "3",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.pi3n9opksas4fcjn9iil3ggzq"
+     }
+    },
+    "time": 1798011545,
+    "timeNano": 1798011545636438551
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "6eca3d79fb54fc9bc7408ae8233f840454a4f65951c2eaade0e8189bff461320",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic"
+     }
+    },
+    "time": 1798011547,
+    "timeNano": 1798011547916618968
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "6eca3d79fb54fc9bc7408ae8233f840454a4f65951c2eaade0e8189bff461320",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic",
+      "exitCode": "3",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.yxb4vkha7dys0cje96nq70vic"
+     }
+    },
+    "time": 1798011548,
+    "timeNano": 1798011548987283927
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "7c6b9043b7d7aec835778737941bf9e0a126a1a90ac5b01e0402b6522b964d4b",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988"
+     }
+    },
+    "time": 1798011551,
+    "timeNano": 1798011551480061303
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-sick-ab12cd",
+      "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "signal": "9"
+     }
+    },
+    "time": 1798011551,
+    "timeNano": 1798011551681135387
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-sick-ab12cd",
+      "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu"
+     }
+    },
+    "time": 1798011551,
+    "timeNano": 1798011551742912762
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "35221e20d9331ad9f0860cdf2a1674fdd1c5cce0f13fd9ca34b1c59a4db01072",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-sick-ab12cd",
+      "com.docker.swarm.task.name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu",
+      "exitCode": "137",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-sick-ab12cd.1.exdylyak8c0qt6ehg3pnzg4mu"
+     }
+    },
+    "time": 1798011551,
+    "timeNano": 1798011551744190804
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "7c6b9043b7d7aec835778737941bf9e0a126a1a90ac5b01e0402b6522b964d4b",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988",
+      "exitCode": "3",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.masz8w4c7lah6ki5hyv2zy988"
+     }
+    },
+    "time": 1798011552,
+    "timeNano": 1798011552547879846
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "signal": "9"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553751254388
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-pull-ab12cd",
+      "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "signal": "9"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553751268679
+   },
+   {
+    "Action": "kill",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "signal": "9"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553751286179
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553844547305
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "exitCode": "137",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553846392721
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-pull-ab12cd",
+      "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553860255430
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "33347e8d95cdbfff8f9994f412d08f292d107ffab9961c7186f1c10967d35a2f",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-pull-ab12cd",
+      "com.docker.swarm.task.name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp",
+      "exitCode": "137",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-pull-ab12cd.1.vq4z5gdb6p93lirwr98794wlp"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553861789763
+   },
+   {
+    "Action": "stop",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553881623180
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "exitCode": "137",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka"
+     }
+    },
+    "time": 1798011553,
+    "timeNano": 1798011553883111721
+   },
+   {
+    "Action": "destroy",
+    "Actor": {
+     "ID": "0b8241df526cf619205c8b9d963a16628ad73332d36f7e26153bbde35205c171",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-down-ab12cd",
+      "com.docker.swarm.task.name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-down-ab12cd.2.eqmam520ppf5l66u9po1od2ka"
+     }
+    },
+    "time": 1798011554,
+    "timeNano": 1798011554263234805
+   },
+   {
+    "Action": "destroy",
+    "Actor": {
+     "ID": "6a7916f81869a0b7fd577aa209b7bd03eb2ed9cd7629fa6f85e74e6f3f604be8",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-zero-ab12cd",
+      "com.docker.swarm.task.name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-zero-ab12cd.1.r1d022a78atpkx3j2s0geuv0j"
+     }
+    },
+    "time": 1798011554,
+    "timeNano": 1798011554263912930
+   },
+   {
+    "Action": "start",
+    "Actor": {
+     "ID": "4fd5fd4a8e7c211e9ccb16ebf3949208e538ef5fa178d7cc8c44aa0d7b2a9118",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a"
+     }
+    },
+    "time": 1798011554,
+    "timeNano": 1798011554756670222
+   },
+   {
+    "Action": "die",
+    "Actor": {
+     "ID": "4fd5fd4a8e7c211e9ccb16ebf3949208e538ef5fa178d7cc8c44aa0d7b2a9118",
+     "Attributes": {
+      "com.docker.swarm.service.name": "shop-crash-ab12cd",
+      "com.docker.swarm.task.name": "shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a",
+      "exitCode": "3",
+      "image": "haproxy:lts-alpine",
+      "name": "shop-crash-ab12cd.1.fvy1iut5onfoakja4v9gfqa6a"
+     }
+    },
+    "time": 1798011555,
+    "timeNano": 1798011555830793083
+   }
+  ]
+ }
+}

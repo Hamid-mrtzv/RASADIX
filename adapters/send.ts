@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { repeat } from './repeat.js';
 import { readSettings, Sender } from './sender.js';
 
 const [path, ...rest] = process.argv.slice(2);
@@ -17,14 +17,7 @@ try {
   process.exit(1);
 }
 
-let stopping = false;
-for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => {
-    stopping = true;
-    sender.stop();
-  });
-}
-while (!stopping) {
-  await sender.run();
-  await sleep(1000);
-}
+await repeat(
+  () => sender.run(),
+  () => sender.stop(),
+);
