@@ -44,7 +44,8 @@ done
 docker exec "$machine" mkdir -p /srv/rasadix/ops
 docker cp -q compose.yaml "$machine:/srv/rasadix/"
 docker cp -q ops/gate.cfg "$machine:/srv/rasadix/ops/"
-sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" .env.example |
+sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" \
+  -e "s|^NOTIFY_URL=.*|NOTIFY_URL=http://receiver:8080/|" .env.example |
   docker exec -i "$machine" sh -c 'cat > /srv/rasadix/.env'
 
 # These run before the collector does, so it has to learn about them.
@@ -52,6 +53,14 @@ on run -d --name old --restart always postgres:18.7-alpine sleep 9999 >/dev/null
 on compose up -d >/dev/null 2>&1 || fail "docker compose up -d failed"
 until_true 60 "the first samples" sh -c "[ \"\$(docker exec -i -w /srv/rasadix $machine docker compose exec -T db psql -U rasadix -d rasadix -tAc \"SELECT count(*) FROM event WHERE kind = 'disk'\")\" -gt 0 ]"
 pass "AT54 one command starts the app, the gate and the collector with a token"
+
+# Takes the notifications of the app and prints them.
+on run -d --no-healthcheck --name receiver --network rasadix_public rasadix-app node -e '
+  require("http").createServer((request, response) => {
+    request.on("data", (part) => process.stdout.write(part + "\n"));
+    request.on("end", () => response.end());
+  }).listen(8080)' >/dev/null
+told() { on logs receiver 2>&1 | grep -c "$1" || true; }
 
 # ask <expected> <request line> [header]: talks to the gate from its own network.
 on run -d --name asker --network rasadix_gate postgres:18.7-alpine sleep 9999 >/dev/null
@@ -138,7 +147,47 @@ opened=$(sql "SELECT count(*) FROM incident WHERE service = 'crash'")
 [ "$opened" = 1 ] || fail "the crash loop opened $opened incidents"
 [ "$(sql "SELECT count(*) FROM incident WHERE service IN ('stopped', 'old', 'finished')")" = 0 ] ||
   fail "a stop on purpose opened an incident"
-pass "AT52 only the crash loop opens an incident"
+pass "AT52 a stop on purpose opens no incident, a crash loop does"
+
+# rules <service>: what its incidents say, with the worst severity of each rule.
+rules() {
+  sql "SELECT string_agg(DISTINCT rule || ' ' || f.severity, ', ') FROM finding f JOIN incident i ON i.id = f.incident_id
+    WHERE service = '$1' AND superseded_at IS NULL"
+}
+found() { rules "$1" | grep -q "$2"; }
+until_true 240 "a crashed service is reported" found memory "R6 critical"
+until_true 60 "a killed service is reported" found memory "R8 warning"
+until_true 420 "an unready service is reported" found unhealthy "R7 warning"
+[ "$(rules unhealthy)" = "R7 warning" ] || fail "the unready service has: $(rules unhealthy)"
+[ "$(sql "SELECT string_agg(DISTINCT service, ' ' ORDER BY service) FROM incident")" = "crash memory unhealthy" ] ||
+  fail "unexpected incidents: $(sql "SELECT service, rule FROM incident JOIN finding f ON f.incident_id = incident.id")"
+until_true 30 "a message for each incident" sh -c "docker exec $machine docker logs receiver 2>&1 | grep -q unhealthy"
+# One message when it opens, one when it becomes critical, however often it restarts.
+case $(told '"service":"crash"') in [12]) ;; *) fail "the crash loop was told $(told '"service":"crash"') times" ;; esac
+pass "AT56 AT57 AT58 down, not ready and out of memory are found, and nothing else"
+
+password=$(on compose exec -T app node dist/src/web/cli.js add tester --role viewer)
+statuses() {
+  on compose exec -T app node -e '
+    const base = "http://127.0.0.1:3100";
+    const cookie = (it) => it.headers.getSetCookie().map((one) => one.split(";")[0]).join("; ");
+    (async () => {
+      const login = await fetch(`${base}/login`);
+      const csrf = /name="csrf" value="([^"]*)"/.exec(await login.text())[1];
+      const session = await fetch(`${base}/session`, {
+        method: "POST", redirect: "manual", headers: { cookie: cookie(login) },
+        body: new URLSearchParams({ csrf, login: "tester", password: process.argv[1] }),
+      });
+      const answer = await fetch(`${base}/v1/status/services`, { headers: { cookie: cookie(session) } });
+      for (const { service, state } of (await answer.json()).services) console.log(service, state);
+    })();' "$password"
+}
+shown=$(statuses)
+for line in "crash broken" "memory broken" "unhealthy broken" "stopped off" "old off" \
+  "finished off" "rasadix-db healthy" "rasadix-app healthy"; do
+  echo "$shown" | grep -qx "$line" || fail "expected '$line' on the status page: $shown"
+done
+pass "AT55 the status page tells broken, off and healthy apart"
 
 free=$(sql "SELECT payload_json->>'freePct' FROM event WHERE kind = 'disk' ORDER BY at DESC LIMIT 1")
 docker exec "$machine" df -Pk /var/lib/docker/volumes | awk -v free="$free" '
@@ -159,6 +208,19 @@ case $(on compose logs collector 2>&1) in
   *refused*) fail "the server refused an event of the collector" ;;
 esac
 pass "AT50 no data while Docker is out of reach, and none refused after a restart"
+
+on compose stop collector >/dev/null 2>&1
+silent() { [ "$(sql "SELECT count(*) FROM silence WHERE ended_at IS NULL")" = "$1" ]; }
+until_true 240 "the silence of the collector is noticed" silent 1
+sleep 35
+[ "$(told silentSince)" = 1 ] || fail "the silence was told $(told silentSince) times"
+shown=$(statuses)
+case $shown in *"rasadix-db unknown"*) ;; *) fail "the status page lost a service: $shown" ;; esac
+[ -z "$(echo "$shown" | grep -v " unknown$")" ] || fail "a status is claimed without data: $shown"
+on compose start collector >/dev/null 2>&1
+until_true 120 "the return of the collector is recorded" silent 0
+[ "$(sql "SELECT count(*) FROM silence WHERE ended_at > started_at")" = 1 ] || fail "the silence was not recorded once"
+pass "AT60 a silent collector is told once, claims no health, and its return is recorded"
 
 token=$(on compose exec -T collector cat /state/token)
 kept=$(on compose exec -T collector cat /state/collector.json)
