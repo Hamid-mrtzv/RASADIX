@@ -18,5 +18,17 @@
   "R5": [
     "RELEASE_DIFF",
     "TRAFFIC_SHIFT"
+  ],
+  "R6": [
+    "EXIT_HISTORY",
+    "RELEASE_DIFF"
+  ],
+  "R7": [
+    "HEALTH_CHECK",
+    "EXIT_HISTORY"
+  ],
+  "R8": [
+    "MEMORY_LIMIT",
+    "MEMORY_EVENTS"
   ]
 }

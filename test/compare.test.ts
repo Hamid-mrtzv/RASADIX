@@ -11,7 +11,10 @@ const pairs = async (model: typeof fake) => {
   assert.deepEqual(
     off.map(({ incident }) => incident),
     // Every case in fixtures/cases.json that expects a problem.
-    ['C01', 'C03', 'C06', 'C11', 'C15', 'C18', 'C23', 'C27'],
+    [
+      ...['C01', 'C03', 'C06', 'C11', 'C15', 'C18', 'C23', 'C27'],
+      ...['C29', 'C35', 'C37', 'C38', 'C39', 'C40'],
+    ],
   );
   return off.map((row, index) => [row, on[index]] as const);
 };

@@ -3065,5 +3065,1041 @@
       }
     ],
     "expectedActive": []
+  },
+  {
+    "case": "C29",
+    "description": "Crashed and down for three minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 3,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R6"
+    ]
+  },
+  {
+    "case": "C30",
+    "description": "Stopped on purpose",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 137,
+          "planned": true,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C31",
+    "description": "Finished its work",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 0,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C32",
+    "description": "Nobody knows whether it should run",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": null,
+          "running": 0,
+          "ready": 0,
+          "reason": "unknown",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": null,
+          "running": 0,
+          "ready": 0,
+          "reason": "unknown",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": null,
+          "running": 0,
+          "ready": 0,
+          "reason": "unknown",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": null,
+          "running": 0,
+          "ready": 0,
+          "reason": "unknown",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": null,
+          "running": 0,
+          "ready": 0,
+          "reason": "unknown",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C33",
+    "description": "Down for two minutes only",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C34",
+    "description": "A state minute is missing",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C35",
+    "description": "Health check fails for five minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R7"
+    ]
+  },
+  {
+    "case": "C36",
+    "description": "A normal start of four minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": []
+  },
+  {
+    "case": "C37",
+    "description": "One of two instances restarts again and again",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 2,
+          "running": 2,
+          "ready": 2,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R7"
+    ]
+  },
+  {
+    "case": "C38",
+    "description": "Down hides not ready",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R6"
+    ]
+  },
+  {
+    "case": "C39",
+    "description": "A crash loop seen as running every other minute",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:10Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 1,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-2",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:10Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 1,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-3",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:10Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 1,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R3"
+    ]
+  },
+  {
+    "case": "C40",
+    "description": "Killed for lack of memory once",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 137,
+          "planned": false,
+          "oom": true
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ],
+    "expectedActive": [
+      "R8"
+    ]
+  },
+  {
+    "case": "C41",
+    "description": "Exit code 137 alone is not lack of memory",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "events": [
+      {
+        "v": 1,
+        "id": "exit-1",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 137,
+          "planned": false,
+          "oom": false
+        }
+      },
+      {
+        "v": 1,
+        "id": "exit-2",
+        "kind": "exit",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:20Z",
+        "data": {
+          "workload": "orders-1",
+          "exitCode": 137,
+          "planned": false
+        }
+      }
+    ],
+    "expectedActive": []
   }
 ]

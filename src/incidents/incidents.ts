@@ -4,6 +4,7 @@ import {
   THRESHOLDS,
   verdict,
 } from '../detection/evaluate.js';
+import { serviceStatus } from '../detection/status.js';
 import { RequestError } from '../errors.js';
 import { readEvents } from '../events/history.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -48,7 +49,8 @@ export class Incidents {
 
   /**
    * True when the last three windows are complete and clear for everything this
-   * incident reported, and requests succeed if a proxy reports them. Only an operator closes it.
+   * incident reported, requests succeed if a proxy reports them, and the service is ready
+   * or off on purpose if a collector reports its state. Only an operator closes it.
    */
   async suggestsClosing(id: string): Promise<boolean> {
     const incident = await this.db.incident.findUnique({ where: { id } });
@@ -62,6 +64,9 @@ export class Incidents {
     if (!scan || scan.watermark.getTime() < recent) return false;
     const proxyEvent = await this.db.event.findFirst({
       where: { env, service, kind: 'proxy' },
+    });
+    const stateEvent = await this.db.event.findFirst({
+      where: { env, service, kind: 'state' },
     });
     const sources = await sourcesOf(this.db, incident);
     // Silence only means nothing when no proxy was ever expected to report.
@@ -81,7 +86,9 @@ export class Incidents {
     );
     return [0, 1, 2].every((back) => {
       const windowEnd = new Date(end - back * MINUTE);
+      const { state } = serviceStatus(events, windowEnd, THRESHOLDS);
       return (
+        (!stateEvent || state === 'healthy' || state === 'off') &&
         (!hasProxy || servesRequests(events, windowEnd, THRESHOLDS)) &&
         problems.every(
           ({ rule, resource }) =>

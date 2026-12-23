@@ -32,6 +32,24 @@ test('AT22 each finding becomes one fixed text with its own numbers', () => {
   }
 });
 
+test('AT56 AT57 AT58 a state is told with its numbers and without a cause', () => {
+  const told = (name: string) => report(name)[0];
+  assert.equal(
+    told('C29')?.observed,
+    'در ۳ دقیقهٔ پیاپی هیچ نمونه‌ای از این سرویس در حال اجرا نبوده، در حالی که باید ۱ نمونه اجرا شود.',
+  );
+  assert.equal(
+    told('C35')?.observed,
+    'در ۵ دقیقهٔ پیاپی همهٔ نمونه‌های این سرویس آماده نبوده‌اند. در آخرین دقیقه ۰ از ۱ نمونه آماده بوده و بررسی سلامت آن ناموفق است.',
+  );
+  assert.ok(told('C37')?.observed.includes('پیاپی از نو راه می‌افتد'));
+  assert.ok(told('C37')?.observed.includes('۱ از ۲ نمونه'));
+  assert.ok(told('C40')?.observed.includes('۱ بار به دلیل کمبود حافظه'));
+  for (const name of ['C29', 'C35', 'C40']) {
+    assert.match(told(name)?.caution ?? '', /معلوم نیست/);
+  }
+});
+
 test('AT22 every item has a next check and no broken value', () => {
   for (const { case: name } of cases) {
     for (const item of report(name)) {
@@ -56,6 +74,7 @@ test('every kind of missing data has its own words', () => {
       ['R1', { reason: 'missing_samples', kind: 'db', minutes: [1, 2] }],
       ['R3', { reason: 'no_heartbeat', kind: 'exit' }],
       ['R3', { reason: 'intent_unknown', kind: 'exit' }],
+      ['R6', { reason: 'desired_unknown', kind: 'state' }],
       ['R5', { reason: 'no_recent_deploy', kind: 'deploy' }],
       ['R5', { reason: 'deploy_too_recent', kind: 'deploy' }],
       ['R5', { reason: 'overlapping_deploys', kind: 'deploy' }],
@@ -67,7 +86,7 @@ test('every kind of missing data has its own words', () => {
     return item.text;
   });
   assert.equal(texts[0], '۲ نمونهٔ دقیقه‌ای بانک از منبع pg-1 نرسیده است.');
-  assert.equal(new Set(texts).size, 7);
+  assert.equal(new Set(texts).size, 8);
   assert.ok(texts.every((text) => text.length > 20));
 });
 

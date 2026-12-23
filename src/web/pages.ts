@@ -113,6 +113,11 @@ const FIELDS: Record<string, string> = {
   freePct: 'درصد فضای آزاد',
   release: 'انتشار',
   status: 'نتیجه',
+  desired: 'نمونهٔ لازم',
+  running: 'در حال اجرا',
+  ready: 'آماده',
+  reason: 'نشانه',
+  app: 'نوع برنامه',
 };
 const VALUES: Record<string, string> = {
   true: 'بله',
@@ -120,6 +125,11 @@ const VALUES: Record<string, string> = {
   null: 'نامعلوم',
   success: 'موفق',
   failed: 'ناموفق',
+  none: 'ندارد',
+  crash_loop: 'راه‌اندازی پیاپی',
+  unhealthy: 'بررسی سلامت ناموفق',
+  unknown: 'نامعلوم',
+  other: 'دیگر',
 };
 
 const tag = (kind: string, words: Record<string, string>) =>

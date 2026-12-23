@@ -526,6 +526,7 @@ export class IncidentReader {
     const mounts = events.flatMap((event) =>
       event.kind === 'disk' ? [event.data.mount] : [],
     );
+    const watched = events.some(({ kind }) => kind === 'state');
     const reported = (rule: Rule) =>
       findings.filter((it) => it.rule === rule).map((it) => it.resource);
     const questions: Record<Rule, string[]> = {
@@ -534,6 +535,10 @@ export class IncidentReader {
       R3: reported('R3'),
       R4: [...new Set([...mounts, ...reported('R4')])].sort(),
       R5: [scope.service],
+      // Asked only of what a collector watches, or of what was already found.
+      R6: watched ? [scope.service] : reported('R6'),
+      R7: watched ? [scope.service] : reported('R7'),
+      R8: reported('R8'),
     };
     return (Object.keys(questions) as Rule[]).flatMap((rule) =>
       questions[rule].flatMap((resource) => {

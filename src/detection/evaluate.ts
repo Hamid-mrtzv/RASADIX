@@ -7,8 +7,11 @@ import {
   GAPS,
   type Gap,
   noOriginAnswer,
+  outOfMemory,
   repeatedExits,
   type Signal,
+  serviceDown,
+  serviceNotReady,
   type Thresholds,
   view,
 } from './rules.js';
@@ -27,6 +30,9 @@ const RULES = {
   R3: { find: repeatedExits, verdict: 'strong', checkId: 'EXIT_HISTORY' },
   R4: { find: diskSpace, verdict: 'strong', checkId: 'DISK_GROWTH' },
   R5: { find: errorsAfterRelease, verdict: 'context', checkId: 'RELEASE_DIFF' },
+  R6: { find: serviceDown, verdict: 'strong', checkId: 'EXIT_HISTORY' },
+  R7: { find: serviceNotReady, verdict: 'strong', checkId: 'HEALTH_CHECK' },
+  R8: { find: outOfMemory, verdict: 'strong', checkId: 'MEMORY_LIMIT' },
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -60,10 +66,16 @@ export function evaluate(
     traffic.total >= thresholds.requests &&
     traffic.errorRate >= thresholds.criticalErrorPct / 100;
 
+  const down = serviceDown(input).length > 0;
+
   return (Object.keys(RULES) as Rule[]).flatMap((rule) => {
+    // What is down is not ready either. Saying both would hide the point.
+    if (rule === 'R7' && down) return [];
     const { find, verdict, checkId } = RULES[rule];
     const severity: Severity =
-      manyErrors && (rule === 'R1' || rule === 'R2') ? 'critical' : 'warning';
+      rule === 'R6' || (manyErrors && (rule === 'R1' || rule === 'R2'))
+        ? 'critical'
+        : 'warning';
     return find(input)
       .sort((a, b) => (a.resource < b.resource ? -1 : 1))
       .map((signal) => ({ rule, verdict, severity, checkId, ...signal }));
@@ -83,10 +95,9 @@ export function completeness(
 
 export function verdict(...args: Parameters<typeof completeness>): Verdict {
   const [rule, resource, events, windowEnd, thresholds] = args;
-  const active = evaluate(events, windowEnd, thresholds).find(
-    (finding) => finding.rule === rule && finding.resource === resource,
-  );
-  if (active) return active.verdict;
+  const { find, verdict } = RULES[rule];
+  const signals = find(view(events, windowEnd, thresholds));
+  if (signals.some((signal) => signal.resource === resource)) return verdict;
   return completeness(...args).length ? 'unknown' : 'clear';
 }
 

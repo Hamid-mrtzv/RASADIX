@@ -45,6 +45,13 @@ const NUMBERS: Record<
     worst: Math.max,
     of: (it) => Number(it.errorRate) - Number(it.baselineErrorRate),
   },
+  R6: { name: 'desired', worst: Math.max, of: (it) => Number(it.desired) },
+  R7: {
+    name: 'missing',
+    worst: Math.max,
+    of: (it) => Number(it.desired) - Number([it.ready].flat().at(-1)),
+  },
+  R8: { name: 'exits', worst: Math.max, of: (it) => Number(it.exits) },
 };
 
 export interface Question {

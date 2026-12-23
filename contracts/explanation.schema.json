@@ -7,7 +7,7 @@
     "items": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 5,
+      "maxItems": 8,
       "uniqueItems": true,
       "items": {
         "oneOf": [
@@ -152,6 +152,96 @@
                 "enum": [
                   "RELEASE_DIFF",
                   "TRAFFIC_SHIFT"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R6"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "EXIT_HISTORY",
+                  "RELEASE_DIFF"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R7"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "HEALTH_CHECK",
+                  "EXIT_HISTORY"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R8"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "MEMORY_LIMIT",
+                  "MEMORY_EVENTS"
                 ]
               }
             },

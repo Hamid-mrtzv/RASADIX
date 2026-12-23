@@ -28,6 +28,15 @@ const TITLES: Record<Rule, string> = {
   R3: 'توقف پیاپی',
   R4: 'کمبود فضای دیسک',
   R5: 'افزایش خطا پس از انتشار',
+  R6: 'خاموش بودن سرویس',
+  R7: 'آماده نبودن سرویس',
+  R8: 'توقف از کمبود حافظه',
+};
+
+/** What the last sample adds to "not ready". */
+const NOT_READY: Record<string, string> = {
+  crash_loop: ' و پیاپی از نو راه می‌افتد',
+  unhealthy: ' و بررسی سلامت آن ناموفق است',
 };
 
 type Words = Omit<ReportItem, 'rule' | 'resource' | 'title'>;
@@ -122,6 +131,53 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
       },
     ],
   }),
+  R6: ({ observed, limits }) => ({
+    observed: `در ${count(observed.minutes)} دقیقهٔ پیاپی هیچ نمونه‌ای از این سرویس در حال اجرا نبوده، در حالی که باید ${count(observed.desired)} نمونه اجرا شود.`,
+    caution:
+      'علت خاموشی از این داده معلوم نیست. نشانه‌ای هم نیست که کسی آن را عمداً متوقف کرده باشد.',
+    next: 'کد خروج، آخرین لاگ پیش از توقف و آخرین تغییر سرویس را بررسی کنید.',
+    table: [
+      {
+        label: 'دقیقهٔ بدون نمونهٔ در حال اجرا',
+        value: count(observed.minutes),
+        limit: atLeast(count(limits.downMinutes)),
+      },
+    ],
+  }),
+  R7: ({ observed, limits }) => {
+    const ready = [observed.ready].flat();
+    return {
+      observed: `در ${count(ready.length)} دقیقهٔ پیاپی همهٔ نمونه‌های این سرویس آماده نبوده‌اند. در آخرین دقیقه ${count(ready.at(-1))} از ${count(observed.desired)} نمونه آماده بوده${NOT_READY[String(observed.reason)] ?? ' است'}.`,
+      caution:
+        'علت آماده نشدن معلوم نیست. ممکن است سرویس هنوز به بخشی از درخواست‌ها پاسخ بدهد.',
+      next: 'نتیجهٔ بررسی سلامت و آخرین لاگ نمونه‌ای را که آماده نیست ببینید.',
+      table: [
+        {
+          label: 'دقیقهٔ ناآماده',
+          value: count(ready.length),
+          limit: atLeast(count(limits.minutes)),
+        },
+        {
+          label: 'نمونهٔ آماده در هر دقیقه',
+          value: list(ready, count),
+          limit: count(observed.desired),
+        },
+      ],
+    };
+  },
+  R8: ({ observed, limits }, workload) => ({
+    observed: `بار کاری ${workload} در پنج دقیقه ${count(observed.exits)} بار به دلیل کمبود حافظه متوقف شده است.`,
+    caution:
+      'معلوم نیست سقف حافظه کم است یا مصرف برنامه بیش از حد رشد کرده است.',
+    next: 'سقف حافظهٔ سرویس را با مصرف آن پیش از توقف مقایسه کنید.',
+    table: [
+      {
+        label: 'توقف با گزارش کمبود حافظه',
+        value: count(observed.exits),
+        limit: atLeast(count(limits.oomExits)),
+      },
+    ],
+  }),
 };
 
 /** The fixed report: no network, no model, the same words for the same finding. */
@@ -153,6 +209,8 @@ const CHECKS: Record<string, string> = {
   DISK_GROWTH: 'ببینید کدام مسیر فضا را می‌گیرد و با چه سرعتی رشد می‌کند.',
   ROTATION_POLICY: 'سیاست چرخش و نگه‌داری لاگ را بررسی کنید.',
   RELEASE_DIFF: 'تفاوت این انتشار با نسخهٔ قبل را بررسی کنید.',
+  HEALTH_CHECK: 'دستور بررسی سلامت سرویس و آخرین نتیجهٔ آن را ببینید.',
+  MEMORY_LIMIT: 'سقف حافظهٔ سرویس را با مصرف آن پیش از توقف مقایسه کنید.',
   TRAFFIC_SHIFT: 'تغییر حجم و نوع ترافیک را پیش و پس از انتشار مقایسه کنید.',
 };
 
@@ -184,6 +242,10 @@ const REASONS: Record<
   intent_unknown: {
     text: 'معلوم نیست خروج‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
     next: 'از تیم بپرسید این توقف‌ها برنامه‌ریزی‌شده بوده‌اند یا نه.',
+  },
+  desired_unknown: {
+    text: 'معلوم نیست این سرویس باید در حال اجرا باشد یا نه.',
+    next: 'وضعیت سرویس را در داکر ببینید و از تیم بپرسید باید روشن باشد یا نه.',
   },
   no_recent_deploy: {
     text: 'خطا زیاد است و انتشار موفقی در بازهٔ مقایسه ثبت نشده است.',

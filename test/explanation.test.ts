@@ -78,6 +78,9 @@ test('AT26 every rule sends one number and nothing else', () => {
       finding('R3', { exits: 4, exitCodes: [137, 1] }, 1, 'canary-workload'),
       finding('R4', { freePct: [9.5, 8, 7.125] }, 1, '/canary-mount'),
       R5('canary-release'),
+      finding('R6', { desired: 2, minutes: 3 }),
+      finding('R7', { desired: 3, ready: [2, 0, 1], reason: 'canary' }),
+      finding('R8', { exits: 2 }, 1, 'canary-workload'),
     ]).input,
   ).facts;
   assert.deepEqual(
@@ -91,6 +94,9 @@ test('AT26 every rule sends one number and nothing else', () => {
       { exits: 4 },
       { freePct: 7.13 },
       { delta: 0.21 },
+      { desired: 2 },
+      { missing: 2 },
+      { exits: 2 },
     ],
   );
   assert.deepEqual(

@@ -66,6 +66,13 @@ const disk = (minute: number, freePct: number, mount = 'main') =>
 const deploy = (at: number | string, release = 'rel-v2') =>
   make('deploy', at, { release, status: 'success' });
 
+/** Desired, running and ready instances of one minute. */
+const state = (
+  minute: number,
+  [desired, running, ready]: [number | null, number, number],
+  reason = 'none',
+) => make('state', minute, { desired, running, ready, reason, app: 'other' });
+
 for (const { case: name, description, ...item } of cases) {
   test(`replay ${name}: ${description}`, () => {
     const windowEnd = new Date(item.windowEnd);
@@ -305,4 +312,96 @@ test('high errors without a usable release stay unexplained', () => {
   assert.deepEqual(reason(load('C21').events), ['overlapping_deploys']);
   assert.deepEqual(reason(load('C28').events), ['deploy_too_recent']);
   assert.equal(judge('R5', 'orders', load('C22').events), 'clear');
+});
+
+test('AT56 a service is down when nothing ran in each of the last three minutes', () => {
+  const [r6, ...others] = run(load('C29').events);
+  assert.equal(others.length, 0);
+  assert.deepEqual(
+    [r6?.rule, r6?.resource, r6?.verdict, r6?.severity, r6?.facts],
+    [
+      'R6',
+      'orders',
+      'strong',
+      'critical',
+      {
+        observed: { desired: 1, minutes: 3 },
+        limits: { downMinutes: 3 },
+      },
+    ],
+  );
+  assert.deepEqual(
+    r6?.evidence.map(({ id }) => id),
+    ['state-42', 'state-43', 'state-44'],
+  );
+  // One instance that runs is enough, ready or not.
+  const down = [42, 43].map((minute) => state(minute, [2, 0, 0]));
+  assert.deepEqual(rules([...down, state(44, [2, 1, 0])]), []);
+  assert.deepEqual(rules([...down, state(44, [2, 0, 0])]), ['R6']);
+  // Minutes before a closure do not open it again.
+  const closed = new Date('2026-12-01T10:43:00Z');
+  assert.deepEqual(rules(load('C29').events, closed), []);
+});
+
+test('AT56 down is only clear when it is known what should run', () => {
+  const of = (name: string) => judge('R6', 'orders', load(name).events);
+  assert.equal(of('C30'), 'clear');
+  assert.equal(of('C32'), 'unknown');
+  assert.equal(of('C34'), 'unknown');
+  assert.deepEqual(
+    gaps('R6', 'orders', load('C32').events).map(({ reason }) => reason),
+    ['desired_unknown'],
+  );
+});
+
+test('AT57 not ready needs five minutes, or three of a crash loop', () => {
+  const [unhealthy] = run(load('C35').events);
+  assert.deepEqual(
+    [unhealthy?.verdict, unhealthy?.severity, unhealthy?.facts],
+    [
+      'strong',
+      'warning',
+      {
+        observed: { desired: 1, ready: [0, 0, 0, 0, 0], reason: 'unhealthy' },
+        limits: { minutes: 5 },
+      },
+    ],
+  );
+  const [loop] = run(load('C37').events);
+  assert.deepEqual(loop?.facts, {
+    observed: { desired: 2, ready: [1, 1, 1], reason: 'crash_loop' },
+    limits: { minutes: 3 },
+  });
+  assert.equal(loop?.evidence.length, 3);
+  // One ready minute, or one nobody knows, interrupts it.
+  const slow = minutes(40, 45).map((minute) => state(minute, [2, 2, 1]));
+  assert.deepEqual(rules(slow), ['R7']);
+  assert.deepEqual(rules(slow.with(2, state(42, [2, 2, 2]))), []);
+  assert.deepEqual(rules(slow.with(2, state(42, [null, 2, 1]))), []);
+  assert.equal(judge('R7', 'orders', slow.slice(1)), 'unknown');
+});
+
+test('AT57 a service that is down is not called ready', () => {
+  const { events } = load('C38');
+  assert.deepEqual(rules(events), ['R6']);
+  assert.equal(judge('R7', 'orders', events), 'strong');
+});
+
+test('AT58 one exit that Docker reports as out of memory is enough', () => {
+  const [r8] = run(load('C40').events);
+  assert.deepEqual(
+    [r8?.resource, r8?.verdict, r8?.severity, r8?.facts],
+    [
+      'orders-1',
+      'strong',
+      'warning',
+      { observed: { exits: 1 }, limits: { oomExits: 1 } },
+    ],
+  );
+  assert.deepEqual(
+    r8?.evidence.map(({ id }) => id),
+    ['exit-1'],
+  );
+  // Silence after it does not prove that memory is enough now.
+  assert.equal(judge('R8', 'orders-1', load('C31').events), 'unknown');
 });
