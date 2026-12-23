@@ -9,19 +9,33 @@ An authenticated sender allowed to report certain event kinds for certain servic
 _Avoid_: Agent, client, integration
 
 **Scope**:
-The one environment, and the services and event kinds, a **Source** may report.
+The one environment, and the services and event kinds, a **Source** may report. The services are
+named, or are all that a **Collector** discovers.
 _Avoid_: Permission, role
 
 **Adapter**:
 Code that runs beside the monitored stack and turns its raw signals into **Events**.
-_Avoid_: Agent, collector
+_Avoid_: Agent
 
 **Sender**:
 The program that runs the **Adapters** over an allowlist of files and delivers the **Events**.
 _Avoid_: Agent, forwarder
 
+**Collector**:
+The program that discovers the services of one platform and reports their state without a list of files.
+_Avoid_: Agent, discovery
+
+**Docker gate**:
+The only part that can reach Docker. It lets two read-only questions through and refuses the rest.
+_Avoid_: Proxy, socket proxy
+
+**Service**:
+Everything that runs under one name, however many instances it has.
+_Avoid_: Container, app
+
 **Event**:
-One sanitized fact from a **Source**: a proxy or database summary for one minute, a disk sample, an exit, or a deploy.
+One sanitized fact from a **Source**: a proxy or database summary for one minute, the state of a **Service** for one minute,
+a disk sample, an exit, or a deploy.
 _Avoid_: Log, message, metric
 
 **Window**:

@@ -1,0 +1,175 @@
+#!/bin/sh
+# Installs everything on a clean Docker inside a container, and breaks services
+# there. It does not read or change the Docker of this computer.
+set -eu
+cd "$(dirname "$0")/.."
+
+project=rasadix-collector
+machine=rasadix-collector-machine
+secret="canary$(openssl rand -hex 16)"
+pass() { echo "ok   $1"; }
+fail() {
+  echo "FAIL $1" >&2
+  on compose logs --tail 20 >&2 || true
+  exit 1
+}
+on() { docker exec -i -w /srv/rasadix "$machine" docker "$@"; }
+sql() { on compose exec -T db psql -U rasadix -d rasadix -tAc "$1"; }
+# until_true <seconds> <what> <command...>
+until_true() {
+  end=$(($(date +%s) + $1))
+  what=$2
+  shift 2
+  until "$@" >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$end" ] || fail "timed out: $what"
+    sleep 1
+  done
+}
+trap '[ $? = 0 ] || echo "FAIL collector test stopped early" >&2; docker rm -fv "$machine" >/dev/null 2>&1' EXIT
+docker rm -fv "$machine" >/dev/null 2>&1 || true
+
+# Built outside and carried over, so the clean machine downloads nothing.
+images="postgres:18.7-alpine haproxy:3.4.10-alpine"
+POSTGRES_PASSWORD=unused docker compose -p "$project" --profile docker build -q
+for image in $images; do
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
+done
+docker run -d --privileged --name "$machine" docker:29-dind >/dev/null
+until_true 60 "a clean Docker" docker exec "$machine" docker info
+docker save $images "$project-app" "$project-migrate" "$project-enroll" "$project-collector" |
+  docker exec -i "$machine" docker load >/dev/null
+for name in app migrate enroll collector; do
+  docker exec "$machine" docker tag "$project-$name" "rasadix-$name"
+done
+docker exec "$machine" mkdir -p /srv/rasadix/ops
+docker cp -q compose.yaml "$machine:/srv/rasadix/"
+docker cp -q ops/gate.cfg "$machine:/srv/rasadix/ops/"
+sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" .env.example |
+  docker exec -i "$machine" sh -c 'cat > /srv/rasadix/.env'
+
+# These run before the collector does, so it has to learn about them.
+on run -d --name old --restart always postgres:18.7-alpine sleep 9999 >/dev/null
+on compose up -d >/dev/null 2>&1 || fail "docker compose up -d failed"
+until_true 60 "the first samples" sh -c "[ \"\$(docker exec -i -w /srv/rasadix $machine docker compose exec -T db psql -U rasadix -d rasadix -tAc \"SELECT count(*) FROM event WHERE kind = 'disk'\")\" -gt 0 ]"
+pass "AT54 one command starts the app, the gate and the collector with a token"
+
+# ask <expected> <request line> [header]: talks to the gate from its own network.
+on run -d --name asker --network rasadix_gate postgres:18.7-alpine sleep 9999 >/dev/null
+ask() {
+  # The pause matters: HAProxy gives up on a client that closes its side at once.
+  got=$(on exec asker sh -c '{ printf "%s HTTP/1.1\r\nHost: gate\r\nConnection: close\r\n%b\r\n" "$0" "$1"; sleep 0.3; } |
+    nc -w 3 gate 2375 | head -n 1 | cut -d " " -f 2' "$2" "${3:-}")
+  [ "$got" = "$1" ] || fail "the gate answered $got to: $2 ${3:-}"
+}
+db=$(on compose ps -q db)
+ask 200 "GET /containers/json?all=1"
+ask 200 "GET /events?since=1&until=2"
+for request in "POST /containers/json" "HEAD /containers/json" "DELETE /containers/$db" \
+  "POST /containers/$db/exec" "POST /containers/create" "GET /containers/$db/json" \
+  "GET /containers/$db/logs?stdout=1" "GET /containers/$db/archive?path=/etc" \
+  "GET /v1.51/containers/json" "GET //containers/json" "GET /containers/json/" \
+  "GET /containers/./json" "GET /containers/x/../json" "GET /containers/%6ason" \
+  "GET /containers/json%2f..%2f$db%2fjson" "GET /events/../info" "GET /services" \
+  "GET /secrets" "GET /configs" "GET /images/json" "GET /system/df" "GET /info" "GET /"; do
+  ask 403 "$request"
+done
+ask 403 "GET /containers/json" 'Connection: Upgrade\r\nUpgrade: tcp\r\n'
+ask 403 "GET /containers/json" 'Content-Length: 3\r\n\r\nabc'
+ask 403 "GET /containers/json" 'Transfer-Encoding: chunked\r\n'
+on rm -f asker >/dev/null
+pass "AT49 the gate answers two questions and refuses everything else"
+
+for name in app collector db enroll migrate; do
+  mounts=$(on inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$(on compose ps -aq "$name")")
+  case $mounts in *docker.sock*) fail "$name can reach the socket" ;; esac
+done
+[ -z "$(on port "$(on compose ps -q gate)")" ] || fail "the gate has a published port"
+ask_app=$(on compose exec -T app sh -c 'wget -T 3 -q -O - http://gate:2375/containers/json 2>&1' || true)
+case $ask_app in *'"Id"'*) fail "the app can reach the gate" ;; esac
+pass "AT49 only the gate has the socket, and only the collector reaches the gate"
+
+# The five cases of table 4.5, each with a secret in every place Docker offers.
+start() { # start <name> <options and command...>
+  name=$1
+  shift
+  on run -d --name "$name" -e "SECRET=$secret" --label "secret=$secret" "$@" >/dev/null
+}
+image=postgres:18.7-alpine
+start crash --restart always $image sh -c "echo $secret; sleep 2; exit 3"
+start stopped --init $image sleep 9999
+start memory --memory 16m --memory-swap 16m $image sh -c 'x=$(head -c 200m /dev/zero | tr "\0" x); exit 4'
+start unhealthy --health-cmd false --health-interval 1s --health-retries 1 $image sleep 9999
+start finished $image true
+sleep 1
+on stop -t 1 stopped >/dev/null
+on kill old >/dev/null
+
+# Samples are taken once a minute; two of them follow every change above.
+rows() {
+  sql "SELECT service || ' ' || concat_ws(' ', coalesce(payload_json->>'desired', '?'), payload_json->>'running', payload_json->>'ready', payload_json->>'reason')
+    FROM event e WHERE kind = 'state' AND at = (SELECT max(at) FROM event WHERE kind = 'state' AND service = 'unhealthy') ORDER BY 1"
+}
+seen() { [ "$(sql "SELECT count(DISTINCT at) FROM event WHERE kind = 'state' AND service = 'unhealthy'")" -ge 2 ]; }
+until_true 200 "two samples of the broken services" seen
+sleep 5
+states=$(rows)
+has() { echo "$states" | grep -Eqx "$1" || fail "expected the state '$1' in: $states"; }
+has 'crash 1 (0 0 crash_loop|0 0 none|1 1 none)'
+has 'stopped 0 0 0 none'
+has 'old 0 0 0 none'
+has 'memory 1 0 0 none'
+has 'unhealthy 1 1 0 unhealthy'
+has 'finished 0 0 0 none'
+has 'rasadix-app 1 1 1 none'
+has 'rasadix-db 1 1 1 none'
+has 'rasadix-migrate 0 0 0 none'
+exits=$(sql "SELECT DISTINCT service || ' ' || concat_ws(' ', payload_json->>'workload', payload_json->>'exitCode', payload_json->>'planned', payload_json->>'oom') FROM event WHERE kind = 'exit' ORDER BY 1")
+ended() { echo "$exits" | grep -Eqx "$1" || fail "expected the exit '$1' in: $exits"; }
+ended 'crash crash 3 false false'
+ended 'stopped stopped [0-9]+ true false'
+ended 'old old 137 true false'
+ended 'memory memory 137 false true'
+ended 'finished finished 0 false false'
+[ "$(sql "SELECT payload_json->>'app' FROM event WHERE service = 'rasadix-db' LIMIT 1")" = postgres ] ||
+  fail "the database was not recognized"
+pass "AT52 crash, stop, memory, failed check and finished are told apart"
+
+opened=$(sql "SELECT count(*) FROM incident WHERE service = 'crash'")
+[ "$opened" = 1 ] || fail "the crash loop opened $opened incidents"
+[ "$(sql "SELECT count(*) FROM incident WHERE service IN ('stopped', 'old', 'finished')")" = 0 ] ||
+  fail "a stop on purpose opened an incident"
+pass "AT52 only the crash loop opens an incident"
+
+free=$(sql "SELECT payload_json->>'freePct' FROM event WHERE kind = 'disk' ORDER BY at DESC LIMIT 1")
+docker exec "$machine" df -Pk /var/lib/docker/volumes | awk -v free="$free" '
+  NR == 2 { real = 100 * $4 / ($3 + $4); exit (free - real > 1 || real - free > 1) }' ||
+  fail "free space is $free, df disagrees"
+pass "AT53 free space agrees with df on the partition of Docker"
+
+# A restart in the same minute, then a gate that is away.
+on compose restart collector >/dev/null 2>&1
+on compose stop gate >/dev/null 2>&1
+before=$(sql "SELECT max(at) FROM event WHERE kind = 'state'")
+sleep 65
+[ "$(sql "SELECT max(at) FROM event WHERE kind = 'state'")" = "$before" ] ||
+  fail "samples appeared while Docker could not be read"
+on compose start gate >/dev/null 2>&1
+until_true 100 "samples after the gate is back" sh -c "[ \"\$(docker exec -i -w /srv/rasadix $machine docker compose exec -T db psql -U rasadix -d rasadix -tAc \"SELECT max(at) > '$before' FROM event WHERE kind = 'state'\")\" = t ]"
+case $(on compose logs collector 2>&1) in
+  *refused*) fail "the server refused an event of the collector" ;;
+esac
+pass "AT50 no data while Docker is out of reach, and none refused after a restart"
+
+token=$(on compose exec -T collector cat /state/token)
+kept=$(on compose exec -T collector cat /state/collector.json)
+stored=$(on compose exec -T db pg_dump -U rasadix rasadix)
+logs=$(on compose logs 2>&1)
+for place in "$kept" "$stored" "$logs"; do
+  case $place in
+    *"$secret"*) fail "a secret of a container was kept" ;;
+    *"$token"*) fail "the token was kept outside its file" ;;
+  esac
+done
+on compose up -d --wait >/dev/null 2>&1 || fail "not everything became healthy"
+[ "$(on compose exec -T collector cat /state/token)" = "$token" ] || fail "the token changed"
+pass "AT52 no secret in the queue, the logs or the database, and the token stays"

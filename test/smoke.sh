@@ -7,6 +7,8 @@ export POSTGRES_PASSWORD="canary$(openssl rand -hex 16)"
 export RASADIX_PORT="${RASADIX_PORT:-3199}"
 # Asked for, but without a key: everything below must work with the model off.
 export MODEL_MODE=claude ANTHROPIC_API_KEY=
+# The collector would add events of this host. test/collector.sh covers it.
+export COMPOSE_PROFILES=
 url="http://127.0.0.1:$RASADIX_PORT"
 compose() { docker compose -p rasadix-smoke "$@"; }
 sql() { compose exec -T db psql -U rasadix -d rasadix -tAc "$1"; }

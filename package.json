@@ -13,6 +13,7 @@
     "format": "biome check --write .",
     "test": "node --test \"dist/test/*.test.js\"",
     "test:db": "sh test/db.sh",
+    "collector": "sh test/collector.sh",
     "compare": "node dist/test/compare.js",
     "demo": "sh test/demo.sh",
     "load": "sh test/load.sh",

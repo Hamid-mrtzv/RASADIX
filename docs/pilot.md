@@ -6,6 +6,10 @@ Start with the model and notifications off.
 
 ## Connect the sources
 
+The collector already reports the state, exits and disk of the Docker it runs on; see "Watch
+Docker" in the [README](../README.md). Requests, connections and deploys come from files.
+Do not send exits or disk samples from files for the same service: R3 would count them twice.
+
 The local sender reads only the files in its settings, takes named fields from them, and
 sends each event until the server has it. It runs beside the service, has no Docker socket
 and starts no commands. One sender needs one token, and one token may cover several kinds.
@@ -130,6 +134,9 @@ Never restore over the live database without a plan for the data it has received
 | What you see | What to do |
 |---|---|
 | A source is stale | Read the sender's log, then the refused events on `/sources` |
+| The collector is stale | `docker compose logs collector gate`. It names what it could not read. Nothing is reported meanwhile |
+| `enroll` fails after an upgrade | Someone disabled the source `collector`. The rest keeps running |
+| The collector gets 401 after `rotate` or a restore | `docker compose up -d`, then `docker compose restart collector`: it reads its token when it starts |
 | Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
 | `/ready` answers 503 | Restore the database. Senders keep their events and repeat them. Compare their dropped count |
 | The model does not answer | `MODEL_MODE=off`. The fixed report stays |

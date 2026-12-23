@@ -51,10 +51,91 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
+  # The next three watch the Docker of this host. COMPOSE_PROFILES=docker starts them.
+  # Only the gate sees the socket, and it passes on two read-only questions.
+  gate:
+    image: haproxy:3.4.10-alpine
+    profiles: [docker]
+    # The socket belongs to root. Without capabilities, root can only use its own files.
+    user: root
+    volumes:
+      - ./ops/gate.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    networks: [gate]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:2375/containers/json?limit=1",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+
+  # Gives the collector its token, then exits. Nobody has to copy one.
+  enroll:
+    build: { context: ., target: app }
+    profiles: [docker]
+    command:
+      [
+        "node",
+        "dist/src/sources/cli.js",
+        "enroll",
+        "collector",
+        "--env",
+        "${MONITORED_ENV:-production}",
+        "--token-file",
+        "/state/token",
+      ]
+    environment: *database-url
+    volumes: ["collector-state:/state"]
+    networks: [private]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  collector:
+    build: { context: ., target: app }
+    profiles: [docker]
+    init: true
+    command: ["node", "dist/adapters/collect.js"]
+    environment:
+      RASADIX_URL: http://app:3100/v1/events
+      MONITORED_ENV: ${MONITORED_ENV:-production}
+    volumes: ["collector-state:/state"]
+    networks: [gate, public]
+    depends_on:
+      gate: { condition: service_started }
+      app: { condition: service_started }
+      enroll: { condition: service_completed_successfully }
+    healthcheck:
+      # It writes this file for every minute it could sample.
+      test: ["CMD-SHELL", 'test -n "$$(find /state/collector.json -mmin -3)"']
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+
 networks:
   # No route in or out: only the app and the migration reach the database.
   private: { internal: true }
   public: {}
+  gate: { internal: true }
 
 volumes:
   db-data: {}
+  collector-state: {}

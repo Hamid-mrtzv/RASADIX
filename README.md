@@ -10,13 +10,14 @@ evidence behind it, what is still unknown, and the next check to make.
 
 - **Rules decide, the model only assists.** An optional LLM may rank the next checks.
   Every report still works with the model switched off.
-- **Read-only by design.** No Docker socket, no command execution, no auto-remediation.
+- **Read-only by design.** No command execution, no auto-remediation. Only a small gate sees the
+  Docker socket, and it lets two read-only questions through.
 - **Missing data is reported as missing**, never as "healthy".
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P5. Local senders deliver events from files, the app runs the five rules
-every minute and shows each incident with its evidence and a fixed report. An optional model can
+**Status:** phase P6. A collector finds the services of a Docker host by itself, local senders
+deliver events from files, the app runs the five rules every minute and shows each incident with its evidence and a fixed report. An optional model can
 suggest the order of the next checks, and a webhook can announce incidents; both are off by
 default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
 [still open](docs/pilot-report.md).
@@ -36,13 +37,39 @@ pnpm install --frozen-lockfile && pnpm build && pnpm demo
 You need Docker.
 
 ```sh
-cp .env.example .env    # then set POSTGRES_PASSWORD
+cp .env.example .env    # then set POSTGRES_PASSWORD and MONITORED_ENV
 docker compose up -d --build --wait
 curl http://127.0.0.1:3100/ready
 ```
 
 `/live` says the process is running. `/ready` also needs the database, and returns 503
 without it. `docker compose down` stops everything and keeps the data.
+
+## Watch Docker
+
+The command above also starts a collector for the Docker of the same host. It needs no
+settings and no token: it finds plain containers, Compose projects and Swarm services, and
+reports once a minute how many instances of each should run, do run and are ready. It also
+reports every exit, and the free space of the partition Docker uses.
+
+| It tells apart | How |
+|---|---|
+| Stopped on purpose, or crashed | Docker reports a signal before a stop, and none before a crash |
+| Killed for lack of memory | Docker reports it before the end |
+| Running but failing its health check | The state Docker shows |
+| Not known | It ended while nobody watched, Swarm replaced it, or the collector was away for longer than Docker remembers |
+
+R3 reports a container that crashes three times in five minutes, and R4 a full disk. The state
+of a service is stored but **no rule or page uses it yet**.
+
+The collector never sees the socket. The `gate` container does, and answers exactly
+`GET /containers/json` and `GET /events` ([why](docs/adr/0001-docker-gate.md)). Command lines,
+labels, variables and logs are not sent. To leave all of this out, empty `COMPOSE_PROFILES` in
+`.env`. To watch another partition, mount an empty folder of it, read-only, under `/disks/<name>`
+of the collector.
+
+A source may report 200 services. With 200, the database grows by about 210 MB a day, or
+1.5 GB with the usual 7 days.
 
 ## Send events
 
@@ -159,6 +186,7 @@ pnpm build          # generates the Prisma client and type-checks
 pnpm test           # unit and contract tests; build first
 pnpm test:db        # intake, scans, incidents and pages against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
+pnpm collector      # installs everything on a clean Docker inside a container, and breaks services
 pnpm smoke          # real stack in Docker: migrations, database loss, backup and restore
 pnpm load           # load, then a crash of the database and the app; counts every event
 ```

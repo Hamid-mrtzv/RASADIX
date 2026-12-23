@@ -26,6 +26,8 @@ WORKDIR /app
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+# A new volume mounted here starts with this owner. Only the collector uses it.
+RUN install -d -o node -g node /state
 USER node
 EXPOSE 3100
 HEALTHCHECK --interval=5s --timeout=5s --start-period=10s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/live"]
