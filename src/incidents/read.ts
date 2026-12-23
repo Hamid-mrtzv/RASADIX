@@ -396,6 +396,11 @@ export class IncidentReader {
     return {
       at: this.clock(),
       sources: await this.sources(),
+      silences: await this.db.silence.findMany({
+        orderBy: { id: 'desc' },
+        take: 10,
+        select: { sourceId: true, startedAt: true, endedAt: true },
+      }),
       scans: await this.scans(),
       rejected: {
         since: this.rejections.since,

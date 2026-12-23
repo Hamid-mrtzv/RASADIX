@@ -24,9 +24,11 @@ import { PrismaClient } from './generated/prisma/client.js';
 import { Incidents } from './incidents/incidents.js';
 import { IncidentReader } from './incidents/read.js';
 import { Cleaner, CleanSchedule } from './jobs/clean.js';
+import { telegram, webhook } from './jobs/destination.js';
 import { Explainer, ExplainSchedule } from './jobs/explain.js';
 import { Notifier, NotifySchedule } from './jobs/notify.js';
 import { Scanner, ScanSchedule } from './jobs/scan.js';
+import { Watcher, WatchSchedule } from './jobs/silence.js';
 import {
   IncidentsController,
   PagesController,
@@ -118,7 +120,12 @@ export async function createApp(
   }
   const modelState = { mode, perDay, name: model?.name ?? null };
   const { notifyUrl, keep } = config;
-  const notifies = notifyUrl !== '';
+  const destination = config.telegram
+    ? telegram(config.telegram)
+    : notifyUrl
+      ? webhook(notifyUrl)
+      : null;
+  const notifies = destination !== null;
   const rejections = new Rejections(clock);
   const reader = new IncidentReader(
     db,
@@ -155,7 +162,7 @@ export async function createApp(
         {
           provide: NotifySchedule,
           useValue: new NotifySchedule(
-            new Notifier(db, clock, notifyUrl),
+            new Notifier(db, clock, destination),
             notifies,
           ),
         },
@@ -170,6 +177,10 @@ export async function createApp(
                 useValue: new ScanSchedule(
                   new Scanner(db, clock, model !== null, notifies),
                 ),
+              },
+              {
+                provide: WatchSchedule,
+                useValue: new WatchSchedule(new Watcher(db, clock, notifies)),
               },
             ]
           : []),

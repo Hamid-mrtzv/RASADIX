@@ -62,6 +62,7 @@ export class Cleaner {
         DELETE FROM audit WHERE at < ${audit} AND id IN
           (SELECT id FROM audit ORDER BY id LIMIT ${batch})`,
     );
+    await db.silence.deleteMany({ where: { endedAt: { lt: audit } } });
     await db.session.deleteMany({
       where: { expiresAt: { lte: this.clock() } },
     });

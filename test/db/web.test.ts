@@ -119,6 +119,7 @@ before(async () => {
       detection: false,
       model: { mode: 'off', apiKey: '', perDay: 20 },
       notifyUrl: '',
+      telegram: null,
       keep: { events: 7, incidents: 30, audits: 90 },
     },
     () => now,
@@ -888,6 +889,7 @@ async function withModel(
       detection,
       model,
       notifyUrl: '',
+      telegram: null,
       keep: { events: 7, incidents: 30, audits: 90 },
     },
     () => now,
@@ -1154,6 +1156,48 @@ test('AT33 the sources page shows waiting work and failed notifications', async 
   const { text } = await viewer.get('/sources');
   assert.match(text, /data-notification="failed"/);
   assert.ok(text.includes('http_500'));
+});
+
+test('AT60 the sources page shows when a collector was silent', async () => {
+  const silence = (from: string, to: string | null, error?: string) =>
+    db.silence.create({
+      data: {
+        sourceId: 'test',
+        startedAt: at(from),
+        endedAt: to && at(to),
+        notification: {
+          create: {
+            payload: {},
+            state: error ? 'failed' : 'sent',
+            error: error ?? null,
+            createdAt: now,
+            dueAt: now,
+          },
+        },
+      },
+    });
+  const empty = await viewer.get('/sources');
+  assert.doesNotMatch(empty.text, /data-silence/);
+  await silence('08:00:00', '08:20:00');
+  await silence('10:20:00', null, 'http_500');
+  const { silences } = (await viewer.json('/v1/status')).body;
+  assert.deepEqual(silences, [
+    {
+      sourceId: 'test',
+      startedAt: '2026-12-01T10:20:00.000Z',
+      endedAt: null,
+    },
+    {
+      sourceId: 'test',
+      startedAt: '2026-12-01T08:00:00.000Z',
+      endedAt: '2026-12-01T08:20:00.000Z',
+    },
+  ]);
+  const { text } = await viewer.get('/sources');
+  assert.match(text, /data-silence="open"[\s\S]*data-silence="over"/);
+  // Its failed message has no incident to link to.
+  assert.match(text, /data-notification="failed"/);
+  assert.doesNotMatch(text, /incidents\/null/);
 });
 
 test('AT33 the status needs a session', async () => {

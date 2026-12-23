@@ -166,7 +166,7 @@ sh ops/restore.sh "$backup" drill >/dev/null || fail "the restore failed"
 sh ops/restore.sh "$backup" drill >/dev/null 2>&1 && fail "an existing database was reused"
 pass "an encrypted backup is restored into a separate database"
 
-drill=$(RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= \
+drill=$(RASADIX_DATABASE=drill DETECTION=off MODEL_MODE=off NOTIFY_URL= TELEGRAM_BOT_TOKEN= \
   docker compose run -d --no-deps app)
 left=
 for _ in 1 2 3 4 5 6 7 8 9 10; do

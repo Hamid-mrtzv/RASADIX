@@ -34,6 +34,7 @@ const app = await createApp({
   detection: true,
   model: { mode: 'fake', apiKey: '', perDay: 20 },
   notifyUrl: '',
+  telegram: null,
   keep: { events: 7, incidents: 30, audits: 90 },
 });
 app.enableShutdownHooks();

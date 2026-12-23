@@ -9,6 +9,8 @@ export interface Config {
   model: { mode: 'off' | 'fake' | 'claude'; apiKey: string; perDay: number };
   /** Where new incidents are announced. Empty means off. May hold a secret. */
   notifyUrl: string;
+  /** Announces to one chat instead. The token is a secret. Without one it is off. */
+  telegram: { token: string; chat: string } | null;
   /** Days until records are deleted. */
   keep: Keep;
 }
@@ -68,6 +70,19 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     );
   }
 
+  const token = env.TELEGRAM_BOT_TOKEN ?? '';
+  const chat = env.TELEGRAM_CHAT_ID ?? '';
+  // The token becomes part of an address, so nothing else may be in it.
+  if (token && !/^\d+:[\w-]+$/.test(token)) {
+    throw new Error('TELEGRAM_BOT_TOKEN must be the token from BotFather');
+  }
+  if (token && !/^(-?\d+|@\w+)$/.test(chat)) {
+    throw new Error('TELEGRAM_CHAT_ID must be a number or an @name');
+  }
+  if (token && notifyUrl) {
+    throw new Error('Set NOTIFY_URL or Telegram, not both');
+  }
+
   const days = (name: string, fallback: number) => {
     const value = Number(env[name] ?? fallback);
     if (!Number.isInteger(value) || value < 1 || value > 3650) {
@@ -87,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     detection: detection === 'on',
     model: { mode, apiKey, perDay },
     notifyUrl,
+    telegram: token ? { token, chat } : null,
     keep,
   };
 }

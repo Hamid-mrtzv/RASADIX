@@ -12,6 +12,7 @@ test('reads the port and database URL', () => {
     detection: true,
     model: { mode: 'off', apiKey: '', perDay: 20 },
     notifyUrl: '',
+    telegram: null,
     keep: { events: 7, incidents: 30, audits: 90 },
   });
 });
@@ -118,5 +119,28 @@ test('records are kept for a whole number of days', () => {
     for (const wrong of ['', '0', '-1', '1.5', 'week']) {
       assert.throws(() => keep({ [name]: wrong }), new RegExp(name));
     }
+  }
+});
+
+test('AT59 Telegram needs a token and a chat, and is the only destination', () => {
+  const token = '123456:made-up_canary';
+  const load = (env: NodeJS.ProcessEnv) => loadConfig({ DATABASE_URL, ...env });
+  const both = { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: '-10042' };
+  assert.deepEqual(load(both).telegram, { token, chat: '-10042' });
+  // Emptying the token is the switch, so a chat that is left must not stop the app.
+  assert.equal(load({ ...both, TELEGRAM_BOT_TOKEN: '' }).telegram, null);
+  for (const [wrong, name] of [
+    [{ TELEGRAM_BOT_TOKEN: token }, /TELEGRAM_CHAT_ID/],
+    // Either would change the address the request goes to.
+    [{ ...both, TELEGRAM_BOT_TOKEN: `${token}/x` }, /TELEGRAM_BOT_TOKEN/],
+    [{ ...both, TELEGRAM_BOT_TOKEN: `${token}\n` }, /TELEGRAM_BOT_TOKEN/],
+    [{ ...both, TELEGRAM_CHAT_ID: 'my canary' }, /TELEGRAM_CHAT_ID/],
+    [{ ...both, NOTIFY_URL: 'https://hooks.test/' }, /NOTIFY_URL/],
+  ] as [NodeJS.ProcessEnv, RegExp][]) {
+    assert.throws(
+      () => load(wrong),
+      (error: Error) =>
+        name.test(error.message) && !/canary/.test(error.message),
+    );
   }
 });

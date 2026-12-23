@@ -89,6 +89,37 @@ test('AT34 recent rows survive beside old ones', async () => {
   assert.equal(await db.event.count(), all - old);
 });
 
+test('AT60 a silence that ended goes after 90 days, with its message', async () => {
+  const silence = (days: number, over: boolean) => {
+    const startedAt = new Date(opened.getTime() + days * DAY);
+    return db.silence.create({
+      data: {
+        sourceId: 'test',
+        startedAt,
+        endedAt: over ? startedAt : null,
+        notification: {
+          create: { payload: {}, createdAt: startedAt, dueAt: startedAt },
+        },
+      },
+    });
+  };
+  await silence(0, true);
+  const recent = await silence(5, true);
+  const open = await silence(0, false);
+  await clean(89);
+  assert.equal(await db.silence.count(), 3);
+  await clean(91);
+  const left = await db.silence.findMany({ orderBy: { id: 'asc' } });
+  assert.deepEqual(
+    left.map(({ id }) => id),
+    [recent.id, open.id],
+  );
+  assert.equal(
+    await db.notification.count({ where: { silenceId: { not: null } } }),
+    2,
+  );
+});
+
 test('expired sessions go, others stay', async () => {
   const user = await db.user.create({
     data: { login: 'cleaned', passwordHash: 'x', role: 'viewer' },

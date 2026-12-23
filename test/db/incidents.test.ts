@@ -546,6 +546,7 @@ test('the app scans by itself unless detection is off', async () => {
         detection,
         model: { mode: 'off', apiKey: '', perDay: 20 },
         notifyUrl: '',
+        telegram: null,
         keep: { events: 7, incidents: 30, audits: 90 },
       },
       () => now,
@@ -654,6 +655,34 @@ test('AT56 closing a down service is suggested once it is ready or off on purpos
     await scanAt('10:50');
     assert.equal(await incidents.suggestsClosing(id), suggested, `${after}`);
   }
+});
+
+test('AT56 AT57 a crash loop that comes and goes is announced once', async () => {
+  const loud = new Scanner(db, () => now, false, true);
+  const times = span(10, 50);
+  // Down for three samples, up for one, over and over.
+  await store(
+    times.map((time, index) =>
+      index % 4 === 3
+        ? state(time, [1, 1, 1])
+        : make('state', time, {
+            ...{ desired: 1, running: 0, ready: 0, reason: 'crash_loop' },
+          }),
+    ),
+  );
+  for (const time of times.slice(5)) {
+    now = due(time);
+    await loud.scan();
+  }
+  const { id } = await only();
+  const said = await db.notification.findMany();
+  assert.deepEqual(
+    said.map(({ incidentId, payload }) => [
+      incidentId,
+      Object(payload).severity,
+    ]),
+    [[id, 'critical']],
+  );
 });
 
 test('AT56 a service that was removed gets no hint and no endless outage', async () => {

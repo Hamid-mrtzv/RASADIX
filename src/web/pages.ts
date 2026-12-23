@@ -375,7 +375,7 @@ const opinion = (about: string, title: string, legend: string) =>
 <label>یادداشت (اختیاری)<textarea name="note" rows="2" maxlength="500"></textarea></label><button>ثبت بازخورد</button>`;
 
 export function sourcesPage(
-  { sources, scans, rejected, notifications, model }: Status,
+  { sources, silences, scans, rejected, notifications, model }: Status,
   viewer: Viewer,
 ): string {
   return layout(
@@ -392,6 +392,15 @@ export function sourcesPage(
 <td>${lastSeenAt ? time(lastSeenAt) : 'هرگز'}</td><td><bdi>${scope.env}</bdi></td><td>${scope.services.includes('*') ? 'همه، با کشف خودکار' : html`<bdi>${scope.services.join(', ')}</bdi>`}</td>
 <td>${scope.kinds.map((kind) => KINDS[kind] ?? kind).join('، ')}</td></tr>`,
     )}</tbody></table></div>
+${
+  silences.length > 0 &&
+  html`<h2>سکوت جمع‌کننده</h2>
+<div class="scroll"><table><thead><tr><th scope="col">جمع‌کننده</th><th scope="col">آخرین خبر پیش از سکوت</th><th scope="col">بازگشت</th></tr></thead>
+<tbody>${silences.map(
+    ({ sourceId, startedAt, endedAt }) =>
+      html`<tr data-silence="${endedAt ? 'over' : 'open'}"><th scope="row"><bdi>${sourceId}</bdi></th><td>${time(startedAt)}</td><td>${endedAt ? time(endedAt) : 'هنوز ساکت است'}</td></tr>`,
+  )}</tbody></table></div>`
+}
 <h2>آخرین ارزیابی</h2>
 ${
   scans.length
@@ -425,7 +434,7 @@ ${
   html`<div class="scroll"><table><thead><tr><th scope="col">رخداد</th><th scope="col">وضعیت</th><th scope="col">تلاش</th><th scope="col">آخرین خطا</th></tr></thead>
 <tbody>${notifications.problems.map(
     ({ incidentId, state, attempts, error }) =>
-      html`<tr data-notification="${state}"><th scope="row"><a href="/incidents/${incidentId}"><bdi>${incidentId.slice(0, 8)}</bdi></a></th><td>${tag(state, DELIVERIES)}</td><td>${number(attempts)}</td><td>${DELIVERY_ERRORS[String(error)] ?? html`<bdi>${error}</bdi>`}</td></tr>`,
+      html`<tr data-notification="${state}"><th scope="row">${incidentId ? html`<a href="/incidents/${incidentId}"><bdi>${incidentId.slice(0, 8)}</bdi></a>` : 'سکوت جمع‌کننده'}</th><td>${tag(state, DELIVERIES)}</td><td>${number(attempts)}</td><td>${DELIVERY_ERRORS[String(error)] ?? html`<bdi>${error}</bdi>`}</td></tr>`,
   )}</tbody></table></div>`
 }
 <h2>مدل</h2>

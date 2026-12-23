@@ -15,6 +15,14 @@ export interface ReportItem {
 }
 
 const NUMBER = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const TIME = new Intl.DateTimeFormat('fa-IR', {
+  dateStyle: 'short',
+  timeStyle: 'medium',
+  timeZone: 'Asia/Tehran',
+});
+
+/** Tehran time to read. */
+export const localTime = (value: Date | string) => TIME.format(new Date(value));
 const count = (value: unknown) => NUMBER.format(Number(value));
 const percent = (value: unknown) => `${count(value)}٪`;
 const rate = (value: unknown) => percent(Number(value) * 100);

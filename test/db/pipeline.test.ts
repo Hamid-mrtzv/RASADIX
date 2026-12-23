@@ -12,6 +12,7 @@ import { Sender } from '../../adapters/sender.js';
 import { createApp } from '../../src/app.js';
 import { createDatabase } from '../../src/database.js';
 import type { Kind } from '../../src/events/event.js';
+import { webhook } from '../../src/jobs/destination.js';
 import { Notifier } from '../../src/jobs/notify.js';
 import { Scanner } from '../../src/jobs/scan.js';
 import { addSource } from '../../src/sources/sources.js';
@@ -52,6 +53,7 @@ test('AT31 AT32 files from proxy, host and database become one announced inciden
       detection: false,
       model: { mode: 'off', apiKey: '', perDay: 20 },
       notifyUrl: '',
+      telegram: null,
       keep: { events: 7, incidents: 30, audits: 90 },
     },
     clock,
@@ -117,7 +119,7 @@ test('AT31 AT32 files from proxy, host and database become one announced inciden
   }
   now = new Date('2026-12-01T10:45:30Z');
   await new Scanner(db, clock, false, true).scan();
-  await new Notifier(db, clock, `http://127.0.0.1:${port}/`).run();
+  await new Notifier(db, clock, webhook(`http://127.0.0.1:${port}/`)).run();
 
   const kinds = await db.event.groupBy({ by: ['kind'], _count: true });
   assert.deepEqual(kinds.map(({ kind, _count }) => [kind, _count]).sort(), [

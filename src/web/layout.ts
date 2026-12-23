@@ -1,11 +1,7 @@
+import { localTime } from '../reports/report.js';
 import { type Html, html } from './html.js';
 import type { User } from './sessions.js';
 
-const TIME = new Intl.DateTimeFormat('fa-IR', {
-  dateStyle: 'short',
-  timeStyle: 'medium',
-  timeZone: 'Asia/Tehran',
-});
 const NUMBER = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
 
 export const number = (value: number) => NUMBER.format(value);
@@ -13,7 +9,7 @@ export const number = (value: number) => NUMBER.format(value);
 /** Tehran time to read. The UTC time stays in the markup. */
 export const time = (value: Date | string) => {
   const utc = new Date(value).toISOString();
-  return html`<time datetime="${utc}" title="${utc}">${TIME.format(new Date(value))}</time>`;
+  return html`<time datetime="${utc}" title="${utc}">${localTime(value)}</time>`;
 };
 
 export interface Viewer {
