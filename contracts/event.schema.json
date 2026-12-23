@@ -405,6 +405,101 @@
         "at",
         "data"
       ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "kind": {
+          "const": "route"
+        },
+        "service": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "env": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "route": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$"
+            },
+            "tls": {
+              "type": "boolean"
+            },
+            "status": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 100,
+              "maximum": 599
+            },
+            "failure": {
+              "enum": [
+                "none",
+                "dns",
+                "refused",
+                "closed",
+                "timeout",
+                "tls",
+                "unknown"
+              ]
+            },
+            "backend": {
+              "enum": [
+                "open",
+                "refused",
+                "timeout",
+                "no_address",
+                "unknown"
+              ]
+            },
+            "port": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "route",
+            "tls",
+            "status",
+            "failure",
+            "backend",
+            "port"
+          ]
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "kind",
+        "service",
+        "env",
+        "at",
+        "data"
+      ]
     }
   ]
 }

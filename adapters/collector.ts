@@ -3,6 +3,7 @@ import { type Event, isEvent } from '../src/events/event.js';
 import { MAX_SERVICES } from '../src/sources/sources.js';
 import type { Snapshot } from './docker.js';
 import type { Memory } from './lifecycle.js';
+import type { Domains, Remembered as Routes } from './routes.js';
 import type { Sender } from './sender.js';
 import { nameOf, stableId } from './target.js';
 
@@ -23,22 +24,28 @@ export interface Remembered {
   /** The last minute that was sampled. */
   minute: number;
   docker: Memory;
+  routes: Routes;
 }
 
 export function remembered(sender: Sender): Remembered {
   sender.state.memory ??= { minute: 0, docker: { runs: {}, exits: [] } };
-  return sender.state.memory as Remembered;
+  const memory = sender.state.memory as Remembered;
+  // Absent in the file of an older version.
+  memory.routes ??= {};
+  return memory;
 }
 
 /** Samples a platform once a minute and hands the events to the sender. */
 export class Collector {
   private nextTry = 0;
+  private checking = false;
 
   constructor(
     private readonly settings: Settings,
     private readonly platform: { read(): Promise<Snapshot> },
     private readonly sender: Sender,
     private readonly clock: () => number = Date.now,
+    private readonly domains?: Pick<Domains, 'samples'>,
   ) {}
 
   /** One round: sample when a new minute began, then send what waits. */
@@ -52,6 +59,7 @@ export class Collector {
         this.sender.push(this.events(snapshot, minute));
         memory.minute = minute;
         this.sender.report('platform', '');
+        void this.check(snapshot, minute);
       } catch (error) {
         // Nothing is sent for this minute, so nothing looks healthy or gone.
         this.nextTry = this.clock() + RETRY;
@@ -62,19 +70,63 @@ export class Collector {
     await this.sender.run();
   }
 
-  private events({ services, exits }: Snapshot, minute: number): Event[] {
-    const { env } = this.settings;
-    const at = iso(minute);
+  /** A silent domain takes many seconds, and nothing else should wait for it. */
+  private async check(snapshot: Snapshot, minute: number) {
+    // Slower than a minute: this one stays without a sample.
+    if (!this.domains || this.checking) return;
+    this.checking = true;
+    try {
+      const { env } = this.settings;
+      const at = iso(minute);
+      const samples = await this.domains.samples(snapshot);
+      const allowed = this.allowed(snapshot);
+      const lost = samples.filter(({ service }) => !allowed.has(service));
+      this.sender.report(
+        'domain services',
+        lost.length
+          ? `${lost.length} domains name a service that is not here`
+          : '',
+      );
+      this.sender.push(
+        this.valid(
+          'domains left out',
+          samples
+            .filter(({ service }) => allowed.has(service))
+            .map(({ service, data }) => ({
+              ...{ v: 1, kind: 'route', service, env, at },
+              id: stableId('rt', env, service, data.route, at),
+              data,
+            })),
+        ),
+      );
+      this.sender.report('domain checks', '');
+    } catch (error) {
+      const { code, message } = Object(error);
+      this.sender.report('domain checks', String(code ?? message));
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  /** The server takes a limited number of services, and one place is for the host. */
+  private allowed({ services, exits }: Snapshot) {
     const all = [...services, ...exits].map(({ service }) => service);
     const names = [...new Set(all)].sort();
-    const allowed = new Set(names.slice(0, MAX_SERVICES - 1));
     this.sender.report(
       'services',
-      names.length > allowed.size
-        ? `only the first ${allowed.size} of ${names.length} are sent`
+      names.length >= MAX_SERVICES
+        ? `only the first ${MAX_SERVICES - 1} of ${names.length} are sent`
         : '',
     );
-    const events = [
+    return new Set([...names.slice(0, MAX_SERVICES - 1), this.settings.host]);
+  }
+
+  private events(snapshot: Snapshot, minute: number): Event[] {
+    const { services, exits } = snapshot;
+    const { env } = this.settings;
+    const at = iso(minute);
+    const allowed = this.allowed(snapshot);
+    return this.valid('events left out', [
       ...services
         .filter(({ service }) => allowed.has(service))
         .map(({ service, state }) => ({
@@ -91,11 +143,14 @@ export class Collector {
           data,
         })),
       ...this.disks(at),
-    ] as Event[];
+    ]);
+  }
+
+  private valid(name: string, events: object[]): Event[] {
     const valid = events.filter((event) => isEvent(event));
     const left = events.length - valid.length;
     this.sender.report(
-      'events left out',
+      name,
       left ? `${left} had a value outside the contract` : '',
     );
     return valid;

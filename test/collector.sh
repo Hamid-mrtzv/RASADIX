@@ -29,7 +29,7 @@ trap '[ $? = 0 ] || echo "FAIL collector test stopped early" >&2; docker rm -fv 
 docker rm -fv "$machine" >/dev/null 2>&1 || true
 
 # Built outside and carried over, so the clean machine downloads nothing.
-images="postgres:18.7-alpine haproxy:3.4.10-alpine"
+images="postgres:18.7-alpine haproxy:3.4.10-alpine traefik:v3.8.0"
 POSTGRES_PASSWORD=unused docker compose -p "$project" --profile docker build -q
 for image in $images; do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
@@ -45,11 +45,52 @@ docker exec "$machine" mkdir -p /srv/rasadix/ops
 docker cp -q compose.yaml "$machine:/srv/rasadix/"
 docker cp -q ops/gate.cfg "$machine:/srv/rasadix/ops/"
 sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" \
-  -e "s|^NOTIFY_URL=.*|NOTIFY_URL=http://receiver:8080/|" .env.example |
+  -e "s|^NOTIFY_URL=.*|NOTIFY_URL=http://receiver:8080/|" \
+  -e "s|^# TRAEFIK_URL=.*|TRAEFIK_URL=http://traefik:8080|" \
+  -e "s|^# PROXY_NETWORK=.*|PROXY_NETWORK=web|" \
+  -e "s|^# PROXY_EXTERNAL=|PROXY_EXTERNAL=|" \
+  -e "s|^# DOMAINS_SKIP=.*|DOMAINS_SKIP=skipped.test|" .env.example |
   docker exec -i "$machine" sh -c 'cat > /srv/rasadix/.env'
 
 # These run before the collector does, so it has to learn about them.
 on run -d --name old --restart always postgres:18.7-alpine sleep 9999 >/dev/null
+# A proxy that was there first, with one domain from a file and the rest from labels.
+# "app" is a stranger on the same network, which must never get the token.
+on network create web >/dev/null
+docker exec -i "$machine" sh -c 'mkdir /srv/routes && cat > /srv/routes/file.yml' <<'FILE'
+http:
+  routers:
+    file: { rule: "Host(`file.test`)", service: file, entryPoints: [web] }
+  services:
+    file: { loadBalancer: { servers: [{ url: "http://good:8080" }] } }
+FILE
+on run -d --name traefik --network web -v /srv/routes:/routes:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.8.0 --api.insecure \
+  --entrypoints.web.address=:80 --providers.file.directory=/routes \
+  --providers.docker.exposedbydefault=false >/dev/null
+# site <name> <port of the domain> [options...]: an app on 8080 with the domain <name>.test.
+site() {
+  name=$1
+  port=$2
+  shift 2
+  on run -d --name "$name" --network web --label "secret=$secret" --label traefik.enable=true \
+    --label "traefik.http.routers.$name.rule=Host(\`$name.test\`)" \
+    --label "traefik.http.services.$name.loadbalancer.server.port=$port" "$@" rasadix-app node -e '
+      const server = () => require("http").createServer((request, response) => {
+        const { method, url, headers } = request;
+        console.log("asked", method, url, headers["user-agent"], headers.authorization ? "TOKEN" : "");
+        response.writeHead(302, { location: "http://good.test/followed" }).end();
+      });
+      // The last two are the ports of the app and the gate.
+      for (const port of [8080, 3100, 2375]) server().listen(port)' >/dev/null
+}
+site good 8080 --no-healthcheck
+site wrongport 9999 --no-healthcheck
+site skipped 8080 --no-healthcheck
+site closing 8080 --no-healthcheck --init
+site sick 8080 --health-cmd 'test ! -e /tmp/sick' --health-interval 1s --health-retries 1
+site stranger 3100 --no-healthcheck --network-alias app --network-alias gate
+
 on compose up -d >/dev/null 2>&1 || fail "docker compose up -d failed"
 until_true 60 "the first samples" sh -c "[ \"\$(docker exec -i -w /srv/rasadix $machine docker compose exec -T db psql -U rasadix -d rasadix -tAc \"SELECT count(*) FROM event WHERE kind = 'disk'\")\" -gt 0 ]"
 pass "AT54 one command starts the app, the gate and the collector with a token"
@@ -113,6 +154,24 @@ sleep 1
 on stop -t 1 stopped >/dev/null
 on kill old >/dev/null
 
+domains() { sql "SELECT DISTINCT ON (payload_json->>'route') service || ' ' || concat_ws(' ', payload_json->>'route', payload_json->>'status', payload_json->>'backend', payload_json->>'port')
+  FROM event WHERE kind = 'route' ORDER BY payload_json->>'route', at DESC"; }
+routed() { [ "$(domains | wc -l)" -ge 6 ]; }
+until_true 200 "a sample of every domain" routed
+shown=$(domains)
+for line in "good good.test 302 open 8080" "good file.test 302 open 8080" \
+  "wrongport wrongport.test 502 refused 9999" "closing closing.test 302 open 8080" \
+  "sick sick.test 302 open 8080"; do
+  echo "$shown" | grep -qx "$line" || fail "expected the domain '$line' in: $shown"
+done
+case $shown in *skipped*) fail "a domain that was left out is checked: $shown" ;; esac
+[ -z "$(on logs skipped 2>&1)" ] || fail "a domain that was left out was contacted"
+on logs good 2>&1 | grep -v "^asked GET / rasadix-check *$" && fail "something else than one plain request arrived"
+pass "AT61 AT62 AT63 domains of labels and files reach their service, and one is left out"
+# From now on Traefik does not know these two any more.
+on exec sick touch /tmp/sick
+on stop -t 1 closing >/dev/null
+
 # Samples are taken once a minute; two of them follow every change above.
 rows() {
   sql "SELECT service || ' ' || concat_ws(' ', coalesce(payload_json->>'desired', '?'), payload_json->>'running', payload_json->>'ready', payload_json->>'reason')
@@ -158,9 +217,16 @@ rules() {
 found() { rules "$1" | grep -q "$2"; }
 until_true 240 "a crashed service is reported" found memory "R6 critical"
 until_true 60 "a killed service is reported" found memory "R8 warning"
+until_true 300 "a wrong port is reported" found wrongport "R9 critical"
+until_true 300 "the forgotten domain of an unhealthy service is reported" found sick "R9 critical"
+cause() { sql "SELECT DISTINCT facts_json->'observed'->>'cause' FROM finding f JOIN incident i ON i.id = f.incident_id
+  WHERE service = '$1' AND rule = 'R9' AND superseded_at IS NULL"; }
+[ "$(cause wrongport)" = refused ] || fail "the wrong port was explained by: $(cause wrongport)"
+[ "$(cause sick)" = not_ready ] || fail "the unhealthy service was explained by: $(cause sick)"
+pass "AT64 a broken domain is found, with the cause that was seen"
 until_true 420 "an unready service is reported" found unhealthy "R7 warning"
 [ "$(rules unhealthy)" = "R7 warning" ] || fail "the unready service has: $(rules unhealthy)"
-[ "$(sql "SELECT string_agg(DISTINCT service, ' ' ORDER BY service) FROM incident")" = "crash memory unhealthy" ] ||
+[ "$(sql "SELECT string_agg(DISTINCT service, ' ' ORDER BY service) FROM incident")" = "crash memory sick unhealthy wrongport" ] ||
   fail "unexpected incidents: $(sql "SELECT service, rule FROM incident JOIN finding f ON f.incident_id = incident.id")"
 until_true 30 "a message for each incident" sh -c "docker exec $machine docker logs receiver 2>&1 | grep -q unhealthy"
 # One message when it opens, one when it becomes critical, however often it restarts.
@@ -185,7 +251,7 @@ statuses() {
 }
 shown=$(statuses)
 for line in "crash broken" "memory broken" "unhealthy broken" "stopped off" "old off" \
-  "finished off" "rasadix-db healthy" "rasadix-app healthy"; do
+  "finished off" "closing off" "good healthy" "wrongport broken" "sick broken" "rasadix-db healthy" "rasadix-app healthy"; do
   echo "$shown" | grep -qx "$line" || fail "expected '$line' on the status page: $shown"
 done
 pass "AT55 the status page tells broken, off and healthy apart"
@@ -224,6 +290,7 @@ until_true 120 "the return of the collector is recorded" silent 0
 pass "AT60 a silent collector is told once, claims no health, and its return is recorded"
 
 token=$(on compose exec -T collector cat /state/token)
+[ -z "$(on logs stranger 2>&1 | grep -v '^asked GET / rasadix-check *$')" ] || fail "a stranger called app was sent something"
 kept=$(on compose exec -T collector cat /state/collector.json)
 stored=$(on compose exec -T db pg_dump -U rasadix rasadix)
 logs=$(on compose logs 2>&1)

@@ -33,9 +33,17 @@ _Avoid_: Proxy, socket proxy
 Everything that runs under one name, however many instances it has.
 _Avoid_: Container, app
 
+**Domain**:
+A name under which a proxy offers a **Service** to visitors. A domain of nobody known belongs to the proxy.
+_Avoid_: Route, host, site, URL
+
+**Backend**:
+The address and port to which the proxy sends the visitors of a **Domain**.
+_Avoid_: Upstream, target
+
 **Event**:
 One sanitized fact from a **Source**: a proxy or database summary for one minute, the state of a **Service** for one minute,
-a disk sample, an exit, or a deploy.
+the answer of a **Domain** for one minute, a disk sample, an exit, or a deploy.
 _Avoid_: Log, message, metric
 
 **Window**:
@@ -52,7 +60,7 @@ _Avoid_: Cursor, offset
 ## Detection
 
 **Rule**:
-A deterministic check, R1 to R8, over the **Events** in a **Window**.
+A deterministic check, R1 to R9, over the **Events** in a **Window**.
 _Avoid_: Detector, alert, heuristic
 
 **Finding**:
@@ -72,7 +80,7 @@ The next investigation step offered to the **Operator**, chosen from an approved
 _Avoid_: Fix, action, remediation
 
 **Severity**:
-Critical when nothing of a **Service** runs (R6), or when connection pressure or missing origin
+Critical when nothing of a **Service** runs (R6), when a **Domain** gives no answer (R9), or when connection pressure or missing origin
 answers come with 20% errors, over five complete minutes and at least 100 requests; otherwise warning.
 _Avoid_: Priority, level
 
@@ -85,6 +93,10 @@ _Avoid_: Health, state (that is what a **Collector** reports)
 A time in which a **Collector** sent nothing for three minutes or more, although the app could receive it.
 Everything it watches is unknown.
 _Avoid_: Outage, downtime
+
+**Cause**:
+What the **Events** show about why a **Domain** gives no answer, or that they do not show it. It says no more than was seen.
+_Avoid_: Root cause, diagnosis
 
 ## Response
 

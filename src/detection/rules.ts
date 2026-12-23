@@ -2,7 +2,7 @@ import type { Event, Kind } from '../events/event.js';
 
 /** Raise the version with every change here: stored findings refer to it. */
 export const THRESHOLDS = {
-  version: 2,
+  version: 3,
   usedPct: 90,
   rejected: 1,
   requests: 100,
@@ -18,6 +18,7 @@ export const THRESHOLDS = {
   notReadyMinutes: 5,
   crashLoopMinutes: 3,
   oomExits: 1,
+  domainMinutes: 3,
 };
 export type Thresholds = typeof THRESHOLDS;
 
@@ -43,7 +44,8 @@ export interface Gap {
     | 'no_recent_deploy'
     | 'deploy_too_recent'
     | 'overlapping_deploys'
-    | 'low_baseline_traffic';
+    | 'low_baseline_traffic'
+    | 'not_checked';
   kind: Kind;
   minutes?: string[];
 }
@@ -419,6 +421,98 @@ export function outOfMemory(input: View): Signal[] {
     }));
 }
 
+const domainSamples = ({ end, current, limits }: View, route: string) => {
+  const { samples, gaps } = perMinute(
+    'route',
+    ofKind(current, 'route').filter(({ data }) => data.route === route),
+    end - limits.domainMinutes * MINUTE,
+    end,
+  );
+  if (samples.some(({ data }) => data.failure === 'unknown')) {
+    gaps.push({ reason: 'not_checked', kind: 'route' });
+  }
+  return { samples, gaps };
+};
+
+const domainsOf = ({ current }: View) => [
+  ...new Set(ofKind(current, 'route').map(({ data }) => data.route)),
+];
+
+/**
+ * What only a proxy or a failed connection says. Any other answer is the app's own
+ * business. A proxy forgets the domain of a service that is not ready, and says 404.
+ */
+const fails = ({ data: { status, failure, backend } }: Of<'route'>) =>
+  status === null
+    ? failure !== 'unknown'
+    : [502, 503, 504].includes(status) ||
+      (status === 404 && backend === 'no_address');
+
+/** Whether every domain of a service answered in each of the last minutes. */
+export function domainAnswers(input: View): 'all' | 'missing' | 'failing' {
+  const domains = domainsOf(input).map((route) => domainSamples(input, route));
+  if (domains.some(({ gaps }) => gaps.length)) return 'missing';
+  return domains.some(({ samples }) => samples.some(fails)) ? 'failing' : 'all';
+}
+
+/** R9: a domain that gives its visitors no answer of the app. */
+export function domainDown(input: View): Signal[] {
+  const { domainMinutes } = input.limits;
+  const states = stateSamples(input, domainMinutes).samples;
+  // Somebody stopped the service, so its domain has to fail.
+  if (states.at(-1)?.data.desired === 0) return [];
+  return domainsOf(input).flatMap((resource) => {
+    const { samples, gaps } = domainSamples(input, resource);
+    const last = samples.at(-1);
+    if (!last || gaps.length || !samples.every(fails)) return [];
+    const { status, failure, port, tls } = last.data;
+    const { cause, shownByState } = causeOf(samples, states);
+    return [
+      {
+        resource,
+        facts: {
+          observed: {
+            status: status ?? 0,
+            failure,
+            cause,
+            port: port ?? 0,
+            tls: Number(tls),
+            minutes: samples.length,
+          },
+          limits: { domainMinutes },
+        },
+        evidence: shownByState ? [...samples, ...states] : samples,
+      },
+    ];
+  });
+}
+
+/** The first line that the samples show. None of them proves more than it says. */
+function causeOf(routes: Of<'route'>[], states: Of<'state'>[]) {
+  const failure = routes.at(-1)?.data.failure;
+  const state = states.at(-1)?.data;
+  const [backend, ...others] = new Set(routes.map(({ data }) => data.backend));
+  const from = (cause: string, shownByState = false) => ({
+    cause,
+    shownByState,
+  });
+  if (failure === 'dns') return from('dns');
+  if (state && states.every(({ data }) => data.running === 0)) {
+    return from('off', true);
+  }
+  if (states.some(({ data }) => data.reason === 'crash_loop')) {
+    return from('crash_loop', true);
+  }
+  if (state && (state.ready === 0 || state.ready < Number(state.desired))) {
+    return from('not_ready', true);
+  }
+  if (failure === 'refused') return from('proxy');
+  if (failure === 'tls') return from('tls');
+  // It changed from minute to minute, so no single one explains all of them.
+  if (!backend || others.length) return from('unknown');
+  return from(backend, backend === 'refused' && states.length > 0);
+}
+
 /** For each rule, what is absent before "no signal" may be read as "clear". */
 export const GAPS = {
   R1: (input: View) => currentSamples(input, 'db').gaps,
@@ -446,6 +540,7 @@ export const GAPS = {
   R6: (input: View) => stateSamples(input, input.limits.downMinutes).gaps,
   R7: (input: View) => notReadySamples(input).gaps,
   R8: (): Gap[] => [{ reason: 'no_heartbeat', kind: 'exit' }],
+  R9: (input: View, route: string) => domainSamples(input, route).gaps,
 };
 
 const groups = <T>(items: T[], key: (item: T) => string): [string, T[]][] => [

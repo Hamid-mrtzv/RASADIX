@@ -47,6 +47,15 @@ const samples = [
   },
   {
     ...proxy,
+    id: 'f',
+    kind: 'route',
+    data: {
+      ...{ route: 'a.example.com', tls: true, status: 502, failure: 'none' },
+      ...{ backend: 'refused', port: 3000 },
+    },
+  },
+  {
+    ...proxy,
     id: 'e',
     kind: 'deploy',
     data: { release: 'r-1', status: 'success' },
@@ -55,7 +64,7 @@ const samples = [
 const allKinds = {
   env: 'stage',
   services: ['orders'],
-  kinds: ['proxy', 'db', 'exit', 'disk', 'deploy'],
+  kinds: ['proxy', 'db', 'exit', 'disk', 'deploy', 'route'],
 };
 
 const sendRaw = (body: string, bearer = token) =>
@@ -199,7 +208,7 @@ test('AT07 unknown, rotated and disabled tokens are refused', async () => {
   await expectError(send(proxy, fresh), 401, 'unauthorized');
 });
 
-test('AT08 all five kinds are stored and the source is marked as seen', async () => {
+test('AT08 every kind of event is stored and the source is marked as seen', async () => {
   for (const sample of samples) {
     const { status, body } = await send(sample);
     assert.deepEqual(
@@ -274,6 +283,27 @@ test('AT09 reusing an ID for other content is a conflict', async () => {
   const changed = { ...proxy, data: { ...proxy.data, total: 101 } };
   await expectError(send(changed), 409, 'id_conflict');
   assert.deepEqual((await db.event.findFirst())?.payload, proxy.data);
+});
+
+test('AT62 each domain has its own sample of a minute', async () => {
+  const route = samples.find(({ kind }) => kind === 'route');
+  const about = (id: string, change: object) => ({
+    ...route,
+    id,
+    data: { ...route?.data, ...change },
+  });
+  assert.equal((await send(about('a', {}))).status, 202);
+  assert.equal(
+    (await send(about('b', { route: 'b.example.com' }))).status,
+    202,
+  );
+  await expectError(send(about('c', { status: 200 })), 409, 'slot_conflict');
+  const silent = { route: 'c.example.com', failure: 'dns' };
+  await expectError(send(about('d', silent)), 422, 'inconsistent_counts');
+  assert.equal(
+    (await send(about('e', { ...silent, status: null }))).status,
+    202,
+  );
 });
 
 test('AT09 one minute cannot be counted twice, even by another source', async () => {

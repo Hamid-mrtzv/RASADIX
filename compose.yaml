@@ -46,7 +46,10 @@ services:
       INCIDENT_TTL_DAYS: ${INCIDENT_TTL_DAYS:-30}
       AUDIT_TTL_DAYS: ${AUDIT_TTL_DAYS:-90}
     ports: ["127.0.0.1:${RASADIX_PORT:-3100}:3100"]
-    networks: [private, public]
+    networks:
+      private: {}
+      # The collector may share a network with containers of others, also called "app".
+      public: { aliases: [rasadix-app] }
     depends_on:
       migrate: { condition: service_completed_successfully }
     cap_drop: [ALL]
@@ -63,7 +66,8 @@ services:
     volumes:
       - ./ops/gate.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
-    networks: [gate]
+    networks:
+      gate: { aliases: [rasadix-gate] }
     healthcheck:
       test:
         [
@@ -112,10 +116,15 @@ services:
     init: true
     command: ["node", "dist/adapters/collect.js"]
     environment:
-      RASADIX_URL: http://app:3100/v1/events
+      RASADIX_URL: http://rasadix-app:3100/v1/events
+      DOCKER_URL: http://rasadix-gate:2375
       MONITORED_ENV: ${MONITORED_ENV:-production}
+      TRAEFIK_URL: ${TRAEFIK_URL:-}
+      DOMAINS: ${DOMAINS:-}
+      DOMAINS_SKIP: ${DOMAINS_SKIP:-}
     volumes: ["collector-state:/state"]
-    networks: [gate, public]
+    # Only the collector joins the network of the proxy. It listens on nothing there.
+    networks: [gate, public, proxy]
     depends_on:
       gate: { condition: service_started }
       app: { condition: service_started }
@@ -137,6 +146,10 @@ networks:
   private: { internal: true }
   public: {}
   gate: { internal: true }
+  # An empty one, unless .env names the network of an existing proxy.
+  proxy:
+    name: ${PROXY_NETWORK:-rasadix_proxy}
+    external: ${PROXY_EXTERNAL:-false}
 
 volumes:
   db-data: {}

@@ -7,7 +7,7 @@
     "items": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 8,
+      "maxItems": 9,
       "uniqueItems": true,
       "items": {
         "oneOf": [
@@ -242,6 +242,36 @@
                 "enum": [
                   "MEMORY_LIMIT",
                   "MEMORY_EVENTS"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "evidence",
+              "check"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rule": {
+                "const": "R9"
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^E[1-9][0-9]{0,3}$"
+                }
+              },
+              "check": {
+                "enum": [
+                  "ROUTE_HEALTH",
+                  "BACKEND_READINESS"
                 ]
               }
             },

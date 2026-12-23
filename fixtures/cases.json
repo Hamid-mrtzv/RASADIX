@@ -4199,5 +4199,1912 @@
         }
       }
     ]
+  },
+  {
+    "case": "C43",
+    "description": "A domain fails because nothing of the service runs",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R6",
+      "R9"
+    ],
+    "expectedCause": "off",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C44",
+    "description": "A domain fails because the service restarts again and again",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7",
+      "R9"
+    ],
+    "expectedCause": "crash_loop",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "crash_loop",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C45",
+    "description": "The proxy forgets the domain of an unhealthy service and answers 404",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "not_ready",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 404,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 404,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 404,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C46",
+    "description": "The service is ready and nothing listens on the port of the domain",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "refused",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C47",
+    "description": "The proxy has no address for the domain",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "no_address",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C48",
+    "description": "The address behind the domain stays silent",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "timeout",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 504,
+          "failure": "none",
+          "backend": "timeout",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 504,
+          "failure": "none",
+          "backend": "timeout",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 504,
+          "failure": "none",
+          "backend": "timeout",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C49",
+    "description": "The connection works and the domain still fails",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "open",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C50",
+    "description": "Nothing is known about the address behind the domain",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "unknown",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C51",
+    "description": "The name of the domain does not exist",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "dns",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "dns",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "dns",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "dns",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C52",
+    "description": "The certificate of the domain is not accepted",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "tls",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C53",
+    "description": "The proxy itself refuses the connection",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "proxy",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "refused",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "refused",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "refused",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C54",
+    "description": "The address behind the domain works every other minute",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "unknown",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C55",
+    "description": "A domain fails for two minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C56",
+    "description": "A domain fails with one minute missing in between",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-41",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C57",
+    "description": "The app itself answers 404 and 500",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 404,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 500,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 404,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C58",
+    "description": "A domain of a service that was stopped on purpose",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 0,
+          "running": 0,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "unknown",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C59",
+    "description": "The check of a domain could not be made",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "unknown",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "unknown",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "unknown",
+          "backend": "open",
+          "port": 3000
+        }
+      }
+    ]
+  },
+  {
+    "case": "C60",
+    "description": "One of two domains fails",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "refused",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-admin-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "admin.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 9000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-admin-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "admin.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 9000
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-admin-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "admin.example.com",
+          "tls": true,
+          "status": 502,
+          "failure": "none",
+          "backend": "refused",
+          "port": 9000
+        }
+      }
+    ]
   }
 ]

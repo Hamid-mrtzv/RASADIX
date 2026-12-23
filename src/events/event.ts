@@ -9,6 +9,7 @@ export const KINDS = [
   'disk',
   'deploy',
   'state',
+  'route',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -37,6 +38,24 @@ type Data = {
     ready: number;
     reason: 'none' | 'crash_loop' | 'unhealthy' | 'unknown';
     app: 'postgres' | 'mysql' | 'redis' | 'mongodb' | 'proxy' | 'other';
+  };
+  /** One request to one domain, filed under the service behind it. */
+  route: {
+    route: string;
+    tls: boolean;
+    /** Null when there was no answer. Then `failure` says why, or `unknown`. */
+    status: number | null;
+    failure:
+      | 'none'
+      | 'dns'
+      | 'refused'
+      | 'closed'
+      | 'timeout'
+      | 'tls'
+      | 'unknown';
+    /** Whether the address the proxy forwards to accepts connections. */
+    backend: 'open' | 'refused' | 'timeout' | 'no_address' | 'unknown';
+    port: number | null;
   };
 };
 
@@ -85,15 +104,25 @@ export function checkMeaning(event: Event, now: Date): string | null {
   if (event.kind === 'state' && event.data.ready > event.data.running) {
     return 'inconsistent_counts';
   }
+  if (event.kind === 'route') {
+    const { status, failure } = event.data;
+    if ((status === null) !== (failure !== 'none'))
+      return 'inconsistent_counts';
+  }
   return null;
 }
 
 /** One sample per minute may exist per slot, whoever sends it. */
 export function slotKey(event: Event): string | null {
   if (!isSample(event)) return null;
-  const mount = event.kind === 'disk' ? event.data.mount : '';
+  const part =
+    event.kind === 'disk'
+      ? event.data.mount
+      : event.kind === 'route'
+        ? event.data.route
+        : '';
   // Names cannot contain "/", so the parts never run together.
-  return [event.env, event.service, event.kind, mount, event.at].join('/');
+  return [event.env, event.service, event.kind, part, event.at].join('/');
 }
 
 /** Equal for equal content, whatever the key order was. */

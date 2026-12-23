@@ -12,6 +12,7 @@ import { Rejections } from '../events/rejections.js';
 import { type Item, startOfDay } from '../explanation/contract.js';
 import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { commandsFor } from '../reports/commands.js';
 import { describe, describeCheck, describeUnknown } from '../reports/report.js';
 import {
   discovers,
@@ -26,8 +27,13 @@ import { overview } from './overview.js';
 const MINUTE = 60_000;
 const PAGE = 25;
 const STATES = ['open', 'acknowledged', 'closed'];
-/** These arrive every minute. Exits and deploys come only when they happen. */
+/**
+ * A source that may send these and does not is stale. Domains are left out, because
+ * a host may have none.
+ */
 const REGULAR: string[] = ['proxy', 'db', 'disk', 'state'] satisfies Kind[];
+/** These describe a whole minute. */
+const SAMPLES: string[] = [...REGULAR, 'route' satisfies Kind];
 const HISTORY = 200;
 const WAITING = { state: { in: ['queued', 'running'] } };
 
@@ -49,7 +55,7 @@ const toEvidence = ({
   const { source, kind, at, receivedAt, data } =
     snapshot as unknown as Snapshot;
   // A sample describes a whole minute, so its delay starts when that minute ends.
-  const complete = Date.parse(at) + (REGULAR.includes(kind) ? MINUTE : 0);
+  const complete = Date.parse(at) + (SAMPLES.includes(kind) ? MINUTE : 0);
   // A collector looks once within the minute, so its sample may arrive before the end.
   const delaySeconds = Math.max(
     0,
@@ -344,7 +350,10 @@ export class IncidentReader {
       suggestsClosing: await this.incidents.suggestsClosing(id),
       report: {
         mode: explanation?.state === 'accepted' ? 'model' : 'rules',
-        items: findings.map(describe),
+        items: findings.map((finding) => ({
+          ...describe(finding),
+          commands: commandsFor(finding, service),
+        })),
         unknown:
           scan && incident.state !== 'closed'
             ? await this.unknown({ env, service }, scan.watermark, findings)
@@ -546,6 +555,9 @@ export class IncidentReader {
     const mounts = events.flatMap((event) =>
       event.kind === 'disk' ? [event.data.mount] : [],
     );
+    const domains = events.flatMap((event) =>
+      event.kind === 'route' ? [event.data.route] : [],
+    );
     const watched = events.some(({ kind }) => kind === 'state');
     const reported = (rule: Rule) =>
       findings.filter((it) => it.rule === rule).map((it) => it.resource);
@@ -559,6 +571,7 @@ export class IncidentReader {
       R6: watched ? [scope.service] : reported('R6'),
       R7: watched ? [scope.service] : reported('R7'),
       R8: reported('R8'),
+      R9: [...new Set([...domains, ...reported('R9')])].sort(),
     };
     return (Object.keys(questions) as Rule[]).flatMap((rule) =>
       questions[rule].flatMap((resource) => {

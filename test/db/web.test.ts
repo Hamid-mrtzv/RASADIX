@@ -477,6 +477,25 @@ test('AT22 the report explains C01 without a model', async () => {
   assert.doesNotMatch(text, /(src|href|action)="(https?:)?\/\//);
 });
 
+test('AT64 AT66 a broken domain shows its cause and commands to paste', async () => {
+  const { id } = await replay('C46', 'shop-web');
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.equal(body.severity, 'critical');
+  const [item] = body.report.items;
+  assert.deepEqual([item.rule, item.resource], ['R9', 'shop.example.com']);
+  assert.equal(body.findings[0].evidence[0].delaySeconds, 5);
+  const { text } = await viewer.get(`/incidents/${id}`);
+  for (const part of [
+    'روی پورت ۳۰۰۰',
+    'https://shop.example.com/',
+    'name=^shop-web(',
+    'RASADIX آن‌ها را اجرا نمی‌کند',
+    'مقصد: <bdi>اتصال رد شد',
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+});
+
 test('AT22 missing data is named on the page', async () => {
   const { id } = await replay('C01');
   await db.event.deleteMany({ where: { at: at('10:33:00') } });
@@ -1255,7 +1274,7 @@ test('AT55 the status page says what is broken, unknown, off and healthy', async
   assert.ok(text.includes('معلوم نیست باید در حال اجرا باشد یا نه'));
   // Healthy is only as good as what was looked at, so the page says what that is.
   assert.match(text, /چه چیزی بررسی می‌شود/);
-  assert.match(text, /دامنه‌ها[^<]*بررسی نمی‌شوند/);
+  assert.match(text, /دامنه‌ای که جمع‌کننده نمی‌شناسد بررسی نمی‌شود/);
   assert.doesNotMatch(text, /role="alert"/);
 
   const { body } = await viewer.json('/v1/status/services');

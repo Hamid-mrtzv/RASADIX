@@ -1,0 +1,494 @@
+{
+ "about": "Recorded from Traefik 3.8.0 and Docker 29, set up the way Dokploy does: a Swarm service with a file route, and Compose services with labels. shop-sick is unhealthy, so Traefik does not list it. Names are invented.",
+ "routers": [
+  {
+   "entryPoints": [
+    "traefik"
+   ],
+   "service": "api@internal",
+   "rule": "PathPrefix(`/api`)",
+   "ruleSyntax": "default",
+   "priority": 9223372036854775806,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "traefik"
+   ],
+   "name": "api@internal",
+   "provider": "internal",
+   "priorityStr": "9223372036854775806"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "middlewares": [
+    "redirect-to-https@file"
+   ],
+   "service": "app-service-1",
+   "rule": "Host(`app.test`)",
+   "priority": 16,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "app-router-1@file",
+   "provider": "file",
+   "priorityStr": "16"
+  },
+  {
+   "entryPoints": [
+    "websecure"
+   ],
+   "service": "app-service-1",
+   "rule": "Host(`app.test`)",
+   "priority": 16,
+   "tls": {
+    "options": "default"
+   },
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "websecure"
+   ],
+   "name": "app-router-websecure-1@file",
+   "provider": "file",
+   "priorityStr": "16"
+  },
+  {
+   "entryPoints": [
+    "traefik"
+   ],
+   "middlewares": [
+    "dashboard_redirect@internal",
+    "dashboard_stripprefix@internal"
+   ],
+   "service": "dashboard@internal",
+   "rule": "PathPrefix(`/`)",
+   "ruleSyntax": "default",
+   "priority": 9223372036854775805,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "traefik"
+   ],
+   "name": "dashboard@internal",
+   "provider": "internal",
+   "priorityStr": "9223372036854775805"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "service": "empty-service",
+   "rule": "Host(`empty.test`)",
+   "priority": 18,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "empty-router@file",
+   "provider": "file",
+   "priorityStr": "18"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "service": "app-service-1",
+   "rule": "Host(`app.test`) && PathPrefix(`/api`)",
+   "priority": 38,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "path-router@file",
+   "provider": "file",
+   "priorityStr": "38"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "service": "shop-port-web",
+   "rule": "Host(`port.test`)",
+   "priority": 17,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "shop-port-web@docker",
+   "provider": "docker",
+   "priorityStr": "17"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "service": "shop-web-web",
+   "rule": "Host(`web.test`)",
+   "priority": 16,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "shop-web-web@docker",
+   "provider": "docker",
+   "priorityStr": "16"
+  },
+  {
+   "entryPoints": [
+    "web"
+   ],
+   "service": "wrong-service",
+   "rule": "Host(`wrong.test`)",
+   "priority": 18,
+   "observability": {
+    "accessLogs": true,
+    "metrics": true,
+    "tracing": true,
+    "traceVerbosity": "minimal"
+   },
+   "status": "enabled",
+   "using": [
+    "web"
+   ],
+   "name": "wrong-router@file",
+   "provider": "file",
+   "priorityStr": "18"
+  }
+ ],
+ "services": [
+  {
+   "name": "api@internal",
+   "provider": "internal",
+   "status": "enabled"
+  },
+  {
+   "name": "app-service-1@file",
+   "provider": "file",
+   "status": "enabled",
+   "type": "loadbalancer",
+   "loadBalancer": {
+    "servers": [
+     {
+      "url": "http://app:80"
+     }
+    ],
+    "strategy": "wrr",
+    "passHostHeader": true,
+    "responseForwarding": {
+     "flushInterval": "100ms"
+    }
+   },
+   "serverStatus": {
+    "http://app:80": "UP"
+   }
+  },
+  {
+   "name": "dashboard@internal",
+   "provider": "internal",
+   "status": "enabled"
+  },
+  {
+   "name": "empty-service@file",
+   "provider": "file",
+   "status": "enabled",
+   "type": "loadbalancer",
+   "loadBalancer": {
+    "strategy": "wrr",
+    "passHostHeader": true,
+    "responseForwarding": {
+     "flushInterval": "100ms"
+    }
+   }
+  },
+  {
+   "name": "noop@internal",
+   "provider": "internal",
+   "status": "enabled"
+  },
+  {
+   "name": "shop-port-web@docker",
+   "provider": "docker",
+   "status": "enabled",
+   "type": "loadbalancer",
+   "loadBalancer": {
+    "servers": [
+     {
+      "url": "http://10.0.1.9:80"
+     }
+    ],
+    "strategy": "wrr",
+    "passHostHeader": true,
+    "responseForwarding": {
+     "flushInterval": "100ms"
+    }
+   },
+   "serverStatus": {
+    "http://10.0.1.9:80": "UP"
+   }
+  },
+  {
+   "name": "shop-web-web@docker",
+   "provider": "docker",
+   "status": "enabled",
+   "type": "loadbalancer",
+   "loadBalancer": {
+    "servers": [
+     {
+      "url": "http://10.0.1.6:80"
+     }
+    ],
+    "strategy": "wrr",
+    "passHostHeader": true,
+    "responseForwarding": {
+     "flushInterval": "100ms"
+    }
+   },
+   "serverStatus": {
+    "http://10.0.1.6:80": "UP"
+   }
+  },
+  {
+   "name": "wrong-service@file",
+   "provider": "file",
+   "status": "enabled",
+   "type": "loadbalancer",
+   "loadBalancer": {
+    "servers": [
+     {
+      "url": "http://app:3000"
+     }
+    ],
+    "strategy": "wrr",
+    "passHostHeader": true,
+    "responseForwarding": {
+     "flushInterval": "100ms"
+    }
+   },
+   "serverStatus": {
+    "http://app:3000": "UP"
+   }
+  }
+ ],
+ "entrypoints": [
+  {
+   "name": "traefik",
+   "address": ":8080"
+  },
+  {
+   "name": "web",
+   "address": ":80"
+  },
+  {
+   "name": "websecure",
+   "address": ":443"
+  }
+ ],
+ "containers": [
+  {
+   "Id": "c6926778e12a7b27c70a6147bab833f9b4ba21ef8032fcb43d3fd91ff392979f",
+   "Names": [
+    "/far"
+   ],
+   "Image": "traefik/whoami:v1.11",
+   "Created": 1798026196,
+   "State": "running",
+   "Status": "Up 16 seconds",
+   "Labels": {
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "other": {
+      "IPAddress": "172.20.0.2"
+     }
+    }
+   }
+  },
+  {
+   "Id": "3671f7638e609a130c71a24b7ee0214ad6fb64e9f8f7b45ef378d616d3692413",
+   "Names": [
+    "/shop-port-1"
+   ],
+   "Image": "traefik/whoami:v1.11",
+   "Created": 1798026154,
+   "State": "running",
+   "Status": "Up 57 seconds",
+   "Labels": {
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.service": "port",
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": "10.0.1.9"
+     }
+    }
+   }
+  },
+  {
+   "Id": "4f9547067a58f71fe4b3d807743a69677547c87227b3025e620518c4a6d0021f",
+   "Names": [
+    "/shop-sick-1"
+   ],
+   "Image": "postgres:18.7-alpine",
+   "Created": 1798026154,
+   "State": "running",
+   "Status": "Up 57 seconds (unhealthy)",
+   "Labels": {
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.service": "sick",
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": "10.0.1.8"
+     }
+    }
+   }
+  },
+  {
+   "Id": "6db516908fd65958b2a91403b2d5095ac3dfad1320b0054e068a7a0049e14199",
+   "Names": [
+    "/shop-crash-1"
+   ],
+   "Image": "postgres:18.7-alpine",
+   "Created": 1798026154,
+   "State": "restarting",
+   "Status": "Restarting (3) 11 seconds ago",
+   "Labels": {
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.service": "crash",
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": ""
+     }
+    }
+   }
+  },
+  {
+   "Id": "425c7ef98347e7115384d05966a09b0b1704cd155e05e99c6c218aeebb53cea3",
+   "Names": [
+    "/shop-web-1"
+   ],
+   "Image": "traefik/whoami:v1.11",
+   "Created": 1798026153,
+   "State": "running",
+   "Status": "Up 58 seconds",
+   "Labels": {
+    "com.docker.compose.oneoff": "False",
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.service": "web",
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": "10.0.1.6"
+     }
+    }
+   }
+  },
+  {
+   "Id": "bef71bc265961370815a8b64fe8da7a4cd5b9830fc143db6a8047fa811241dbb",
+   "Names": [
+    "/app.1.next0rfha2avjot3vj843mdzi"
+   ],
+   "Image": "traefik/whoami:v1.11@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab",
+   "Created": 1798026148,
+   "State": "running",
+   "Status": "Up About a minute",
+   "Labels": {
+    "com.docker.swarm.node.id": "lsxikq0fs9zuxmv2km6x4c1k3",
+    "com.docker.swarm.service.id": "nsycml4mp8w0d203cqsbysulj",
+    "com.docker.swarm.service.name": "app",
+    "com.docker.swarm.task": "",
+    "com.docker.swarm.task.id": "next0rfha2avjot3vj843mdzi",
+    "com.docker.swarm.task.name": "app.1.next0rfha2avjot3vj843mdzi",
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": "10.0.1.5"
+     }
+    }
+   }
+  },
+  {
+   "Id": "04a0c80e2583dd0ea510aa2143aef9fc22ae8b8e43a9262ef93c6c3bd4b72659",
+   "Names": [
+    "/dokploy-traefik"
+   ],
+   "Image": "traefik:v3.8.0",
+   "Created": 1798026145,
+   "State": "running",
+   "Status": "Up About a minute",
+   "Labels": {
+    "secret": "CANARY"
+   },
+   "NetworkSettings": {
+    "Networks": {
+     "dokploy-network": {
+      "IPAddress": "10.0.1.2"
+     }
+    }
+   }
+  }
+ ]
+}

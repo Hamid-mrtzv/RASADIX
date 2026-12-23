@@ -98,3 +98,22 @@ test('html escapes every value except finished markup', () => {
     '<p title="&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;">&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;<b>1</b></p>',
   );
 });
+
+test('AT64 a broken domain is told with its cause, and with what stays unknown', () => {
+  const told = (name: string) => report(name).find(({ rule }) => rule === 'R9');
+  assert.equal(
+    told('C46')?.observed,
+    'دامنهٔ shop.example.com در ۳ بررسی پیاپی، هر دقیقه یکی، پاسخی از برنامه نداده است. در آخرین بررسی کد ۵۰۲ برگشته است.',
+  );
+  // A port has no thousands separator, and a wrong port is a guess, not a fact.
+  assert.match(told('C46')?.caution ?? '', /روی پورت ۳۰۰۰ .*شاید.*معلوم نیست/);
+  assert.match(told('C51')?.observed ?? '', /نام دامنه پیدا نشده است/);
+  const cautions = cases
+    .flatMap(({ case: name }) => told(name) ?? [])
+    .map(({ caution }) => caution);
+  // Eleven causes, and "refused" twice, each with its own port.
+  assert.equal(new Set(cautions).size, 12);
+  for (const name of ['C43', 'C44', 'C45', 'C46', 'C48', 'C49', 'C50', 'C52']) {
+    assert.match(told(name)?.caution ?? '', /معلوم نیست/, name);
+  }
+});

@@ -24,6 +24,9 @@ const TIME = new Intl.DateTimeFormat('fa-IR', {
 /** Tehran time to read. */
 export const localTime = (value: Date | string) => TIME.format(new Date(value));
 const count = (value: unknown) => NUMBER.format(Number(value));
+/** A port or a status code is a name, not an amount. */
+const plain = (value: unknown) =>
+  Number(value).toLocaleString('fa-IR', { useGrouping: false });
 const percent = (value: unknown) => `${count(value)}٪`;
 const rate = (value: unknown) => percent(Number(value) * 100);
 const list = (value: unknown, format: (item: unknown) => string) =>
@@ -39,12 +42,82 @@ const TITLES: Record<Rule, string> = {
   R6: 'خاموش بودن سرویس',
   R7: 'آماده نبودن سرویس',
   R8: 'توقف از کمبود حافظه',
+  R9: 'پاسخ ندادن دامنه',
 };
 
 /** What the last sample adds to "not ready". */
 const NOT_READY: Record<string, string> = {
   crash_loop: ' و پیاپی از نو راه می‌افتد',
   unhealthy: ' و بررسی سلامت آن ناموفق است',
+};
+
+/** How the last check of a domain ended, when no answer came. */
+const FAILURES: Record<string, string> = {
+  dns: 'نام دامنه پیدا نشده است',
+  refused: 'اتصال پذیرفته نشده است',
+  closed: 'اتصال پیش از رسیدن پاسخ بسته شده است',
+  timeout: 'در مهلت تعیین‌شده پاسخی نرسیده است',
+  tls: 'ارتباط امن برقرار نشده است',
+};
+
+/** What the samples show about the cause, and what to look at. Never more than that. */
+const CAUSES: Record<
+  string,
+  (port: string) => { shows: string; next: string }
+> = {
+  off: () => ({
+    shows:
+      'هیچ نمونه‌ای از سرویس اجرا نمی‌شود، پس کسی نیست که پاسخ بدهد. علت خاموشی معلوم نیست.',
+    next: 'کد خروج و آخرین لاگ پیش از توقف را ببینید.',
+  }),
+  crash_loop: () => ({
+    shows:
+      'سرویس پیاپی از نو راه می‌افتد و بالا نمی‌ماند. علت آن از این داده معلوم نیست.',
+    next: 'آخرین لاگ پیش از هر توقف را ببینید.',
+  }),
+  not_ready: () => ({
+    shows:
+      'سرویس اجرا می‌شود، ولی همهٔ نمونه‌های آن آماده نیستند. علت آماده نشدن معلوم نیست.',
+    next: 'نتیجهٔ بررسی سلامت و لاگ نمونه‌ای را که آماده نیست ببینید.',
+  }),
+  refused: (port) => ({
+    // Without one shared port the number is 0.
+    shows: `روی پورت ${port === plain(0) ? 'تنظیم‌شدهٔ' : port} سرویس چیزی گوش نمی‌دهد. شاید پورت دامنه نادرست تنظیم شده باشد، یا برنامه فقط روی نشانی داخلی خودش گوش بدهد؛ کدام‌یک، از این داده معلوم نیست.`,
+    next: 'پورت تنظیم‌شده برای دامنه را با پورت و نشانی‌ای که برنامه در لاگ خود می‌نویسد مقایسه کنید.',
+  }),
+  no_address: () => ({
+    shows: 'پراکسی برای این دامنه هیچ مقصدی ندارد.',
+    next: 'تنظیم دامنه، شبکهٔ مشترک سرویس با پراکسی و سلامت سرویس را بررسی کنید.',
+  }),
+  timeout: () => ({
+    shows: 'اتصال به مقصد بی‌پاسخ مانده است. علت آن معلوم نیست.',
+    next: 'شبکهٔ میان پراکسی و سرویس و دیوار آتش را بررسی کنید.',
+  }),
+  open: () => ({
+    shows:
+      'اتصال به مقصد برقرار می‌شود. پس خطا از خود برنامه یا از مهلت پراکسی می‌آید؛ کدام‌یک، معلوم نیست.',
+    next: 'لاگ برنامه را در زمان همین بررسی‌ها ببینید و زمان پاسخ آن را با مهلت پراکسی مقایسه کنید.',
+  }),
+  dns: () => ({
+    shows:
+      'این نام از روی این سرور پیدا نمی‌شود. اینکه در جای دیگر هم پیدا نشود، بررسی نشده است.',
+    next: 'رکورد نام دامنه و تاریخ انقضای آن را بررسی کنید.',
+  }),
+  tls: () => ({
+    shows:
+      'گواهی یا ارتباط امن این دامنه پذیرفته نشده است. اینکه گواهی منقضی است یا برای نام دیگری است، از این داده معلوم نیست.',
+    next: 'گواهی دامنه و لاگ صدور آن در پراکسی را بررسی کنید.',
+  }),
+  proxy: () => ({
+    shows:
+      'خود پراکسی اتصال را نپذیرفته است، پس این خطا چیزی دربارهٔ برنامه نمی‌گوید.',
+    next: 'ببینید پراکسی اجرا می‌شود و روی پورت این دامنه گوش می‌دهد یا نه.',
+  }),
+};
+const NO_CAUSE = {
+  shows:
+    'علت معلوم نیست: وضعیت مقصد در این دقیقه‌ها دیده نشده یا یکسان نبوده است.',
+  next: 'سلامت سرویس، پورت دامنه و لاگ پراکسی را جداگانه بررسی کنید.',
 };
 
 export const titleOf = (rule: Rule) => TITLES[rule];
@@ -188,6 +261,25 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
       },
     ],
   }),
+  R9: ({ observed, limits }, domain) => {
+    const answer =
+      FAILURES[String(observed.failure)] ??
+      `کد ${plain(observed.status)} برگشته است`;
+    const { shows, next } =
+      CAUSES[String(observed.cause)]?.(plain(observed.port)) ?? NO_CAUSE;
+    return {
+      observed: `دامنهٔ ${domain} در ${count(observed.minutes)} بررسی پیاپی، هر دقیقه یکی، پاسخی از برنامه نداده است. در آخرین بررسی ${answer}.`,
+      caution: shows,
+      next,
+      table: [
+        {
+          label: 'بررسی ناموفق پیاپی',
+          value: count(observed.minutes),
+          limit: atLeast(count(limits.domainMinutes)),
+        },
+      ],
+    };
+  },
 };
 
 /** The fixed report: no network, no model, the same words for the same finding. */
@@ -239,6 +331,7 @@ const KINDS: Record<Gap['kind'], string> = {
   disk: 'دیسک',
   deploy: 'انتشار',
   state: 'وضعیت',
+  route: 'دامنه',
 };
 
 const REASONS: Record<
@@ -268,6 +361,10 @@ const REASONS: Record<
   overlapping_deploys: {
     text: 'چند انتشار نزدیک به هم، مقایسه را مبهم کرده است.',
     next: 'زمان شروع خطا را با زمان هر انتشار جداگانه مقایسه کنید.',
+  },
+  not_checked: {
+    text: 'بررسی این دامنه ممکن نشده است.',
+    next: 'ببینید جمع‌کننده می‌تواند نام دامنه‌ها را پیدا کند یا نه.',
   },
   low_baseline_traffic: {
     text: 'ترافیک پیش از انتشار برای مقایسه کافی نیست.',

@@ -74,6 +74,15 @@ test('AT55 what is neither ready nor long enough down is not healthy', () => {
   assert.deepEqual(minutes([null, 2, 2], UP, UP), early);
 });
 
+test('AT64 healthy needs an answer from every domain, too', () => {
+  assert.deepEqual(replay('C46'), ['broken', 'R9']);
+  assert.deepEqual(replay('C57'), ['healthy', '']);
+  assert.deepEqual(replay('C55'), ['unknown', 'domain_failing']);
+  assert.deepEqual(replay('C56'), ['unknown', 'domain_missing']);
+  assert.deepEqual(replay('C59'), ['unknown', 'domain_missing']);
+  assert.deepEqual(replay('C58'), ['off', '']);
+});
+
 test('AT55 off on purpose is only said when it is known', () => {
   assert.deepEqual(replay('C30'), ['off', '']);
   assert.deepEqual(replay('C31'), ['off', '']);

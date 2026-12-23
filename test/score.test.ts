@@ -155,7 +155,7 @@ test('AT36 a mistyped value is refused instead of ignored', () => {
   for (const change of [
     { predicted: 'r1' },
     { truth: 'R1, R4' },
-    { truth: 'R9' },
+    { truth: 'R10' },
     { truth: 'none R1' },
     { first_check_helpful: 'Yes' },
     { seconds_to_evidence: '2 min' },

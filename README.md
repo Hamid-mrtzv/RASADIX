@@ -5,7 +5,7 @@
 RASADIX (from Persian _rasad_, رصد: to observe) helps a small on-call team answer one
 question after an alert: did the app fail, did the proxy never reach it, or did the
 database run out of connections? It collects summarized signals from Docker, Dokploy,
-Traefik and PostgreSQL, runs eight deterministic rules, and shows the likely cause, the
+Traefik and PostgreSQL, runs nine deterministic rules, and shows the likely cause, the
 evidence behind it, what is still unknown, and the next check to make.
 
 - **Rules decide, the model only assists.** An optional LLM may rank the next checks.
@@ -16,8 +16,8 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P7. A collector finds the services of a Docker host by itself, and local senders
-deliver events from files. The app runs the eight rules every minute, shows which services are
+**Status:** phase P8. A collector finds the services of a Docker host by itself and checks the domains
+of its Traefik, and local senders deliver events from files. The app runs the nine rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence and a fixed report. An
 optional model can suggest the order of the next checks, and Telegram or a webhook can announce
 incidents and a silent collector; both are off by default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
@@ -60,7 +60,7 @@ reports every exit, and the free space of the partition Docker uses.
 | Running but failing its health check | The state Docker shows |
 | Not known | It ended while nobody watched, Swarm replaced it, or the collector was away for longer than Docker remembers |
 
-R3, R4 and R6 to R8 [report problems](#detection), and `/status` shows every service. A service
+R3, R4 and R6 to R9 [report problems](#detection), and `/status` shows every service. A service
 that was removed becomes unknown, not broken, and leaves the page after a day of reports without
 it. When the collector itself is silent for three minutes, everything it watched becomes unknown,
 and one message says so.
@@ -72,7 +72,39 @@ labels, variables and logs are not sent. To leave all of this out, empty `COMPOS
 of the collector.
 
 A source may report 200 services. With 200, the database grows by about 210 MB a day, or
-1.5 GB with the usual 7 days.
+1.5 GB with the usual 7 days. With 100 domains as well, it is about 280 MB and 2 GB.
+
+## Watch domains
+
+For a domain that answers 502, RASADIX says what it saw behind it: the service is off, keeps
+restarting or is not ready, nothing listens on the port, the address stays silent, or the
+connection works and the error comes from the app. What it did not see stays unknown.
+
+Set these in `.env` and run `docker compose up -d`:
+
+| Setting | Meaning |
+|---|---|
+| `TRAEFIK_URL` | The address of Traefik's own API, `http://dokploy-traefik:8080` on Dokploy. Empty finds no domains |
+| `PROXY_NETWORK`, `PROXY_EXTERNAL` | A Docker network that Traefik is on, `dokploy-network` on Dokploy, and `true` |
+| `DOMAINS` | Domains Traefik does not know, with their service: `https://shop.example.com=shop-web` |
+| `DOMAINS_SKIP` | Domains to leave alone, with commas between them. `*` turns all checks off |
+
+Once a minute, each domain gets one `GET /` with the user agent `rasadix-check`. Only the status
+code is kept. Redirects are not followed and the body is not read. The request goes to Traefik
+directly. If that connection fails, it goes where a visitor would go. One more connection, without
+a request, shows whether the address behind the domain is open.
+
+- **Checked from this server.** A domain that fails only for visitors elsewhere looks fine.
+- **Whole domains only.** A rule that also depends on a path, a header or a pattern is left out,
+  and the log of the collector counts them. At most 100 domains are checked.
+- **A domain belongs to the service behind it.** When Traefik forgets the domain of a service that
+  stopped or is unhealthy, the collector still knows it. When nobody knows the service, the domain
+  is filed under the proxy.
+- **Other networks.** The address of a service that shares no network with the collector is unknown.
+
+Traefik's folder of settings is never mounted, because certificates and their keys are in it
+([why](docs/adr/0002-domains-from-the-proxy.md)). Its API needs no password on Dokploy, and is only
+reachable from its Docker network. An API behind a password is not supported.
 
 ## Send events
 
@@ -117,8 +149,9 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 | R6 | A service that should run, with nothing running for three minutes. Critical |
 | R7 | Fewer ready instances than there should be for five minutes, or a restart loop for three. Not shown while R6 is |
 | R8 | An exit for lack of memory, as Docker reports it. Exit code 137 alone is not enough |
+| R9 | A domain without an answer from the app for three minutes: 502, 503, 504, no connection, or 404 when the proxy has no address for it. Critical. Not for a service that was stopped on purpose |
 
-R6 to R8 read what the collector saw once a minute. Three minutes are three samples in a row, so
+R6 to R9 read what the collector saw once a minute. Three minutes are three samples in a row, so
 R6 can also report an outage that ended after a little more than two. R7 needs six samples, so
 that a start of less than five minutes raises nothing.
 
@@ -143,8 +176,10 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 |---|---|
 | `/status` | Every service a collector reports: broken, unknown, off on purpose or healthy, and what that covers |
 | `/` | Incidents, newest first, by state and service |
-| `/incidents/<id>` | The report, evidence, what is unknown, and the history |
+| `/incidents/<id>` | The report, evidence, what is unknown, commands to run yourself, and the history |
 | `/sources` | When each source last reported, refused events, the latest silences of a collector, how far detection has come, notifications, and the state of the model |
+
+The commands on an incident only read, and RASADIX runs none of them.
 
 A viewer can only read. An operator can also acknowledge, close with a reason, and say
 whether the rules, and separately the model, were right. An incident with

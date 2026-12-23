@@ -3,6 +3,7 @@ import {
   connectionPressure,
   currentTraffic,
   diskSpace,
+  domainDown,
   errorsAfterRelease,
   GAPS,
   type Gap,
@@ -33,6 +34,7 @@ const RULES = {
   R6: { find: serviceDown, verdict: 'strong', checkId: 'EXIT_HISTORY' },
   R7: { find: serviceNotReady, verdict: 'strong', checkId: 'HEALTH_CHECK' },
   R8: { find: outOfMemory, verdict: 'strong', checkId: 'MEMORY_LIMIT' },
+  R9: { find: domainDown, verdict: 'strong', checkId: 'ROUTE_HEALTH' },
 } as const;
 
 export type Rule = keyof typeof RULES;
@@ -73,7 +75,9 @@ export function evaluate(
     if (rule === 'R7' && down) return [];
     const { find, verdict, checkId } = RULES[rule];
     const severity: Severity =
-      rule === 'R6' || (manyErrors && (rule === 'R1' || rule === 'R2'))
+      rule === 'R6' ||
+      rule === 'R9' ||
+      (manyErrors && (rule === 'R1' || rule === 'R2'))
         ? 'critical'
         : 'warning';
     return find(input)

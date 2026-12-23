@@ -1,0 +1,107 @@
+import type { Facts, Rule } from '../detection/evaluate.js';
+import { NAME } from '../sources/sources.js';
+
+/** A step for the operator to run. The product runs none of them. */
+export interface Command {
+  about: string;
+  command: string;
+}
+
+const HOST = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/;
+
+/**
+ * The containers of one service. Compose adds "-1" to the name, Swarm adds ".1." and
+ * more, and a plain container has none. "api" must not find "api-worker".
+ */
+const containers = (service: string) =>
+  `--filter 'name=^${service}([-_.][0-9]|$)'`;
+const newest = (service: string) =>
+  `"$(docker ps -alq ${containers(service)})"`;
+
+const list = (service: string) => ({
+  about: 'کانتینرهای سرویس و وضعیت هر کدام',
+  command: `docker ps -a ${containers(service)}`,
+});
+const logs = (service: string) => ({
+  about: 'آخرین لاگ تازه‌ترین کانتینر سرویس',
+  command: `docker logs --tail 50 ${newest(service)}`,
+});
+const health = (service: string) => ({
+  about: 'آخرین نتیجه‌های بررسی سلامت',
+  command: `docker inspect -f '{{json .State.Health}}' ${newest(service)}`,
+});
+const domain = (resource: string, tls: boolean) => ({
+  about: 'کد پاسخ دامنه، یا علت برقرار نشدن اتصال',
+  command: `curl -sS -o /dev/null -m 10 -w '%{http_code}\\n' ${tls ? 'https' : 'http'}://${resource}/`,
+});
+
+const COMMANDS: Record<
+  Rule,
+  (service: string, resource: string, facts: Facts) => Command[]
+> = {
+  R1: () => [
+    {
+      about: 'اتصال‌های بانک به تفکیک وضعیت، در psql همان بانک',
+      command: 'SELECT state, count(*) FROM pg_stat_activity GROUP BY state;',
+    },
+  ],
+  R2: (service) => [list(service), logs(service)],
+  R3: (service) => [list(service), logs(service)],
+  R4: () => [
+    {
+      about: 'سهم image، کانتینر، volume و کش ساخت. لاگ‌ها در این عدد نیستند',
+      command: 'docker system df',
+    },
+  ],
+  R5: (service) => [
+    {
+      about: 'نسخهٔ در حال اجرا و زمان ساخت هر کانتینر',
+      command: `docker ps ${containers(service)} --format '{{.Names}} {{.Image}} {{.CreatedAt}}'`,
+    },
+  ],
+  R6: (service) => [
+    list(service),
+    logs(service),
+    {
+      about:
+        'اگر سرویس در Swarm است، مانند برنامه‌های Dokploy: علت شکست هر اجرا',
+      command: `docker service ps --no-trunc ${service}`,
+    },
+  ],
+  R7: (service) => [health(service), logs(service)],
+  R8: (service) => [
+    {
+      about: 'سقف حافظه به بایت. صفر یعنی بدون سقف',
+      command: `docker inspect -f '{{.HostConfig.Memory}}' ${newest(service)}`,
+    },
+    {
+      about: 'مصرف حافظهٔ همهٔ کانتینرها در این لحظه',
+      command: 'docker stats --no-stream',
+    },
+  ],
+  R9: (service, resource, { observed }) => {
+    const ask = domain(resource, Number(observed.tls) === 1);
+    switch (observed.cause) {
+      case 'dns':
+      case 'tls':
+      case 'proxy':
+        return [ask];
+      case 'not_ready':
+        return [ask, health(service), logs(service)];
+      default:
+        return [ask, list(service), logs(service)];
+    }
+  },
+};
+
+/**
+ * Names come from labels and settings of others, and an operator will paste this into
+ * a shell. So nothing that is not a plain name gets into a command.
+ */
+export function commandsFor(
+  { rule, resource, facts }: { rule: Rule; resource: string; facts: Facts },
+  service: string,
+): Command[] {
+  if (!NAME.test(service) || (rule === 'R9' && !HOST.test(resource))) return [];
+  return COMMANDS[rule](service, resource, facts);
+}

@@ -15,6 +15,8 @@ type Case = {
   description: string;
   windowEnd: string;
   expectedActive: string[];
+  /** What R9 names, a row of the table of causes. */
+  expectedCause?: string;
   events: Event[];
 };
 const cases: Case[] = JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
@@ -81,6 +83,8 @@ for (const { case: name, description, ...item } of cases) {
       expected.map(({ rule }) => rule),
       item.expectedActive,
     );
+    const domain = expected.find(({ rule }) => rule === 'R9');
+    assert.equal(domain?.facts.observed.cause, item.expectedCause);
     // Any order and any number of deliveries give the same result.
     const shuffled = [...item.events, ...item.events].sort((a, b) =>
       a.id.split('').reverse().join('') < b.id.split('').reverse().join('')
@@ -96,6 +100,76 @@ for (const { case: name, description, ...item } of cases) {
     }
   });
 }
+
+test('AT64 a broken domain is strong and critical, and names what it saw', () => {
+  const [found, ...rest] = run(load('C60').events);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(
+    [found?.resource, found?.verdict, found?.severity, found?.facts],
+    [
+      'admin.example.com',
+      'strong',
+      'critical',
+      {
+        observed: {
+          status: 502,
+          failure: 'none',
+          cause: 'refused',
+          port: 9000,
+          tls: 1,
+          minutes: 3,
+        },
+        limits: { domainMinutes: 3 },
+      },
+    ],
+  );
+});
+
+test('AT64 a cause comes with the samples that show it', () => {
+  const kinds = (name: string) => {
+    const found = run(load(name).events).find(({ rule }) => rule === 'R9');
+    return found?.evidence.map(({ kind }) => kind).join(' ');
+  };
+  const [route, state] = ['route route route', 'state state state'];
+  for (const name of ['C43', 'C44', 'C45', 'C46']) {
+    assert.equal(kinds(name), `${route} ${state}`, name);
+  }
+  assert.equal(kinds('C49'), route);
+  // Without the state nobody knows whether the service was ready.
+  const alone = load('C46').events.filter(({ kind }) => kind === 'route');
+  assert.equal(run(alone)[0]?.facts.observed.cause, 'refused');
+  const failing = load('C45').events.filter(({ kind }) => kind === 'route');
+  assert.equal(run(failing)[0]?.facts.observed.cause, 'no_address');
+});
+
+test('AT64 a service that is off explains a refused connection first', () => {
+  const change = (failure: 'refused' | 'closed', running: number) =>
+    load('C53').events.map((event): Event => {
+      if (event.kind === 'route')
+        return {
+          ...event,
+          data: { ...event.data, failure, backend: 'unknown' },
+        };
+      if (event.kind !== 'state') return event;
+      return { ...event, data: { ...event.data, running, ready: running } };
+    });
+  const cause = (events: Event[]) =>
+    run(events).find(({ rule }) => rule === 'R9')?.facts.observed.cause;
+  assert.equal(cause(change('refused', 0)), 'off');
+  assert.equal(cause(change('refused', 1)), 'proxy');
+  assert.equal(cause(change('closed', 1)), 'unknown');
+});
+
+test('AT64 a domain is only clear when every minute was checked', () => {
+  const judgeDomain = (name: string) =>
+    judge('R9', 'shop.example.com', load(name).events);
+  assert.equal(judgeDomain('C46'), 'strong');
+  assert.equal(judgeDomain('C57'), 'clear');
+  assert.equal(judgeDomain('C60'), 'clear');
+  assert.equal(judgeDomain('C56'), 'unknown');
+  assert.equal(judgeDomain('C59'), 'unknown');
+  assert.equal(judge('R9', 'gone.example.com', load('C46').events), 'unknown');
+});
 
 test('C01 reports the numbers of the worked example', () => {
   const [r1, r5] = run(load('C01').events);

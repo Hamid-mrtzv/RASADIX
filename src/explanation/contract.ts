@@ -52,6 +52,8 @@ const NUMBERS: Record<
     of: (it) => Number(it.desired) - Number([it.ready].flat().at(-1)),
   },
   R8: { name: 'exits', worst: Math.max, of: (it) => Number(it.exits) },
+  // Zero when there was no answer at all.
+  R9: { name: 'status', worst: Math.max, of: (it) => Number(it.status) },
 };
 
 export interface Question {

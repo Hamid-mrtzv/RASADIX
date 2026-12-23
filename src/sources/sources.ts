@@ -11,7 +11,7 @@ export interface Scope {
 }
 
 /** What a source of every service may send. These hold no traffic and no deploys. */
-const DISCOVERED = ['state', 'exit', 'disk'];
+const DISCOVERED = ['state', 'exit', 'disk', 'route'];
 /** How many services one such source may report within an hour. */
 export const MAX_SERVICES = 200;
 
@@ -93,7 +93,9 @@ export async function enroll(
   if (!discovers(known)) {
     throw new Error(`Source ${id} already exists and names its services`);
   }
-  if (known.env !== env) {
+  // An older version may have enrolled it before a kind existed.
+  const complete = DISCOVERED.every((kind) => known.kinds.includes(kind));
+  if (known.env !== env || !complete) {
     if (!NAME.test(env)) throw new Error('The environment is not a valid name');
     await db.source.update({ where: { id }, data: { scopes: { ...scope } } });
   }

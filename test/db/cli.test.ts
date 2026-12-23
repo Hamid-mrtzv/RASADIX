@@ -71,10 +71,22 @@ test('AT54 enroll keeps a working token and replaces a lost one', async () => {
   assert.deepEqual((await findSource(db, first))?.scope, {
     env: 'stage',
     services: ['*'],
-    kinds: ['state', 'exit', 'disk'],
+    kinds: ['state', 'exit', 'disk', 'route'],
+  });
+  // The scope of a collector from before domains were checked.
+  await db.source.update({
+    where: { id: 'cli-e' },
+    data: {
+      scopes: {
+        env: 'stage',
+        services: ['*'],
+        kinds: ['state', 'exit', 'disk'],
+      },
+    },
   });
   enroll();
   assert.equal(token(), first);
+  assert.ok((await findSource(db, first))?.scope.kinds.includes('route'));
   assert.equal(enroll('prod').status, 0);
   assert.equal(token(), first);
   assert.equal((await findSource(db, first))?.scope.env, 'prod');

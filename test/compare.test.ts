@@ -14,6 +14,8 @@ const pairs = async (model: typeof fake) => {
     [
       ...['C01', 'C03', 'C06', 'C11', 'C15', 'C18', 'C23', 'C27'],
       ...['C29', 'C35', 'C37', 'C38', 'C39', 'C40'],
+      ...['C43', 'C44', 'C45', 'C46', 'C47', 'C48', 'C49', 'C50', 'C51'],
+      ...['C52', 'C53', 'C54', 'C60'],
     ],
   );
   return off.map((row, index) => [row, on[index]] as const);

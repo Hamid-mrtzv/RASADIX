@@ -16,10 +16,15 @@ export interface Container {
   Labels: Record<string, string> | null;
   State: string;
   Status: string;
+  NetworkSettings?: {
+    Networks: Record<string, { IPAddress?: string } | null> | null;
+  };
 }
 
 export interface Snapshot {
   services: { service: string; state: State }[];
+  /** Which service a host name or an address on a Docker network belongs to. */
+  owners: Map<string, string>;
   exits: {
     service: string;
     workload: string;
@@ -59,10 +64,13 @@ function identify(
   }
   const project = labels['com.docker.compose.project'];
   const service = labels['com.docker.compose.service'];
-  if (!project || !service) {
+  // An image that Compose built hands its project and service to every container.
+  // Only Compose itself says whether a container is a one-time run.
+  const oneTime = labels['com.docker.compose.oneoff'];
+  if (!project || !service || !oneTime) {
     return { parts: [name], instance: name, swarm: false };
   }
-  if (labels['com.docker.compose.oneoff'] === 'True') return null;
+  if (oneTime === 'True') return null;
   return { parts: [project, service], instance: name, swarm: false };
 }
 
@@ -160,6 +168,7 @@ export function summarize(
       current: Map<string, { container: Container; state: Instance }>;
     }
   >();
+  const claims: [address: string, parts: string[]][] = [];
   for (const container of containers) {
     const { Id, Names, Image, Created, Labels, State, Status } = container;
     // Docker may show these without a name while it removes them.
@@ -174,6 +183,12 @@ export function summarize(
     const key = JSON.stringify(parts);
     const service = services.get(key) ?? { parts, swarm, current: new Map() };
     services.set(key, service);
+    // On its networks a container answers to these. Compose uses the last part.
+    const { Networks } = container.NetworkSettings ?? {};
+    const addresses = Object.values(Networks ?? {}).map((it) => it?.IPAddress);
+    for (const address of [name, parts.at(-1), ...addresses]) {
+      if (address) claims.push([address, parts]);
+    }
     const state = judge(container, swarm, lifecycle);
     const other = service.current.get(instance);
     // An update may start the new container while the old one still serves.
@@ -189,7 +204,15 @@ export function summarize(
   const plain = Map.groupBy(services.values(), ({ parts }) => parts.join('-'));
   const serviceName = (parts: string[]) =>
     nameOf(parts, (plain.get(parts.join('-'))?.length ?? 0) > 1);
+  const owners = new Map<string, string>();
+  for (const [address, claimed] of Map.groupBy(claims, ([it]) => it)) {
+    const names = new Set(claimed.map(([, parts]) => serviceName(parts)));
+    const [only] = names;
+    // Two services with one name: a guess could blame the wrong one.
+    if (only && names.size === 1) owners.set(address, only);
+  }
   return {
+    owners,
     services: [...services.values()].map(({ parts, swarm, current }) => {
       const [first] = current.values();
       const instances = [...current.values()].map(({ state }) => state);

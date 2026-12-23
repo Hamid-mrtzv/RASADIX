@@ -4,7 +4,7 @@ import type {
   IncidentList,
   Status,
 } from '../incidents/read.js';
-import { type ReportItem, titleOf } from '../reports/report.js';
+import { titleOf } from '../reports/report.js';
 import { type Html, html } from './html.js';
 import { csrfField, layout, number, time, type Viewer } from './layout.js';
 
@@ -67,6 +67,7 @@ const KINDS: Record<string, string> = {
   disk: 'دیسک',
   deploy: 'انتشار',
   state: 'وضعیت',
+  route: 'دامنه',
 };
 const SOURCE_STATES: Record<string, string> = {
   fresh: 'تازه',
@@ -87,6 +88,8 @@ const UNKNOWN: Record<string, string> = {
   few_samples: 'سه دقیقهٔ کامل اخیر آن دیده نشده است',
   desired_unknown: 'معلوم نیست باید در حال اجرا باشد یا نه',
   not_ready_yet: 'در سه دقیقهٔ اخیر همیشه آماده نبوده است',
+  domain_missing: 'نتیجهٔ بررسی یکی از دامنه‌های آن کامل نیست',
+  domain_failing: 'یکی از دامنه‌های آن در سه دقیقهٔ اخیر همیشه پاسخ نداده است',
 };
 const REJECTIONS: Record<string, string> = {
   unauthorized: 'کلید نامعتبر یا باطل‌شده',
@@ -133,6 +136,11 @@ const FIELDS: Record<string, string> = {
   ready: 'آماده',
   reason: 'نشانه',
   app: 'نوع برنامه',
+  route: 'دامنه',
+  tls: 'رمزنگاری‌شده',
+  failure: 'علت بی‌پاسخی',
+  backend: 'مقصد',
+  port: 'پورت',
 };
 const VALUES: Record<string, string> = {
   true: 'بله',
@@ -145,6 +153,13 @@ const VALUES: Record<string, string> = {
   unhealthy: 'بررسی سلامت ناموفق',
   unknown: 'نامعلوم',
   other: 'دیگر',
+  dns: 'نام پیدا نشد',
+  refused: 'اتصال رد شد',
+  closed: 'اتصال بی‌پاسخ بسته شد',
+  timeout: 'بی‌پاسخ',
+  tls: 'ارتباط امن برقرار نشد',
+  open: 'اتصال برقرار شد',
+  no_address: 'بدون مقصد',
 };
 
 const tag = (kind: string, words: Record<string, string>) =>
@@ -277,10 +292,11 @@ ${fact('بررسی‌شده تا', time(windowEnd))}</dl>
 ${unwatched.length > 0 && html`<p class="muted">از این‌ها دادهٔ دیگری می‌رسد، ولی وضعیت اجرایشان گزارش نمی‌شود: ${unwatched.map(({ env, service: name }) => html`<bdi>${name}</bdi> <span class="muted"><bdi>${env}</bdi></span> `)}</p>`}
 <h2>چه چیزی بررسی می‌شود؟</h2>
 <ul class="card">
-<li><strong>سالم</strong> یعنی در سه دقیقهٔ کامل اخیر، همهٔ نمونه‌های لازم اجرا می‌شدند و بررسی سلامت آن‌ها، اگر تعریف شده باشد، ناموفق نبوده است.</li>
-<li><strong>خراب</strong> یعنی یکی از قاعده‌ها شاهد قوی دارد: خاموشی، آماده نبودن، توقف پیاپی، کمبود حافظه یا دیسک، فشار اتصال بانک یا خطای دروازه.</li>
+<li><strong>سالم</strong> یعنی در سه دقیقهٔ کامل اخیر، همهٔ نمونه‌های لازم اجرا می‌شدند و بررسی سلامت آن‌ها، اگر تعریف شده باشد، ناموفق نبوده است. اگر دامنه‌ای از سرویس شناخته شده باشد، در هر سه دقیقه پاسخ داده است.</li>
+<li><strong>خراب</strong> یعنی یکی از قاعده‌ها شاهد قوی دارد: خاموشی، آماده نبودن، توقف پیاپی، کمبود حافظه یا دیسک، فشار اتصال بانک، خطای دروازه یا پاسخ ندادن دامنه.</li>
 <li><strong>خاموش عمدی</strong> یعنی کسی آن را متوقف کرده یا کارش تمام شده است.</li>
-<li>دامنه‌ها، گواهی‌ها و درستی پاسخ برنامه بررسی نمی‌شوند.</li>
+<li>از هر دامنهٔ شناخته‌شده هر دقیقه یک بار صفحهٔ اول خواسته می‌شود، آن هم از روی همین سرور. دامنه‌ای که جمع‌کننده نمی‌شناسد بررسی نمی‌شود، و کنار سرویسش هم چیزی دربارهٔ آن نوشته نمی‌شود.</li>
+<li>تاریخ انقضای گواهی و درستی محتوای پاسخ بررسی نمی‌شود. پاسخ ۴۰۴ یا ۵۰۰ خود برنامه، خرابی دامنه حساب نمی‌شود.</li>
 </ul>`,
     viewer,
   );
@@ -301,7 +317,7 @@ const fact = (label: Html | string, value: Html | string | undefined) =>
   html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
 
 const problem = (
-  item: ReportItem,
+  item: IncidentDetail['report']['items'][number],
   finding: IncidentDetail['findings'][number] | undefined,
 ) => html`<article class="card">
 <h3>${item.title} <span class="muted"><bdi>${item.resource}</bdi></span></h3>
@@ -314,6 +330,12 @@ ${finding && html`<p>${tag(finding.severity, SEVERITIES)} <span class="muted">${
     html`<tr><th scope="row">${label}</th><td>${value}</td><td>${limit}</td></tr>`,
 )}</tbody></table>
 <p><strong>بررسی بعدی:</strong> ${item.next}</p>
+${
+  item.commands.length > 0 &&
+  html`<details><summary>دستور برای همین بررسی</summary>
+<p>این دستورها فقط می‌خوانند. RASADIX آن‌ها را اجرا نمی‌کند؛ خودتان روی سرور اجرا کنید. اگر برای کانتینر نام دلخواه گذاشته‌اید، نام آن را در دستور جایگزین کنید.</p>
+${item.commands.map(({ about, command }) => html`<p>${about}</p><pre dir="ltr"><code>${command}</code></pre>`)}</details>`
+}
 ${finding && evidence(finding.evidence)}
 </article>`;
 
@@ -341,7 +363,7 @@ const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
       html`<tr><td>${time(at)}</td><td>${KINDS[kind]}</td><td><bdi>${source}</bdi></td><td>${number(delaySeconds)} ثانیه</td>
 <td>${Object.entries(data).map(
         ([name, value]) =>
-          html`<span>${FIELDS[name] ?? name}: <bdi>${typeof value === 'number' ? number(value) : (VALUES[String(value)] ?? String(value))}</bdi></span> `,
+          html`<span>${FIELDS[name] ?? name}: <bdi>${typeof value === 'number' && !['port', 'status'].includes(name) ? number(value) : (VALUES[String(value)] ?? String(value))}</bdi></span> `,
       )}</td></tr>`,
   )}</tbody></table></div></details>`;
 

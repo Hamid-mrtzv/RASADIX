@@ -4,10 +4,23 @@ How to run RASADIX beside one low-risk service, watch it, and decide whether it 
 Use a separate test environment, three sources you control and a named operations owner.
 Start with the model and notifications off.
 
+## Install on Dokploy
+
+Dokploy runs each Application as a Swarm service and each Compose project as containers. The
+collector finds both, and shows them under the "App Name" of Dokploy. For Compose the name of the
+service follows. Install RASADIX beside it, from a shell on the server:
+
+1. In `.env`, set `POSTGRES_PASSWORD`, `MONITORED_ENV`, and the three lines for Dokploy.
+2. Run `docker compose up -d --build --wait`. The page is on port 3100 of the server itself only.
+3. Open `/status`. After four minutes every service has a state.
+
+An app that was stopped before RASADIX first saw it has no known service, so its domain is reported
+under `dokploy-traefik`. Start it once, or add the domain to `DOMAINS_SKIP`.
+
 ## Connect the sources
 
-The collector already reports the state, exits and disk of the Docker it runs on; see "Watch
-Docker" in the [README](../README.md). Requests, connections and deploys come from files.
+The collector already reports the state, exits, disk and domains of the Docker it runs on; see
+"Watch Docker" and "Watch domains" in the [README](../README.md). Requests, connections and deploys come from files.
 Do not send exits or disk samples from files for the same service: R3 would count them twice.
 
 The local sender reads only the files in its settings, takes named fields from them, and
@@ -149,6 +162,8 @@ Never restore over the live database without a plan for the data it has received
 |---|---|
 | A source is stale | Read the sender's log, then the refused events on `/sources` |
 | The collector is stale | `docker compose logs collector gate`. It names what it could not read. Nothing is reported meanwhile, and `/status` shows unknown |
+| A domain is missing or unknown | `docker compose logs collector`. It names what it could not read from Traefik and how many rules it left out |
+| A domain is reported that should not be | Add it to `DOMAINS_SKIP`, then `docker compose up -d` |
 | `enroll` fails after an upgrade | Someone disabled the source `collector`. The rest keeps running |
 | The collector gets 401 after `rotate` or a restore | `docker compose up -d`, then `docker compose restart collector`: it reads its token when it starts |
 | Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
@@ -165,8 +180,9 @@ changes the monitored services.
 repeated event. Leave the database as it is. Migrations only add or loosen, and dropping a column
 waits for a later release, so the previous version still works.
 
-**Going back to a version before P7** is not complete. An incident with R6, R7 or R8 stays in the
-list, but its page answers with an error until you return. Such a version also cannot read a
+**Going back to a version before P8** is not complete. An incident with R9, or before P7 with R6 to
+R8, stays in the list, but its page answers with an error until you return. Go back with the
+collector too: `docker compose up -d --build`. A version before P7 also cannot read a
 message about a silent collector, so first stop the app and delete those:
 
 ```sh

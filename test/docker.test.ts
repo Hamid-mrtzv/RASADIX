@@ -104,6 +104,7 @@ const container = (name: string, change: Partial<Container> = {}) => ({
 const compose = (project: string, service: string) => ({
   'com.docker.compose.project': project,
   'com.docker.compose.service': service,
+  'com.docker.compose.oneoff': 'False',
 });
 const only = (...containers: Container[]) =>
   summarize(containers, new Lifecycle(memory())).services;
@@ -120,6 +121,17 @@ test('AT51 two services never share a name, and every name is valid', () => {
   for (const name of names) {
     assert.match(name, /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/);
   }
+});
+
+test('AT51 a container started by hand from an image Compose built has its own name', () => {
+  // Compose writes these on the image, and every container of it inherits them.
+  const inherited = {
+    'com.docker.compose.project': 'shop',
+    'com.docker.compose.service': 'web',
+    'com.docker.compose.version': '5.7.0',
+  };
+  const [service] = only(container('by-hand', { Labels: inherited }));
+  assert.equal(service?.service, 'by-hand');
 });
 
 test('AT50 judges what the recording does not show', () => {

@@ -23,7 +23,7 @@ for (const [name, service] of [
 }
 // What a collector finds: broken, not ready, off on purpose, unknown and healthy.
 await addSource(db, 'collector-demo', {
-  ...{ env: 'stage', services: ['*'], kinds: ['state', 'exit'] },
+  ...{ env: 'stage', services: ['*'], kinds: ['state', 'exit', 'route'] },
 });
 for (const [name, service] of [
   ['C29', 'web'],
@@ -31,6 +31,7 @@ for (const [name, service] of [
   ['C30', 'nightly-import'],
   ['C32', 'old-worker'],
   ['C40', 'mail'],
+  ['C46', 'storefront'],
 ] as const) {
   const events = replayEvents(name, service, end);
   await storeEvents(db, events, { source: 'collector-demo' });
