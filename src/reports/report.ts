@@ -170,6 +170,7 @@ const KINDS: Record<Gap['kind'], string> = {
   exit: 'خروج',
   disk: 'دیسک',
   deploy: 'انتشار',
+  state: 'وضعیت',
 };
 
 const REASONS: Record<

@@ -5,9 +5,15 @@ import { hashToken, newToken } from '../tokens.js';
 /** What a source may report. Stored as JSON in source.scopes. */
 export interface Scope {
   env: string;
+  /** Names, or only '*' for every service of the environment. */
   services: string[];
   kinds: string[];
 }
+
+/** What a source of every service may send. These hold no traffic and no deploys. */
+const DISCOVERED = ['state', 'exit', 'disk'];
+/** How many services one such source may report within an hour. */
+export const MAX_SERVICES = 200;
 
 export const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
@@ -17,7 +23,10 @@ export async function addSource(
   id: string,
   { env, services, kinds }: Scope,
 ): Promise<string> {
-  if (![id, env, ...services].every((name) => NAME.test(name))) {
+  const everything = services.length === 1 && services[0] === '*';
+  if (
+    ![id, env, ...(everything ? [] : services)].every((name) => NAME.test(name))
+  ) {
     throw new Error('Names may use letters, digits, "_", "." and "-"');
   }
   if (!services.length || !kinds.length) {
@@ -25,6 +34,11 @@ export async function addSource(
   }
   if (!kinds.every((kind) => KINDS.some((known) => known === kind))) {
     throw new Error(`Kinds are: ${KINDS.join(', ')}`);
+  }
+  if (everything && !kinds.every((kind) => DISCOVERED.includes(kind))) {
+    throw new Error(
+      `A source of every service may only send: ${DISCOVERED.join(', ')}`,
+    );
   }
   if (await db.source.findUnique({ where: { id } })) {
     throw new Error(`Source ${id} already exists`);
@@ -58,6 +72,31 @@ export async function disableSource(db: PrismaClient, id: string) {
   if (count === 0) throw new Error(`No source is called ${id}`);
 }
 
+/**
+ * Gives a collector its token without a person: keeps one that works, and makes
+ * a new one otherwise. A source someone disabled stays disabled.
+ */
+export async function enroll(
+  db: PrismaClient,
+  id: string,
+  env: string,
+  token: string,
+): Promise<string> {
+  const scope = { env, services: ['*'], kinds: DISCOVERED };
+  const source = await db.source.findUnique({ where: { id } });
+  if (!source) return addSource(db, id, scope);
+  if (source.disabledAt) throw new Error(`Source ${id} is disabled`);
+  const known = source.scopes as unknown as Scope;
+  if (!discovers(known)) {
+    throw new Error(`Source ${id} already exists and names its services`);
+  }
+  if (known.env !== env) {
+    if (!NAME.test(env)) throw new Error('The environment is not a valid name');
+    await db.source.update({ where: { id }, data: { scopes: { ...scope } } });
+  }
+  return source.tokenHash === hashToken(token) ? token : rotateToken(db, id);
+}
+
 export async function findSource(db: PrismaClient, token: string) {
   const source = await db.source.findUnique({
     where: { tokenHash: hashToken(token) },
@@ -66,9 +105,16 @@ export async function findSource(db: PrismaClient, token: string) {
   return { id: source.id, scope: source.scopes as unknown as Scope };
 }
 
+/** Whether the source discovers services instead of naming them. */
+export const discovers = ({ services }: Pick<Scope, 'services'>) =>
+  services.includes('*');
+
+const covers = (scope: Pick<Scope, 'services'>, service: string) =>
+  discovers(scope) || scope.services.includes(service);
+
 export const allows = (scope: Scope, event: Event) =>
   scope.env === event.env &&
-  scope.services.includes(event.service) &&
+  covers(scope, event.service) &&
   scope.kinds.includes(event.kind);
 
 /** The sources registered for one service, disabled ones included. */
@@ -79,7 +125,8 @@ export async function sourcesOf(
   const rows = await db.source.findMany({ orderBy: { id: 'asc' } });
   return rows.flatMap(({ id, scopes, disabledAt }) => {
     const scope = scopes as unknown as Partial<Scope>;
-    return scope.env === env && scope.services?.includes(service)
+    return scope.env === env &&
+      covers({ services: scope.services ?? [] }, service)
       ? [{ id, kinds: scope.kinds ?? [], disabled: disabledAt !== null }]
       : [];
   });

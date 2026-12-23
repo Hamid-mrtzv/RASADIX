@@ -142,6 +142,49 @@ test('AT07 a token only works for its own services, environment and kinds', asyn
   assert.equal(await db.event.count(), 1);
 });
 
+const running = { desired: 1, running: 1, ready: 1, reason: 'none' };
+const state = {
+  ...{ v: 1, id: 'st-1', kind: 'state', service: 'shop-api', env: 'stage' },
+  at: '2026-12-01T10:44:00Z',
+  data: { ...running, app: 'other' },
+};
+const everything = {
+  env: 'stage',
+  services: ['*'],
+  kinds: ['state', 'exit', 'disk'],
+};
+
+test('AT51 a discovering source needs no names, and stays in its scope', async () => {
+  const collector = await addSource(db, 'collector', everything);
+  assert.equal((await send(state, collector)).status, 202);
+  for (const change of [{ env: 'prod' }, samples[0], samples[4]]) {
+    const outside = { ...state, ...change, id: 'x' };
+    await expectError(send(outside, collector), 403, 'out_of_scope');
+  }
+  for (const wrong of [
+    { ...everything, kinds: ['state', 'proxy'] },
+    { ...everything, services: ['*', 'orders'] },
+  ]) {
+    await assert.rejects(addSource(db, 'wrong', wrong));
+  }
+});
+
+test('AT51 the 201st service is refused, and the known ones go on', async () => {
+  const collector = await addSource(db, 'collector-many', everything);
+  const report = async (service: string, minute = 44) => {
+    now = new Date(now.getTime() + 100);
+    const at = `2026-12-01T10:${minute}:00Z`;
+    const id = `${service}-${minute}`;
+    return send({ ...state, id, service, at }, collector);
+  };
+  for (let i = 0; i < 200; i++) {
+    assert.equal((await report(`s${i}`)).status, 202);
+  }
+  await expectError(report('s200'), 403, 'too_many_services');
+  assert.equal((await report('s0', 45)).status, 202);
+  assert.equal(await db.event.count(), 201);
+});
+
 test('AT07 unknown, rotated and disabled tokens are refused', async () => {
   await expectError(send(proxy, 'wrong'), 401, 'unauthorized');
   const anonymous = await fetch(`${url}/v1/events`, { method: 'POST' });

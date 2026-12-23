@@ -182,6 +182,9 @@
                 false,
                 null
               ]
+            },
+            "oom": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -303,6 +306,93 @@
           "required": [
             "release",
             "status"
+          ]
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "kind",
+        "service",
+        "env",
+        "at",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "kind": {
+          "const": "state"
+        },
+        "service": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "env": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "desired": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "running": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "ready": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "reason": {
+              "enum": [
+                "none",
+                "crash_loop",
+                "unhealthy",
+                "unknown"
+              ]
+            },
+            "app": {
+              "enum": [
+                "postgres",
+                "mysql",
+                "redis",
+                "mongodb",
+                "proxy",
+                "other"
+              ]
+            }
+          },
+          "required": [
+            "desired",
+            "running",
+            "ready",
+            "reason",
+            "app"
           ]
         }
       },

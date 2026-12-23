@@ -1,9 +1,15 @@
 import { RequestError, stored } from '../errors.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { allows, findSource } from '../sources/sources.js';
+import {
+  allows,
+  discovers,
+  findSource,
+  MAX_SERVICES,
+} from '../sources/sources.js';
 import { checkMeaning, digest, type Event, isEvent, slotKey } from './event.js';
 
 const EVENTS_PER_SECOND = 10;
+const HOUR = 3_600_000;
 
 export type Receipt = { id: string; status: 'accepted' | 'duplicate' };
 
@@ -11,6 +17,9 @@ export type Receipt = { id: string; status: 'accepted' | 'duplicate' };
 export class Intake {
   // In memory, because one process serves all requests.
   private readonly allowance = new Map<string, { left: number; at: number }>();
+
+  /** When each service of a discovering source was last heard of. */
+  private readonly services = new Map<string, Map<string, number>>();
 
   constructor(
     private readonly db: PrismaClient,
@@ -43,6 +52,12 @@ export class Intake {
     }
     const problem = checkMeaning(body, now);
     if (problem) throw new RequestError(422, problem);
+    if (
+      discovers(source.scope) &&
+      !this.withinServices(source.id, body.service, now)
+    ) {
+      throw new RequestError(403, 'too_many_services');
+    }
     return stored(this.store(source.id, body, now));
   }
 
@@ -87,6 +102,18 @@ export class Intake {
       throw new RequestError(409, 'id_conflict');
     }
     return { id, status: 'duplicate' };
+  }
+
+  /** New names stop at the limit; the ones already known go on. */
+  private withinServices(id: string, service: string, now: Date): boolean {
+    const known = this.services.get(id) ?? new Map<string, number>();
+    this.services.set(id, known);
+    for (const [name, at] of known) {
+      if (now.getTime() - at > HOUR) known.delete(name);
+    }
+    if (!known.has(service) && known.size >= MAX_SERVICES) return false;
+    known.set(service, now.getTime());
+    return true;
   }
 
   /** A bucket of 10 that refills at 10 per second. */

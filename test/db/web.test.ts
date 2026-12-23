@@ -407,6 +407,16 @@ test('AT20 event time, source and delay are shown apart, in order across midnigh
   );
 });
 
+test('AT20 a sample that arrives before its minute ends has no delay', async () => {
+  const { id } = await replay('C01');
+  const evidence = async () =>
+    (await viewer.json(`/v1/incidents/${id}`)).body.findings[0].evidence[0];
+  const { snapshot } = await db.evidence.findFirstOrThrow();
+  const early = { ...Object(snapshot), receivedAt: Object(snapshot).at };
+  await db.evidence.updateMany({ data: { snapshot: early } });
+  assert.equal((await evidence()).delaySeconds, 0);
+});
+
 test('AT21 evidence is only reachable through its own incident', async () => {
   const orders = await replay('C01');
   const billing = await replay('C11', 'billing');
@@ -791,6 +801,41 @@ test('a service that went silent is marked even if its source still reports', as
   assert.equal(await stale(), false);
   now = at('10:52:30');
   assert.equal(await stale(), true);
+});
+
+test('AT51 a discovering source is judged by all it reports', async () => {
+  await replay('C01');
+  await db.source.create({
+    data: {
+      id: 'collector',
+      tokenHash: 'collector',
+      scopes: { env: 'stage', services: ['*'], kinds: ['state', 'disk'] },
+    },
+  });
+  const report = (kind: string, service: string) =>
+    storeEvents(
+      db,
+      [
+        {
+          ...{ v: 1, id: kind, kind, service, env: 'stage' },
+          ...{ at: '2026-12-01T10:44:00Z', data: {} },
+        } as Event,
+      ],
+      { source: 'collector', received: at('10:45:10') },
+    );
+  const seen = async () => {
+    const { text } = await viewer.get('/sources');
+    const { body } = await viewer.json('/v1/incidents');
+    return [
+      /data-source="collector" data-state="([^"]+)"/.exec(text)?.[1],
+      [...text.matchAll(/data-missing="([^"]+)"/g)].map(([, it]) => it),
+      body.items[0].staleSource,
+    ];
+  };
+  await report('state', 'shop-api');
+  assert.deepEqual(await seen(), ['stale', ['*/disk'], true]);
+  await report('disk', 'host');
+  assert.deepEqual(await seen(), ['fresh', [], false]);
 });
 
 test('empty lists and corrected incidents say what they are', async () => {

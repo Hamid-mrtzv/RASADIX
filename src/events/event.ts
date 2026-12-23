@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import schema from '../../contracts/event.schema.json' with { type: 'json' };
 
-export const KINDS = ['proxy', 'db', 'exit', 'disk', 'deploy'] as const;
+export const KINDS = [
+  'proxy',
+  'db',
+  'exit',
+  'disk',
+  'deploy',
+  'state',
+] as const;
 export type Kind = (typeof KINDS)[number];
 
 type Data = {
@@ -13,9 +20,24 @@ type Data = {
     gatewayNoOrigin: number;
   };
   db: { used: number; capacity: number; rejected: number };
-  exit: { workload: string; exitCode: number; planned: boolean | null };
+  exit: {
+    workload: string;
+    exitCode: number;
+    planned: boolean | null;
+    /** Killed because the container ran out of memory. Absent when not known. */
+    oom?: boolean;
+  };
   disk: { mount: string; freePct: number };
   deploy: { release: string; status: 'success' | 'failed' };
+  /** One whole service, however many instances it has. */
+  state: {
+    /** How many should run. Null when nobody can tell. */
+    desired: number | null;
+    running: number;
+    ready: number;
+    reason: 'none' | 'crash_loop' | 'unhealthy' | 'unknown';
+    app: 'postgres' | 'mysql' | 'redis' | 'mongodb' | 'proxy' | 'other';
+  };
 };
 
 /** The shape contracts/event.schema.json accepts. */
@@ -59,6 +81,9 @@ export function checkMeaning(event: Event, now: Date): string | null {
     if (errors > total || upstream5xx + gatewayNoOrigin > errors) {
       return 'inconsistent_counts';
     }
+  }
+  if (event.kind === 'state' && event.data.ready > event.data.running) {
+    return 'inconsistent_counts';
   }
   return null;
 }

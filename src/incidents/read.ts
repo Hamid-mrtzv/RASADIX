@@ -13,14 +13,14 @@ import { type Item, startOfDay } from '../explanation/contract.js';
 import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { describe, describeCheck, describeUnknown } from '../reports/report.js';
-import { NAME, type Scope, sourcesOf } from '../sources/sources.js';
+import { discovers, NAME, type Scope, sourcesOf } from '../sources/sources.js';
 import { checkId, Incidents } from './incidents.js';
 
 const MINUTE = 60_000;
 const PAGE = 25;
 const STATES = ['open', 'acknowledged', 'closed'];
 /** These arrive every minute. Exits and deploys come only when they happen. */
-const REGULAR: string[] = ['proxy', 'db', 'disk'] satisfies Kind[];
+const REGULAR: string[] = ['proxy', 'db', 'disk', 'state'] satisfies Kind[];
 const STALE_AFTER = 3 * MINUTE;
 const HISTORY = 200;
 const WAITING = { state: { in: ['queued', 'running'] } };
@@ -44,7 +44,11 @@ const toEvidence = ({
     snapshot as unknown as Snapshot;
   // A sample describes a whole minute, so its delay starts when that minute ends.
   const complete = Date.parse(at) + (REGULAR.includes(kind) ? MINUTE : 0);
-  const delaySeconds = Math.round((Date.parse(receivedAt) - complete) / 1000);
+  // A collector looks once within the minute, so its sample may arrive before the end.
+  const delaySeconds = Math.max(
+    0,
+    Math.round((Date.parse(receivedAt) - complete) / 1000),
+  );
   return { id: String(id), source, kind, at, receivedAt, delaySeconds, data };
 };
 
@@ -227,26 +231,38 @@ export class IncidentReader {
   private async silentServices(rows: { env: string; service: string }[]) {
     const sources = await this.sources();
     const seen = await this.arriving(rows.map(({ service }) => service));
-    const silent = sources.flatMap(({ scope: { env, services, kinds } }) =>
-      services
+    const silent = sources.flatMap(({ scope, missing }) => {
+      const { env, services, kinds } = scope;
+      // It names no services, so its own silence is all there is to see.
+      if (discovers(scope)) {
+        return missing.length
+          ? rows
+              .filter((row) => row.env === env)
+              .map(({ service }) => `${env}/${service}`)
+          : [];
+      }
+      return services
         .filter((service) =>
           kinds.some(
             (kind) =>
               REGULAR.includes(kind) && !seen.has(`${env}/${service}/${kind}`),
           ),
         )
-        .map((service) => `${env}/${service}`),
-    );
+        .map((service) => `${env}/${service}`);
+    });
     return new Set(silent);
   }
 
-  /** The samples that still arrive, for each service, and for each source of it. */
+  /**
+   * The samples that still arrive, for each service, and for each source of it.
+   * '*' asks for every service, and stands for any of them in the answer.
+   */
   private async arriving(services: string[]) {
     const since = new Date(this.clock().getTime() - STALE_AFTER);
     const rows = await this.db.event.groupBy({
       by: ['sourceId', 'env', 'service', 'kind'],
       where: {
-        service: { in: services },
+        ...(services.includes('*') ? {} : { service: { in: services } }),
         kind: { in: REGULAR },
         // Intake refuses events older than 30 minutes.
         at: { gte: new Date(since.getTime() - 30 * MINUTE) },
@@ -256,7 +272,7 @@ export class IncidentReader {
     return new Set(
       rows.flatMap(({ sourceId, env, service, kind }) => {
         const key = `${env}/${service}/${kind}`;
-        return [key, `${sourceId}/${key}`];
+        return [key, `${sourceId}/${key}`, `${sourceId}/${env}/*/${kind}`];
       }),
     );
   }

@@ -65,6 +65,7 @@ const KINDS: Record<string, string> = {
   exit: 'خروج',
   disk: 'دیسک',
   deploy: 'انتشار',
+  state: 'وضعیت',
 };
 const SOURCE_STATES: Record<string, string> = {
   fresh: 'تازه',
@@ -79,6 +80,7 @@ const REJECTIONS: Record<string, string> = {
   invalid_json: 'متن خوانا نیست',
   too_large: 'بزرگ‌تر از حد مجاز',
   out_of_scope: 'خارج از دامنهٔ منبع',
+  too_many_services: 'بیش از ۲۰۰ سرویس در یک ساعت',
   time_range: 'زمان خارج از سی دقیقهٔ اخیر',
   not_minute_start: 'نمونه از ابتدای دقیقه نیست',
   inconsistent_counts: 'شمارش‌ها با هم نمی‌خوانند',
@@ -106,6 +108,7 @@ const FIELDS: Record<string, string> = {
   workload: 'بار کاری',
   exitCode: 'کد خروج',
   planned: 'برنامه‌ریزی‌شده',
+  oom: 'کمبود حافظه',
   mount: 'پارتیشن',
   freePct: 'درصد فضای آزاد',
   release: 'انتشار',
@@ -310,9 +313,9 @@ export function sourcesPage(
       ({ id, status, lastSeenAt, scope, missing }) =>
         html`<tr data-source="${id}" data-state="${status}"><th scope="row"><bdi>${id}</bdi></th><td>${tag(status, SOURCE_STATES)}${missing.map(
           ({ service, kind }) =>
-            html`<br><span class="muted" data-missing="${service}/${kind}">بدون ${KINDS[kind] ?? kind}: <bdi>${service}</bdi></span>`,
+            html`<br><span class="muted" data-missing="${service}/${kind}">بدون ${KINDS[kind] ?? kind}${service !== '*' && html`: <bdi>${service}</bdi>`}</span>`,
         )}</td>
-<td>${lastSeenAt ? time(lastSeenAt) : 'هرگز'}</td><td><bdi>${scope.env}</bdi></td><td><bdi>${scope.services.join(', ')}</bdi></td>
+<td>${lastSeenAt ? time(lastSeenAt) : 'هرگز'}</td><td><bdi>${scope.env}</bdi></td><td>${scope.services.includes('*') ? 'همه، با کشف خودکار' : html`<bdi>${scope.services.join(', ')}</bdi>`}</td>
 <td>${scope.kinds.map((kind) => KINDS[kind] ?? kind).join('، ')}</td></tr>`,
     )}</tbody></table></div>
 <h2>آخرین ارزیابی</h2>

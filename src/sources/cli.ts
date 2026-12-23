@@ -1,13 +1,17 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { createDatabase } from '../database.js';
-import { addSource, disableSource, rotateToken } from './sources.js';
+import { addSource, disableSource, enroll, rotateToken } from './sources.js';
 
 const USAGE = `Usage:
   add <id> --env <env> --service <name>... --kind <kind>...
   rotate <id>
   disable <id>
-add and rotate print the token once. It cannot be shown again.`;
+  enroll <id> --env <env> --token-file <path>
+add and rotate print the token once. It cannot be shown again.
+enroll keeps the token in the file, for a collector that finds the services itself.
+With --service '*', add makes such a source for a collector on another host.`;
 
 async function run(args: string[]) {
   const { positionals, values } = parseArgs({
@@ -17,20 +21,37 @@ async function run(args: string[]) {
       env: { type: 'string' },
       service: { type: 'string', multiple: true },
       kind: { type: 'string', multiple: true },
+      'token-file': { type: 'string' },
     },
   });
   const [command, id, ...extra] = positionals;
   const hasScope = Object.keys(values).length > 0;
   // Ignoring input could leave a token active that someone meant to revoke.
-  if (!id || extra.length || (hasScope && command !== 'add')) {
+  if (
+    !id ||
+    extra.length ||
+    (hasScope && !['add', 'enroll'].includes(command ?? ''))
+  ) {
     throw new Error(USAGE);
   }
 
   const db = createDatabase(loadConfig(process.env).databaseUrl);
   try {
-    if (command === 'add') {
-      const { env = '', service: services = [], kind: kinds = [] } = values;
-      console.log(await addSource(db, id, { env, services, kinds }));
+    const { env = '', service: services, kind: kinds } = values;
+    const file = values['token-file'];
+    if (command === 'enroll' && file && !services && !kinds) {
+      const old = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      const token = await enroll(db, id, env, old);
+      if (token !== old) writeFileSync(file, token, { mode: 0o600 });
+      console.log(`Source ${id} is ready`);
+    } else if (command === 'add' && !file) {
+      console.log(
+        await addSource(db, id, {
+          env,
+          services: services ?? [],
+          kinds: kinds ?? [],
+        }),
+      );
     } else if (command === 'rotate') {
       console.log(await rotateToken(db, id));
     } else if (command === 'disable') {

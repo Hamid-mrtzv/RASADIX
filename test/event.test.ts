@@ -36,6 +36,19 @@ for (const [name, sample, expected] of [
     event({ kind: 'exit', at: '2026-12-01T10:44:01Z', data: exit }),
     null,
   ],
+  [
+    'more ready than running',
+    event({
+      kind: 'state',
+      data: { desired: 2, running: 1, ready: 2, reason: 'none', app: 'other' },
+    }),
+    'inconsistent_counts',
+  ],
+  [
+    'an exit for lack of memory',
+    event({ kind: 'exit', data: { ...exit, oom: true } }),
+    null,
+  ],
 ] as const) {
   test(`meaning: ${name}`, () => {
     assert.ok(isEvent(sample));
