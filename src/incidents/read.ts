@@ -13,15 +13,21 @@ import { type Item, startOfDay } from '../explanation/contract.js';
 import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { describe, describeCheck, describeUnknown } from '../reports/report.js';
-import { discovers, NAME, type Scope, sourcesOf } from '../sources/sources.js';
+import {
+  discovers,
+  NAME,
+  type Scope,
+  STALE_AFTER,
+  sourcesOf,
+} from '../sources/sources.js';
 import { checkId, Incidents } from './incidents.js';
+import { overview } from './overview.js';
 
 const MINUTE = 60_000;
 const PAGE = 25;
 const STATES = ['open', 'acknowledged', 'closed'];
 /** These arrive every minute. Exits and deploys come only when they happen. */
 const REGULAR: string[] = ['proxy', 'db', 'disk', 'state'] satisfies Kind[];
-const STALE_AFTER = 3 * MINUTE;
 const HISTORY = 200;
 const WAITING = { state: { in: ['queued', 'running'] } };
 
@@ -189,6 +195,11 @@ export class IncidentReader {
             )
           : null,
     };
+  }
+
+  /** What every service looks like now. */
+  overview() {
+    return overview(this.db, this.clock());
   }
 
   /** The services the list can filter by. */

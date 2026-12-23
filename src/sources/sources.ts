@@ -15,6 +15,9 @@ const DISCOVERED = ['state', 'exit', 'disk'];
 /** How many services one such source may report within an hour. */
 export const MAX_SERVICES = 200;
 
+/** A source that should report every minute is silent after this long. */
+export const STALE_AFTER = 3 * 60_000;
+
 export const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 /** Returns the token. This is the only time it exists in readable form. */
@@ -116,6 +119,21 @@ export const allows = (scope: Scope, event: Event) =>
   scope.env === event.env &&
   covers(scope, event.service) &&
   scope.kinds.includes(event.kind);
+
+/** The active sources that discover services, and whether they still report. */
+export async function collectors(db: PrismaClient, now: Date) {
+  const rows = await db.source.findMany({
+    where: { disabledAt: null },
+    orderBy: { id: 'asc' },
+  });
+  return rows.flatMap(({ id, scopes, lastSeenAt }) => {
+    const { env = '', services = [] } = scopes as unknown as Partial<Scope>;
+    if (!discovers({ services })) return [];
+    const silent =
+      !lastSeenAt || now.getTime() - lastSeenAt.getTime() >= STALE_AFTER;
+    return { id, env, lastSeenAt, silent };
+  });
+}
 
 /** The sources registered for one service, disabled ones included. */
 export async function sourcesOf(

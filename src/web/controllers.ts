@@ -25,7 +25,13 @@ import {
   type WebRequest,
 } from './access.js';
 import { STYLE, type Viewer } from './layout.js';
-import { incidentPage, listPage, loginPage, sourcesPage } from './pages.js';
+import {
+  incidentPage,
+  listPage,
+  loginPage,
+  sourcesPage,
+  statusPage,
+} from './pages.js';
 import { Sessions } from './sessions.js';
 
 interface Reply {
@@ -130,6 +136,11 @@ export class PagesController {
     );
   }
 
+  @Get('status')
+  async status(@Req() request: WebRequest) {
+    return statusPage(await stored(this.reader.overview()), viewerOf(request));
+  }
+
   @Get('sources')
   async sources(@Req() request: WebRequest) {
     return sourcesPage(await stored(this.reader.status()), viewerOf(request));
@@ -211,7 +222,7 @@ export class IncidentsController {
   }
 }
 
-/** The sources page as JSON. */
+/** The sources page and the status page as JSON. */
 @Controller('v1/status')
 @UseGuards(AccessGuard)
 export class StatusController {
@@ -222,6 +233,11 @@ export class StatusController {
   @Get()
   status() {
     return stored(this.reader.status());
+  }
+
+  @Get('services')
+  services() {
+    return stored(this.reader.overview());
   }
 }
 

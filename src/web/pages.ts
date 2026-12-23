@@ -1,9 +1,10 @@
+import type { Overview } from '../incidents/overview.js';
 import type {
   IncidentDetail,
   IncidentList,
   Status,
 } from '../incidents/read.js';
-import type { ReportItem } from '../reports/report.js';
+import { type ReportItem, titleOf } from '../reports/report.js';
 import { type Html, html } from './html.js';
 import { csrfField, layout, number, time, type Viewer } from './layout.js';
 
@@ -72,6 +73,20 @@ const SOURCE_STATES: Record<string, string> = {
   stale: 'کهنه',
   irregular: 'بدون نمونهٔ منظم',
   disabled: 'غیرفعال',
+};
+const SERVICE_STATES: Record<string, string> = {
+  broken: 'خراب',
+  unknown: 'نامعلوم',
+  off: 'خاموش عمدی',
+  healthy: 'سالم',
+};
+/** Why nothing certain can be said about a service. */
+const UNKNOWN: Record<string, string> = {
+  source_silent: 'دادهٔ تازه‌ای از منبع این سرویس نرسیده است',
+  removed: 'جمع‌کننده دیگر آن را نمی‌بیند؛ شاید حذف شده باشد',
+  few_samples: 'سه دقیقهٔ کامل اخیر آن دیده نشده است',
+  desired_unknown: 'معلوم نیست باید در حال اجرا باشد یا نه',
+  not_ready_yet: 'در سه دقیقهٔ اخیر همیشه آماده نبوده است',
 };
 const REJECTIONS: Record<string, string> = {
   unauthorized: 'کلید نامعتبر یا باطل‌شده',
@@ -233,7 +248,56 @@ ${incident.historyCut && html`<p>فقط ${number(incident.history.length)} مو�
   );
 }
 
-const fact = (label: string, value: Html | string | undefined) =>
+export function statusPage(
+  { services, collectors, unwatched, windowEnd }: Overview,
+  viewer: Viewer,
+): string {
+  const count = (state: string) =>
+    services.filter((service) => service.state === state).length;
+  return layout(
+    'سرویس‌ها',
+    html`<h1>سرویس‌ها</h1>
+${collectors
+  .filter(({ silent }) => silent)
+  .map(
+    ({ id, lastSeenAt }) =>
+      html`<p class="card" role="alert">جمع‌کنندهٔ <bdi>${id}</bdi> ${lastSeenAt ? html`از ${time(lastSeenAt)} ساکت است` : 'هنوز چیزی نفرستاده است'}. تا وقتی برنگردد، وضعیت سرویس‌های آن نامعلوم است.</p>`,
+  )}
+${
+  services.length
+    ? html`<dl class="card facts">${Object.entries(SERVICE_STATES).map(
+        ([state]) => fact(tag(state, SERVICE_STATES), number(count(state))),
+      )}
+${fact('بررسی‌شده تا', time(windowEnd))}</dl>
+<div class="scroll"><table>
+<thead><tr><th scope="col">سرویس</th><th scope="col">وضعیت</th><th scope="col">توضیح</th><th scope="col">نمونهٔ آماده</th><th scope="col">آخرین خبر</th></tr></thead>
+<tbody>${services.map(service)}</tbody></table></div>`
+    : html`<p class="card">هیچ سرویسی وضعیت خود را نفرستاده است. این به معنی سالم بودن نیست؛ <a href="/sources">منابع</a> را ببینید.</p>`
+}
+${unwatched.length > 0 && html`<p class="muted">از این‌ها دادهٔ دیگری می‌رسد، ولی وضعیت اجرایشان گزارش نمی‌شود: ${unwatched.map(({ service: name }) => html`<bdi>${name}</bdi> `)}</p>`}
+<h2>چه چیزی بررسی می‌شود؟</h2>
+<ul class="card">
+<li><strong>سالم</strong> یعنی در سه دقیقهٔ کامل اخیر، همهٔ نمونه‌های لازم اجرا می‌شدند و بررسی سلامت آن‌ها، اگر تعریف شده باشد، ناموفق نبوده است.</li>
+<li><strong>خراب</strong> یعنی یکی از قاعده‌ها شاهد قوی دارد: خاموشی، آماده نبودن، توقف پیاپی، کمبود حافظه یا دیسک، فشار اتصال بانک یا خطای دروازه.</li>
+<li><strong>خاموش عمدی</strong> یعنی کسی آن را متوقف کرده یا کارش تمام شده است.</li>
+<li>دامنه‌ها، گواهی‌ها و درستی پاسخ برنامه بررسی نمی‌شوند.</li>
+</ul>`,
+    viewer,
+  );
+}
+
+const service = (row: Overview['services'][number]) => {
+  const why = row.rules.length
+    ? row.rules.map(titleOf).join('، ')
+    : UNKNOWN[String(row.reason)];
+  return html`<tr data-service="${row.service}" data-state="${row.state}"><th scope="row"><bdi>${row.service}</bdi> <span class="muted"><bdi>${row.env}</bdi></span></th>
+<td>${tag(row.state, SERVICE_STATES)}</td>
+<td>${row.incidentId ? html`${why} <a href="/incidents/${row.incidentId}">رخداد باز</a>` : why}</td>
+<td>${row.ready !== null && html`${number(row.ready)} از ${row.desired === null ? 'نامعلوم' : number(row.desired)}`}</td>
+<td>${row.lastSampleAt && time(row.lastSampleAt)}</td></tr>`;
+};
+
+const fact = (label: Html | string, value: Html | string | undefined) =>
   html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
 
 const problem = (

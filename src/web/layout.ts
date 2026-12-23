@@ -39,7 +39,7 @@ export function layout(title: string, body: Html, viewer?: Viewer): string {
 <a class="brand" href="/">رصدیکس</a>
 ${
   viewer &&
-  html`<nav aria-label="اصلی"><a href="/">رخدادها</a><a href="/sources">منابع</a></nav>
+  html`<nav aria-label="اصلی"><a href="/status">سرویس‌ها</a><a href="/">رخدادها</a><a href="/sources">منابع</a></nav>
 <form class="who" method="post" action="/logout">${csrfField(viewer.csrf)}
 <span><bdi>${viewer.user.login}</bdi> (${viewer.user.role === 'operator' ? 'اپراتور' : 'مشاهده‌گر'})</span>
 <button class="plain">خروج</button></form>`
@@ -88,8 +88,8 @@ th { font-weight: 600; } thead th { color: var(--muted); font-size: .9rem; white
 time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .tag { font-weight: 700; white-space: nowrap; }
-.critical, .stale, .failed { color: var(--critical); } .warning { color: var(--warning); }
-.fresh { color: var(--ok); } .disabled, .irregular { color: var(--muted); }
+.critical, .stale, .failed, .broken { color: var(--critical); } .warning, .unknown { color: var(--warning); }
+.fresh, .healthy { color: var(--ok); } .disabled, .irregular, .off { color: var(--muted); }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: 0; }
 .facts div { display: flex; gap: .5rem; } .facts dt { color: var(--muted); } .facts dd { margin: 0; }
 form.stack { display: grid; align-content: start; gap: .75rem; max-width: 32rem; }

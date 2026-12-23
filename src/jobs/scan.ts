@@ -1,7 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { evaluate, type Finding, THRESHOLDS } from '../detection/evaluate.js';
 import { causeOf } from '../errors.js';
-import { readEvents, type Scope } from '../events/history.js';
+import {
+  lastWindowEnd,
+  readEvents,
+  type Scope,
+  SETTLE,
+} from '../events/history.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import {
   type ActiveIncident,
@@ -13,8 +18,6 @@ import { Schedule } from './schedule.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-/** Senders get this long after a minute ends before it is evaluated. */
-const SETTLE = 30 * SECOND;
 const CATCH_UP = 30;
 /** The oldest baseline minute lies this far before the end of a window. */
 const LOOKBACK = 20 * MINUTE;
@@ -49,8 +52,7 @@ export class Scanner {
 
   /** One failing service does not hold back the others; its next scan retries. */
   async scan(): Promise<void> {
-    const due = this.clock().getTime() - SETTLE;
-    const target = new Date(due - (due % MINUTE));
+    const target = lastWindowEnd(this.clock());
     const scopes = await this.db.event.groupBy({
       by: ['env', 'service'],
       where: {

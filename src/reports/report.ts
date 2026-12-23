@@ -39,6 +39,8 @@ const NOT_READY: Record<string, string> = {
   unhealthy: ' و بررسی سلامت آن ناموفق است',
 };
 
+export const titleOf = (rule: Rule) => TITLES[rule];
+
 type Words = Omit<ReportItem, 'rule' | 'resource' | 'title'>;
 
 const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
