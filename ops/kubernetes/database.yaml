@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: { app.kubernetes.io/name: rasadix, app.kubernetes.io/component: db }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      { app.kubernetes.io/name: rasadix, app.kubernetes.io/component: db }
+  template:
+    metadata:
+      labels:
+        { app.kubernetes.io/name: rasadix, app.kubernetes.io/component: db }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The user "postgres" of the Alpine image.
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: db
+          image: postgres:18.7-alpine
+          env:
+            - { name: POSTGRES_USER, value: rasadix }
+            - { name: POSTGRES_DB, value: rasadix }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                { secretKeyRef: { name: settings, key: POSTGRES_PASSWORD } }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql }
+          readinessProbe:
+            # Over TCP: the server that runs during first-time setup listens on a socket only.
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, rasadix] }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }
+---
+# Only the app and the collector's first step reach the database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db
+spec:
+  podSelector:
+    matchLabels:
+      { app.kubernetes.io/name: rasadix, app.kubernetes.io/component: db }
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: rasadix }
+      ports: [{ port: 5432 }]

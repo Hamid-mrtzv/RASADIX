@@ -31,6 +31,19 @@ export interface Domain {
   /** With a port only when it was given by hand. */
   host: string;
   tls: boolean;
+  /** The platform names the address of the proxy, and it may not listen there. */
+  guessed?: boolean;
+}
+
+type Address = { host: string; port: number };
+
+/** One domain as the platform describes it. */
+export interface Listed extends Domain {
+  /** The service behind it, when that is certain. */
+  service: string | null;
+  at: Address | null;
+  /** Null when nobody says where the visitors go. */
+  servers: string[] | null;
 }
 
 /** How the proxy serves one domain. */
@@ -159,8 +172,8 @@ type Answer = Pick<Sample, 'status' | 'failure'>;
 
 /** One `GET /`. The body is not read and a redirect is not followed. */
 function ask(
-  { host, tls }: Domain,
-  proxy: { host: string; port: number } | null,
+  { host, tls, guessed }: Domain,
+  proxy: Address | null,
   deadline: number,
 ): Promise<Answer> {
   const { hostname, port } = new URL(`${tls ? 'https' : 'http'}://${host}`);
@@ -175,7 +188,19 @@ function ask(
   };
   return new Promise((resolve) => {
     const request = (tls ? https : http).get(options, (response) => {
-      resolve({ status: response.statusCode ?? null, failure: 'none' });
+      const { statusCode: status = null, headers } = response;
+      const to = URL.parse(headers.location ?? '');
+      // Then it was the proxy that answered, and the app was not asked.
+      const secured =
+        guessed &&
+        !tls &&
+        to?.protocol === 'https:' &&
+        to.hostname === hostname;
+      resolve(
+        secured
+          ? { status: null, failure: 'unknown' }
+          : { status, failure: 'none' },
+      );
       response.destroy();
     });
     request.on('error', (error) =>
@@ -208,12 +233,13 @@ function failureOf(error: Error): Sample['failure'] {
  */
 export async function checkDomain(
   domain: Domain,
-  proxy: { host: string; port: number } | null,
+  proxy: Address | null,
   deadline = DEADLINE,
   resolve: (name: string) => Promise<unknown> = resolveName,
 ): Promise<Answer> {
   const { hostname } = new URL(`http://${domain.host}`);
-  let known = !proxy || !PRIVATE.test(hostname);
+  const unknown: Answer = { status: null, failure: 'unknown' };
+  let known = !PRIVATE.test(hostname) || !(proxy || domain.guessed);
   if (known && !isIP(hostname)) {
     try {
       await resolve(hostname);
@@ -227,14 +253,26 @@ export async function checkDomain(
   const direct = proxy && (await ask(domain, proxy, deadline));
   // The name that was not found is the one of the proxy, which must be gone.
   if (direct?.failure === 'dns') direct.failure = 'refused';
-  const asked = ['none', 'timeout', 'closed'].includes(direct?.failure ?? '');
-  if (direct && (!known || asked)) return direct;
-  if (!known) return { status: null, failure: 'unknown' };
+  const asked =
+    ['none', 'timeout', 'closed'].includes(direct?.failure ?? '') ||
+    // It sent the visitor to HTTPS.
+    (domain.guessed && direct?.failure === 'unknown');
+  if (direct && (!known || asked)) {
+    return domain.guessed && direct.failure === 'refused' ? unknown : direct;
+  }
+  if (!known) return unknown;
   const visitor = await ask(domain, null, deadline);
   // Cloudflare answers with these itself when it cannot reach the server.
   const unreached =
     Number(visitor.status) >= 520 && Number(visitor.status) <= 530;
-  return direct && (visitor.failure !== 'none' || unreached) ? direct : visitor;
+  if (!direct || (visitor.failure === 'none' && !unreached)) return visitor;
+  // The proxy may listen elsewhere, so the other way has to agree.
+  return domain.guessed &&
+    direct.failure === 'refused' &&
+    !unreached &&
+    visitor.failure !== 'refused'
+    ? unknown
+    : direct;
 }
 
 type Network = { address: string; prefix: number };
@@ -253,20 +291,25 @@ const ownNetworks = (): Network[] =>
 export async function checkBackend(
   servers: string[],
   deadline = DEADLINE / 2,
-  networks: Network[] = ownNetworks(),
+  /** Null when every address can be reached, as between the pods of a cluster. */
+  networks: Network[] | null = ownNetworks(),
 ): Promise<Sample['backend']> {
   if (!servers.length) return 'no_address';
   const near = new BlockList();
-  for (const { address, prefix } of networks) near.addSubnet(address, prefix);
+  for (const { address, prefix } of networks ?? []) {
+    near.addSubnet(address, prefix);
+  }
   const results = await Promise.all(
     servers.slice(0, 5).map(async (server) => {
       const url = URL.parse(server);
-      const name = url?.hostname ?? '';
+      const name = url?.hostname.replace(/^\[|\]$/g, '') ?? '';
       const address = isIP(name)
         ? name
         : (await resolver.resolve4(name).catch(() => []))[0];
       // From another network Docker drops the packets, which would look like silence.
-      if (!url || !address || !near.check(address)) return 'unknown';
+      if (!url || !address || (networks && !near.check(address))) {
+        return 'unknown';
+      }
       return knock(address, portIn(url), deadline);
     }),
   );
@@ -321,7 +364,7 @@ export class Domains {
     private readonly memory: Remembered,
     private readonly report: (name: string, problem: string) => void,
     private readonly check = {
-      domain: (domain: Domain, proxy: { host: string; port: number } | null) =>
+      domain: (domain: Domain, proxy: Address | null) =>
         checkDomain(domain, proxy),
       backend: (servers: string[]) => checkBackend(servers),
     },
@@ -338,8 +381,11 @@ export class Domains {
 
     const nobody = snapshot.owners.get(proxy) ?? unowned;
     const byHand = new Set(manual.map(({ host }) => host));
-    const targets = [
-      ...manual.map((it) => ({ ...it, entry: null, servers: null })),
+    const targets: (Listed & { service: string })[] = [
+      ...manual.map((it) => ({ ...it, at: null, servers: null })),
+      ...(snapshot.routes ?? [])
+        .filter(({ host }) => !byHand.has(host))
+        .map((it) => ({ ...it, service: it.service ?? nobody, guessed: true })),
       ...Object.entries(this.memory)
         .filter(([host]) => !byHand.has(host))
         .filter(([host, { service }]) => {
@@ -350,7 +396,8 @@ export class Domains {
           return state && !lost;
         })
         .map(([host, route]) => ({
-          ...{ host, tls: route.tls, entry: route.entry },
+          ...{ host, tls: route.tls },
+          at: route.entry ? { host: proxy, port: route.entry } : null,
           service: route.service ?? nobody,
           // Without a fresh list the addresses may belong to something else.
           servers: !listed ? null : listed[host] ? route.servers : [],
@@ -366,12 +413,11 @@ export class Domains {
       targets
         .sort((a, b) => (a.host < b.host ? -1 : 1))
         .slice(0, MAX_DOMAINS)
-        .map(async ({ host, tls, entry, service, servers }) => {
-          const at = entry ? { host: proxy, port: entry } : null;
+        .map(async ({ host, tls, guessed, at, service, servers }) => {
           const [answer, backend] = await Promise.all([
             // One that breaks must not take the others with it.
             this.check
-              .domain({ host, tls }, at)
+              .domain({ host, tls, ...(guessed && { guessed }) }, at)
               .catch((): Answer => ({ status: null, failure: 'unknown' })),
             servers ? this.check.backend(servers) : ('unknown' as const),
           ]);

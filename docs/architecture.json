@@ -2,7 +2,7 @@
 "meta":{"title":"RASADIX: from signals to an evidence-backed report","locale":"en","output":".archify/architecture-rasadix/rasadix.html","quality_profile":"showcase"},
 "layout":{"mode":"auto"},
 "components":[
-{"id":"sources","type":"external","label":"Monitored stack","sublabel":"Traefik, Postgres, Dokploy"},
+{"id":"sources","type":"external","label":"Monitored stack","sublabel":"Docker, Kubernetes, Traefik"},
 {"id":"adapter","type":"backend","label":"Local adapters","sublabel":"Summarize and redact","detail":"Runs beside the source. Raw logs, paths, cookies and user data never leave it. It can send, not receive commands."},
 {"id":"ingest","type":"security","label":"Event ingest","sublabel":"Scope, schema, dedup","detail":"Rejects events outside the source's scope, unknown fields and conflicting duplicates."},
 {"id":"db","type":"database","label":"Product database","sublabel":"PostgreSQL"},

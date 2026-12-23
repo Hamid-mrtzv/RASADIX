@@ -1,0 +1,15 @@
+# RASADIX, its database and a collector for this cluster. See docs/kubernetes.md.
+#   kubectl apply -k ops/kubernetes
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rasadix
+resources: [collector, database.yaml, app.yaml]
+# Made from .env.example by you, and never committed.
+secretGenerator:
+  - name: settings
+    envs: [.env]
+patches:
+  - path: enroll.yaml
+images:
+  - { name: rasadix-app, newName: rasadix-app, newTag: local }
+  - { name: rasadix-migrate, newName: rasadix-migrate, newTag: local }

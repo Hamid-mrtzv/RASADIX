@@ -471,3 +471,111 @@ test('AT63 a port is only named when all addresses share it', () => {
   assert.equal(portOf(['http://a:80', 'http://b:81']), null);
   assert.equal(portOf([]), null);
 });
+
+test('AT70 the domains of a cluster are asked at the address it names', async () => {
+  const asked: unknown[] = [];
+  const listed = (host: string, service: string | null) => ({
+    ...{ host, tls: true, service, servers: ['http://10.0.0.1:80'] },
+    at: { host: '192.0.2.1', port: 443 },
+  });
+  const it = new Domains(
+    {
+      ...{ traefik: '', skip: ['skip.example.com'], unowned: 'cluster' },
+      manual: [{ host: 'hand.example.com', tls: false, service: 'shop-web' }],
+    },
+    {},
+    () => {},
+    {
+      domain: async (domain, at) => {
+        asked.push([domain, at]);
+        return { status: 200, failure: 'none' };
+      },
+      backend: async (servers) => (servers.length ? 'open' : 'no_address'),
+    },
+  );
+  const samples = await it.samples({
+    ...{ services: [], exits: [], owners: new Map() },
+    routes: [
+      listed('a.example.com', 'shop-api'),
+      listed('b.example.com', null),
+      listed('hand.example.com', 'shop-api'),
+      listed('skip.example.com', 'shop-api'),
+    ],
+  });
+  assert.deepEqual(
+    samples.map(({ service, data }) => [service, data.route, data.backend]),
+    [
+      ['shop-api', 'a.example.com', 'open'],
+      ['cluster', 'b.example.com', 'open'],
+      ['shop-web', 'hand.example.com', 'unknown'],
+    ],
+  );
+  const at = { host: '192.0.2.1', port: 443 };
+  assert.deepEqual(asked, [
+    [{ host: 'a.example.com', tls: true, guessed: true }, at],
+    [{ host: 'b.example.com', tls: true, guessed: true }, at],
+    [{ host: 'hand.example.com', tls: false }, null],
+  ]);
+});
+
+test('AT70 a private name in a cluster is unknown when nobody listens where it points', async () => {
+  const closed = await web(() => {});
+  servers.pop()?.close();
+  const proxy = { host: '127.0.0.1', port: closed };
+  const domain = { host: 'shop.lan', tls: false };
+  const unknown = { status: null, failure: 'unknown' };
+  assert.deepEqual(
+    await checkDomain({ ...domain, guessed: true }, proxy, 300),
+    unknown,
+  );
+  assert.deepEqual(
+    await checkDomain({ ...domain, guessed: true }, null, 300),
+    unknown,
+  );
+  // Where the settings name the proxy, its refusal is a fact.
+  assert.equal((await checkDomain(domain, proxy, 300)).failure, 'refused');
+});
+
+test('AT70 a guessed proxy that refuses proves nothing about a public name', async () => {
+  const closed = await web(() => {});
+  servers.pop()?.close();
+  const silent = await web(() => {});
+  const proxy = { host: '127.0.0.1', port: closed };
+  const domain = { host: `127.0.0.1:${silent}`, tls: false };
+  const found = async () => {};
+  const asked = (guessed: boolean, host = domain.host) =>
+    checkDomain({ ...domain, host, guessed }, proxy, 300, found);
+  assert.equal((await asked(true)).failure, 'unknown');
+  assert.equal((await asked(false)).failure, 'refused');
+  // Both ways are closed, so a visitor is refused as well.
+  assert.equal((await asked(true, `127.0.0.1:${closed}`)).failure, 'refused');
+});
+
+test('AT70 a proxy that only sends visitors to HTTPS did not ask the app', async () => {
+  let location = 'https://shop.test/';
+  let requests = 0;
+  const port = await web((_, response) => {
+    requests += 1;
+    response.writeHead(308, { location }).end();
+  });
+  const ask = (guessed: boolean) =>
+    checkDomain(
+      { host: 'shop.test', tls: false, guessed },
+      { host: '127.0.0.1', port },
+      300,
+      async () => {},
+    );
+  assert.deepEqual(await ask(true), { status: null, failure: 'unknown' });
+  assert.equal(requests, 1);
+  // The settings asked for exactly this address.
+  assert.deepEqual(await ask(false), { status: 308, failure: 'none' });
+  location = '/sign-in';
+  assert.deepEqual(await ask(true), { status: 308, failure: 'none' });
+});
+
+test('AT70 between pods every address counts, IPv6 as well', async () => {
+  const open = await listen(createTcp());
+  const ask = (url: string) => checkBackend([url], 300, null);
+  assert.equal(await ask(`http://127.0.0.1:${open}`), 'open');
+  assert.equal(await ask('http://[::1]:1'), 'refused');
+});

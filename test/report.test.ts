@@ -50,6 +50,19 @@ test('AT56 AT57 AT58 a state is told with its numbers and without a cause', () =
   }
 });
 
+test('AT69 each reason why a service does not come up has its own words', () => {
+  const [pull, config, room, down] = ['C61', 'C62', 'C64', 'C65'].map(
+    (name) => report(name)[0],
+  );
+  assert.match(pull?.observed ?? '', /image آن دریافت نمی‌شود/);
+  assert.match(config?.observed ?? '', /تنظیم آن/);
+  assert.match(room?.observed ?? '', /هیچ گره‌ای/);
+  assert.match(down?.caution ?? '', /image آن دریافت نمی‌شود/);
+  const next = [pull, config, room, down].map((item) => item?.next);
+  assert.equal(new Set(next.slice(0, 3)).size, 3);
+  assert.equal(next[3], next[0]);
+});
+
 test('AT22 every item has a next check and no broken value', () => {
   for (const { case: name } of cases) {
     for (const item of report(name)) {
@@ -111,8 +124,8 @@ test('AT64 a broken domain is told with its cause, and with what stays unknown',
   const cautions = cases
     .flatMap(({ case: name }) => told(name) ?? [])
     .map(({ caution }) => caution);
-  // Eleven causes, and "refused" twice, each with its own port.
-  assert.equal(new Set(cautions).size, 12);
+  // Thirteen causes, and "refused" twice, each with its own port.
+  assert.equal(new Set(cautions).size, 14);
   for (const name of ['C43', 'C44', 'C45', 'C46', 'C48', 'C49', 'C50', 'C52']) {
     assert.match(told(name)?.caution ?? '', /معلوم نیست/, name);
   }

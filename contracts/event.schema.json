@@ -372,6 +372,9 @@
               "enum": [
                 "none",
                 "crash_loop",
+                "image_pull",
+                "config",
+                "unschedulable",
                 "unhealthy",
                 "unknown"
               ]
@@ -385,6 +388,11 @@
                 "proxy",
                 "other"
               ]
+            },
+            "object": {
+              "type": "string",
+              "maxLength": 330,
+              "pattern": "^[a-z0-9-]+/(deployment|statefulset|daemonset|pod)/[a-z0-9.-]+$"
             }
           },
           "required": [

@@ -15,6 +15,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { commandsFor } from '../reports/commands.js';
 import { describe, describeCheck, describeUnknown } from '../reports/report.js';
 import {
+  CLUSTER,
   discovers,
   NAME,
   type Scope,
@@ -294,6 +295,27 @@ export class IncidentReader {
     );
   }
 
+  /** What the platform calls a service, null when nothing says so any more. */
+  private async object(
+    env: string,
+    service: string,
+    findings: { evidence: { data: unknown }[] }[],
+  ) {
+    const last = await this.db.event.findFirst({
+      where: { env, service, kind: 'state' },
+      orderBy: { at: 'desc' },
+      select: { payload: true },
+    });
+    if (last) return Object(last.payload).object as string | undefined;
+    // The evidence is kept longer than the events.
+    const kept = findings
+      .flatMap(({ evidence }) => evidence)
+      .map(({ data }) => Object(data).object as string | undefined)
+      .find(Boolean);
+    const event = await this.db.event.findFirst({ where: { env, service } });
+    return kept ?? (event && service !== CLUSTER ? undefined : null);
+  }
+
   /** Reads again when a scan changed the result in between, so the parts agree. */
   async detail(id: string) {
     checkId(id);
@@ -337,6 +359,7 @@ export class IncidentReader {
       },
       orderBy: { at: 'desc' },
     });
+    const object = await this.object(env, service, findings);
     const explanation = await this.explanation(id, incident.revision);
     return {
       ...incident,
@@ -352,7 +375,7 @@ export class IncidentReader {
         mode: explanation?.state === 'accepted' ? 'model' : 'rules',
         items: findings.map((finding) => ({
           ...describe(finding),
-          commands: commandsFor(finding, service),
+          commands: commandsFor(finding, service, object),
         })),
         unknown:
           scan && incident.state !== 'closed'

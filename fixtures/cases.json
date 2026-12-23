@@ -6106,5 +6106,533 @@
         }
       }
     ]
+  },
+  {
+    "case": "C61",
+    "description": "The image of one of two instances cannot be fetched",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C62",
+    "description": "The settings of one of two instances are broken",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "config",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "config",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "config",
+          "app": "other"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C63",
+    "description": "No node has had room for an instance for three minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C64",
+    "description": "No node has had room for an instance for five minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-39",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 1,
+          "ready": 1,
+          "reason": "unschedulable",
+          "app": "other"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C65",
+    "description": "Nothing runs because the image cannot be fetched",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R6"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 2,
+          "running": 0,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C66",
+    "description": "A domain fails because the image cannot be fetched",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7",
+      "R9"
+    ],
+    "expectedCause": "image_pull",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "image_pull",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      }
+    ]
+  },
+  {
+    "case": "C67",
+    "description": "A domain fails because the settings are broken",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R7",
+      "R9"
+    ],
+    "expectedCause": "config",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "config",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "config",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "config",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 503,
+          "failure": "none",
+          "backend": "no_address",
+          "port": null
+        }
+      }
+    ]
   }
 ]

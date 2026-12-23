@@ -3,9 +3,10 @@ import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Event } from '../src/events/event.js';
 import { type DockerEvent, Lifecycle, type Memory } from './lifecycle.js';
+import type { Listed } from './routes.js';
 import { nameOf } from './target.js';
 
-type State = Extract<Event, { kind: 'state' }>['data'];
+export type State = Extract<Event, { kind: 'state' }>['data'];
 
 /** The fields used from one entry of GET /containers/json. It holds no variables. */
 export interface Container {
@@ -25,6 +26,8 @@ export interface Snapshot {
   services: { service: string; state: State }[];
   /** Which service a host name or an address on a Docker network belongs to. */
   owners: Map<string, string>;
+  /** The domains, when the platform itself knows them. */
+  routes?: Listed[];
   exits: {
     service: string;
     workload: string;
@@ -82,7 +85,7 @@ const APPS: [RegExp, State['app']][] = [
   [/^(traefik|haproxy|caddy)/, 'proxy'],
 ];
 
-function appOf(image: string): State['app'] {
+export function appOf(image: string): State['app'] {
   const name = image.split('@')[0]?.split('/').at(-1) ?? '';
   return APPS.find(([pattern]) => pattern.test(name))?.[1] ?? 'other';
 }

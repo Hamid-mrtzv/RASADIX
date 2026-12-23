@@ -1,0 +1,118 @@
+# RASADIX in Kubernetes
+
+A collector in the cluster finds every Deployment, StatefulSet and DaemonSet, and every pod that
+is not part of a job. Once a minute it reports how many instances should run, do run and are
+ready, and it asks the domains of every Ingress. The app, its rules and its pages are the same as
+on Docker.
+
+## Install
+
+You need `kubectl`, a storage class, and a registry the cluster can pull from. There is no
+published image yet, so build both for the processor of your nodes and push them:
+
+```sh
+docker build --platform linux/amd64 --target app -t registry.example.com/rasadix-app:1 --push .
+docker build --platform linux/amd64 --target migrate -t registry.example.com/rasadix-migrate:1 --push .
+```
+
+1. In `ops/kubernetes/kustomization.yaml`, set the name and tag of both images.
+2. Copy `ops/kubernetes/.env.example` to `ops/kubernetes/.env` and set `POSTGRES_PASSWORD`. Git
+   ignores this file.
+3. In `ops/kubernetes/collector/collector.env`, set `MONITORED_ENV`.
+4. Check that `kubectl config current-context` is the cluster you mean, then install everything:
+
+```sh
+kubectl apply -k ops/kubernetes
+```
+
+The collector and the app try again until the database is ready, which can take two minutes.
+Then add a person and open the page:
+
+```sh
+kubectl -n rasadix exec deployment/app -c app -- node dist/src/web/cli.js add sara --role operator
+kubectl -n rasadix port-forward service/app 3100
+```
+
+The page is on <http://127.0.0.1:3100>. RASADIX makes no Ingress for itself. If you add one, it
+needs HTTPS, because browsers do not keep the session cookie over plain HTTP.
+
+`kubectl delete -k ops/kubernetes` removes everything, **with the namespace and the database**.
+
+## Only the collector
+
+For a RASADIX that runs elsewhere, add a source there. It prints the token once:
+
+```sh
+docker compose exec app node dist/src/sources/cli.js add shop-cluster --env production \
+  --service '*' --kind state --kind exit --kind route
+```
+
+Set the image in `ops/kubernetes/collector/kustomization.yaml` with the same `images:` lines as in
+the folder above. Set `RASADIX_URL`, an HTTPS address, and the same `MONITORED_ENV` in
+`collector.env`. Then:
+
+```sh
+kubectl create namespace rasadix
+kubectl -n rasadix create secret generic collector-token --from-literal=token="$TOKEN"
+kubectl apply -k ops/kubernetes/collector
+```
+
+## What it may read
+
+The account may `list` eight kinds of objects: pods, services, Deployments, StatefulSets,
+DaemonSets, ReplicaSets, EndpointSlices and Ingresses. It has no access to Secrets, ConfigMaps,
+logs or exec, and it can change nothing ([why](adr/0003-kubernetes-access.md)). Ask the cluster:
+
+```sh
+kubectl auth can-i --list --as=system:serviceaccount:rasadix:collector
+```
+
+A pod also carries the variables written directly into it. The collector drops them when it reads
+the list, and they reach no queue, log or event.
+
+## What it tells apart
+
+| Sign | Kubernetes says |
+|---|---|
+| Restarts again and again | `CrashLoopBackOff`, or two ends in a row (1.37 shows only those) |
+| The image does not arrive | `ErrImagePull`, `ImagePullBackOff`, `InvalidImageName` and the like |
+| Cannot start as it is set up | `CreateContainerConfigError`, `CreateContainerError`, `RunContainerError`, `StartError` |
+| No node takes it | `Unschedulable` |
+| Its check fails | The container runs and is not ready |
+| Killed for lack of memory | `OOMKilled` with exit code 137 |
+
+- A service is named `<namespace>-<name>`. A long name, or two with the same one, get a suffix.
+- A pod counts as running when all of its containers run.
+- A new version that does not start is **not** reported while the old one still has enough ready
+  instances: the service is healthy, only its update is stuck.
+- Pods of other controllers, such as a database operator, have no list that says how many there
+  should be. The pods that exist are counted. One that vanished is not noticed.
+- The first 199 services by name are watched, those of `kube-system` included, and 100 domains.
+  The log of the collector says when it leaves some out.
+- A volume or a secret file that cannot be mounted keeps a pod waiting without a sign. The service
+  is reported as down, without a reason.
+
+## Domains
+
+Each host of an Ingress gets one `GET /` a minute, at the address in the status of the Ingress, or
+where a visitor would go. The README has the rules under "Watch domains"; `DOMAINS` and
+`DOMAINS_SKIP` are in `collector.env`.
+
+- Only a host with a path `/` is checked. Wildcards, and hosts that only have other paths, are
+  counted in the log of the collector.
+- Only `spec.tls` says that a host uses HTTPS. When the certificate is set elsewhere, for example
+  by an annotation, and the proxy sends visitors to HTTPS, the domain stays unknown. Add it to
+  `DOMAINS` with `https://`.
+- Gateway API and the routes of Traefik's own `IngressRoute` are not read. Use `DOMAINS` for them.
+- **A NetworkPolicy may keep the collector away from a pod.** Then the page may say that the port
+  is closed or silent although the proxy reaches it. Allow the namespace `rasadix` there.
+- When the address of the Ingress refuses the connection, the proxy may listen elsewhere. The
+  domain is then unknown, unless a visitor's way to it is refused too. A private name, such as
+  one ending in `.lan`, has no such second way.
+- When the pod of the collector is replaced, what it had not sent yet is lost, and that minute may
+  be refused once as a repetition.
+
+## Not available in a cluster
+
+Free disk space (R4), requests (R2, R5) and database connections (R1) have no source here. R9 takes
+the place of R2. They stay unknown, not healthy, and senders can still deliver them from files.

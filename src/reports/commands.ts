@@ -35,16 +35,16 @@ const domain = (resource: string, tls: boolean) => ({
   command: `curl -sS -o /dev/null -m 10 -w '%{http_code}\\n' ${tls ? 'https' : 'http'}://${resource}/`,
 });
 
+const connections = {
+  about: 'اتصال‌های بانک به تفکیک وضعیت، در psql همان بانک',
+  command: 'SELECT state, count(*) FROM pg_stat_activity GROUP BY state;',
+};
+
 const COMMANDS: Record<
   Rule,
   (service: string, resource: string, facts: Facts) => Command[]
 > = {
-  R1: () => [
-    {
-      about: 'اتصال‌های بانک به تفکیک وضعیت، در psql همان بانک',
-      command: 'SELECT state, count(*) FROM pg_stat_activity GROUP BY state;',
-    },
-  ],
+  R1: () => [connections],
   R2: (service) => [list(service), logs(service)],
   R3: (service) => [list(service), logs(service)],
   R4: () => [
@@ -94,14 +94,79 @@ const COMMANDS: Record<
   },
 };
 
+/** What the state of a service in Kubernetes calls it: "shop/deployment/web". */
+const OBJECT =
+  /^([a-z0-9][a-z0-9-]*)\/(deployment|statefulset|daemonset|pod)\/([a-z0-9][a-z0-9.-]*)$/;
+
+function clusterCommands(
+  { rule, resource, facts: { observed } }: Finding,
+  object: string | null,
+): Command[] {
+  const own = (): Command[] => {
+    const [, namespace, kind, name] = OBJECT.exec(object ?? '') ?? [];
+    if (!namespace) return [];
+    const kubectl = `kubectl -n ${namespace}`;
+    const pods = {
+      about: 'پادهای همین namespace، وضعیت و تعداد ری‌استارت هر کدام',
+      command: `${kubectl} get pods -o wide`,
+    };
+    const events = {
+      about:
+        'رویدادهای تازه: علت دریافت نشدن image، پیدا نشدن گره یا شکست بررسی سلامت',
+      command: `${kubectl} get events --sort-by '.lastTimestamp'`,
+    };
+    const logs = {
+      about: 'آخرین لاگ سرویس',
+      command: `${kubectl} logs ${kind}/${name}${kind === 'pod' ? '' : ' --all-pods'} --tail 50`,
+    };
+    const template = kind === 'pod' ? '.spec' : '.spec.template.spec';
+    switch (rule) {
+      case 'R4':
+        return [];
+      case 'R8':
+        return [
+          {
+            about: 'سقف حافظهٔ هر کانتینر. خالی یعنی بدون سقف',
+            command: `${kubectl} get ${kind} ${name} -o jsonpath='{${template}.containers[*].resources.limits.memory}'`,
+          },
+          {
+            about: 'مصرف حافظه در این لحظه، اگر metrics-server نصب باشد',
+            command: `${kubectl} top pods`,
+          },
+        ];
+      case 'R9':
+        return [
+          {
+            about: 'مقصدهای آمادهٔ هر Service و پورت آنها',
+            command: `${kubectl} get endpointslices`,
+          },
+          pods,
+          logs,
+        ];
+      default:
+        return [pods, events, logs];
+    }
+  };
+  if (rule === 'R1') return [connections];
+  return rule === 'R9'
+    ? [domain(resource, Number(observed.tls) === 1), ...own()]
+    : own();
+}
+
+type Finding = { rule: Rule; resource: string; facts: Facts };
+
 /**
  * Names come from labels and settings of others, and an operator will paste this into
  * a shell. So nothing that is not a plain name gets into a command.
  */
 export function commandsFor(
-  { rule, resource, facts }: { rule: Rule; resource: string; facts: Facts },
+  finding: Finding,
   service: string,
+  /** Its name in a cluster, null when it has none there, absent on Docker. */
+  object?: string | null,
 ): Command[] {
+  const { rule, resource, facts } = finding;
   if (!NAME.test(service) || (rule === 'R9' && !HOST.test(resource))) return [];
+  if (object !== undefined) return clusterCommands(finding, object);
   return COMMANDS[rule](service, resource, facts);
 }

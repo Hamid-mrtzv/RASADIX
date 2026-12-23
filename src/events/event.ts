@@ -36,8 +36,20 @@ type Data = {
     desired: number | null;
     running: number;
     ready: number;
-    reason: 'none' | 'crash_loop' | 'unhealthy' | 'unknown';
+    reason:
+      | 'none'
+      | 'crash_loop'
+      /** The image does not arrive on the node. */
+      | 'image_pull'
+      /** The platform cannot start it as it is set up. */
+      | 'config'
+      /** No node takes it. */
+      | 'unschedulable'
+      | 'unhealthy'
+      | 'unknown';
     app: 'postgres' | 'mysql' | 'redis' | 'mongodb' | 'proxy' | 'other';
+    /** Where to find it in Kubernetes: "shop/deployment/web". */
+    object?: string;
   };
   /** One request to one domain, filed under the service behind it. */
   route: {

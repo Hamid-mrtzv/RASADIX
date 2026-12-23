@@ -160,6 +160,19 @@ test('AT64 a service that is off explains a refused connection first', () => {
   assert.equal(cause(change('closed', 1)), 'unknown');
 });
 
+test('AT64 a stuck update does not explain a domain that others still serve', () => {
+  const causeWith = (ready: number) =>
+    run(
+      load('C66').events.map((event) =>
+        event.kind === 'state'
+          ? { ...event, data: { ...event.data, desired: 4, ready } }
+          : event,
+      ),
+    ).find(({ rule }) => rule === 'R9')?.facts.observed.cause;
+  assert.equal(causeWith(0), 'image_pull');
+  assert.equal(causeWith(3), 'not_ready');
+});
+
 test('AT64 a domain is only clear when every minute was checked', () => {
   const judgeDomain = (name: string) =>
     judge('R9', 'shop.example.com', load(name).events);
@@ -461,6 +474,18 @@ test('AT57 not ready needs five minutes, or three of a crash loop', () => {
   assert.deepEqual(rules(slow.with(3, state(42, [2, 2, 2]))), []);
   assert.deepEqual(rules(slow.with(3, state(42, [null, 2, 1]))), []);
   assert.equal(judge('R7', 'orders', slow.slice(1)), 'unknown');
+});
+
+test('AT69 a service that is down is told with the sign the platform gave', () => {
+  const [r6] = run(load('C65').events);
+  assert.deepEqual(r6?.facts.observed, {
+    desired: 2,
+    minutes: 3,
+    reason: 'image_pull',
+  });
+  // A sign that changed on the way does not explain all of it.
+  const mixed = load('C65').events.with(0, state(42, [2, 0, 0]));
+  assert.deepEqual(run(mixed)[0]?.facts.observed, { desired: 2, minutes: 3 });
 });
 
 test('AT57 a service that is down is not called ready', () => {

@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+spec:
+  # Two would report every minute twice.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {
+        app.kubernetes.io/name: rasadix,
+        app.kubernetes.io/component: collector,
+      }
+  template:
+    metadata:
+      labels:
+        {
+          app.kubernetes.io/name: rasadix,
+          app.kubernetes.io/component: collector,
+        }
+    spec:
+      serviceAccountName: collector
+      automountServiceAccountToken: false
+      # Another process gets number 1, so that a signal ends the collector.
+      shareProcessNamespace: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: collector
+          image: rasadix-app
+          command: [node, dist/adapters/collect.js]
+          env:
+            - { name: PLATFORM, value: kubernetes }
+          envFrom:
+            - configMapRef: { name: collector }
+          volumeMounts:
+            - { name: state, mountPath: /state }
+            - {
+                name: token,
+                mountPath: /state/token,
+                subPath: token,
+                readOnly: true,
+              }
+            - {
+                name: account,
+                mountPath: /var/run/secrets/kubernetes.io/serviceaccount,
+                readOnly: true,
+              }
+          readinessProbe:
+            # It writes this file for every minute it could sample.
+            exec:
+              command:
+                [sh, -c, 'test -n "$(find /state/collector.json -mmin -3)"']
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+      volumes:
+        - name: state
+          emptyDir: { sizeLimit: 100Mi }
+        - name: token
+          secret: { secretName: collector-token }
+        # Only the collector mounts it, not the container that gets the token of RASADIX.
+        - name: account
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3607 }
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{ key: ca.crt, path: ca.crt }]

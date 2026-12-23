@@ -1,0 +1,8 @@
+# Only the collector, for a RASADIX that runs elsewhere. See docs/kubernetes.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rasadix
+resources: [access.yaml, collector.yaml]
+configMapGenerator:
+  - name: collector
+    envs: [collector.env]

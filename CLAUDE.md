@@ -1,6 +1,6 @@
 # RASADIX
 
-Read-only incident investigation for small teams on Docker, Dokploy, Traefik and
+Read-only incident investigation for small teams on Docker, Dokploy, Kubernetes, Traefik and
 PostgreSQL. Deterministic rules find the problem; an optional model only ranks next checks.
 
 @docs/skills.md

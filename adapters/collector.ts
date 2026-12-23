@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { type Event, isEvent } from '../src/events/event.js';
 import { MAX_SERVICES } from '../src/sources/sources.js';
 import type { Snapshot } from './docker.js';
+import type { Memory as Cluster } from './kubernetes.js';
 import type { Memory } from './lifecycle.js';
 import type { Domains, Remembered as Routes } from './routes.js';
 import type { Sender } from './sender.js';
@@ -25,6 +26,7 @@ export interface Remembered {
   minute: number;
   docker: Memory;
   routes: Routes;
+  cluster: Cluster;
 }
 
 export function remembered(sender: Sender): Remembered {
@@ -32,6 +34,7 @@ export function remembered(sender: Sender): Remembered {
   const memory = sender.state.memory as Remembered;
   // Absent in the file of an older version.
   memory.routes ??= {};
+  memory.cluster ??= { ends: [] };
   return memory;
 }
 

@@ -5,19 +5,20 @@
 RASADIX (from Persian _rasad_, رصد: to observe) helps a small on-call team answer one
 question after an alert: did the app fail, did the proxy never reach it, or did the
 database run out of connections? It collects summarized signals from Docker, Dokploy,
-Traefik and PostgreSQL, runs nine deterministic rules, and shows the likely cause, the
+Kubernetes, Traefik and PostgreSQL, runs nine deterministic rules, and shows the likely cause, the
 evidence behind it, what is still unknown, and the next check to make.
 
 - **Rules decide, the model only assists.** An optional LLM may rank the next checks.
   Every report still works with the model switched off.
 - **Read-only by design.** No command execution, no auto-remediation. Only a small gate sees the
-  Docker socket, and it lets two read-only questions through.
+  Docker socket, and it lets two read-only questions through. In Kubernetes the collector may only
+  list eight kinds of objects.
 - **Missing data is reported as missing**, never as "healthy".
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P8. A collector finds the services of a Docker host by itself and checks the domains
-of its Traefik, and local senders deliver events from files. The app runs the nine rules every minute, shows which services are
+**Status:** phase P9. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+checks their domains, and local senders deliver events from files. The app runs the nine rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence and a fixed report. An
 optional model can suggest the order of the next checks, and Telegram or a webhook can announce
 incidents and a silent collector; both are off by default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
@@ -106,6 +107,16 @@ Traefik's folder of settings is never mounted, because certificates and their ke
 ([why](docs/adr/0002-domains-from-the-proxy.md)). Its API needs no password on Dokploy, and is only
 reachable from its Docker network. An API behind a password is not supported.
 
+## Watch Kubernetes
+
+```sh
+kubectl apply -k ops/kubernetes
+```
+
+This installs the app, its database and a collector in a cluster, after three small settings.
+[docs/kubernetes.md](docs/kubernetes.md) has them, what the collector may read, and how to install only
+the collector for a RASADIX that runs elsewhere.
+
 ## Send events
 
 Register a source, limited to one environment and the services and kinds it may report. The
@@ -147,7 +158,7 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 | R4 | A mount with 10% or less free space for three minutes |
 | R5 | More errors since a release 5 to 10 minutes ago. This is context, not a cause |
 | R6 | A service that should run, with nothing running for three minutes. Critical |
-| R7 | Fewer ready instances than there should be for five minutes, or a restart loop for three. Not shown while R6 is |
+| R7 | Fewer ready instances than there should be for five minutes, or a restart loop, an image that does not arrive or broken settings for three. Not shown while R6 is |
 | R8 | An exit for lack of memory, as Docker reports it. Exit code 137 alone is not enough |
 | R9 | A domain without an answer from the app for three minutes: 502, 503, 504, no connection, or 404 when the proxy has no address for it. Critical. Not for a service that was stopped on purpose |
 
@@ -234,6 +245,7 @@ pnpm test           # unit and contract tests; build first
 pnpm test:db        # intake, scans, incidents and pages against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
 pnpm collector      # installs everything on a clean Docker inside a container, and breaks services
+pnpm kubernetes     # the same on a throwaway cluster; needs kind and kubectl
 pnpm smoke          # real stack in Docker: migrations, database loss, backup and restore
 pnpm load           # load, then a crash of the database and the app; counts every event
 ```

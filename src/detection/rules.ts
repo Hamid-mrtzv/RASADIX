@@ -2,7 +2,7 @@ import type { Event, Kind } from '../events/event.js';
 
 /** Raise the version with every change here: stored findings refer to it. */
 export const THRESHOLDS = {
-  version: 3,
+  version: 4,
   usedPct: 90,
   rejected: 1,
   requests: 100,
@@ -345,6 +345,10 @@ export function stateSamples({ end, since, history }: View, count: number) {
   return { samples, gaps };
 }
 
+/** Signs that waiting longer does not help. */
+const STUCK = ['crash_loop', 'image_pull', 'config'];
+const FAILS_TO_START = [...STUCK, 'unschedulable'];
+
 /** R6: a service that should run, and nothing of it does. */
 export function serviceDown(input: View): Signal[] {
   const { downMinutes } = input.limits;
@@ -357,6 +361,7 @@ export function serviceDown(input: View): Signal[] {
   ) {
     return [];
   }
+  const { reason } = last.data;
   return [
     {
       resource: last.service,
@@ -364,6 +369,8 @@ export function serviceDown(input: View): Signal[] {
         observed: {
           desired: Number(last.data.desired),
           minutes: samples.length,
+          ...(FAILS_TO_START.includes(reason) &&
+            samples.every(({ data }) => data.reason === reason) && { reason }),
         },
         limits: { downMinutes },
       },
@@ -383,13 +390,13 @@ const notReadySamples = (input: View) =>
 export function serviceNotReady(input: View): Signal[] {
   const slow = notReadySamples(input);
   const loop = stateSamples(input, input.limits.crashLoopMinutes);
-  const looping =
+  const stuck =
     !loop.gaps.length &&
-    loop.samples.every(({ data }) => data.reason === 'crash_loop');
+    loop.samples.every(({ data }) => STUCK.includes(data.reason));
   const waiting =
     !slow.gaps.length &&
     slow.samples.every(({ data }) => data.ready < Number(data.desired));
-  const samples = looping ? loop.samples : waiting ? slow.samples : [];
+  const samples = stuck ? loop.samples : waiting ? slow.samples : [];
   const last = samples.at(-1);
   if (!last) return [];
   return [
@@ -500,8 +507,11 @@ function causeOf(routes: Of<'route'>[], states: Of<'state'>[]) {
   if (state && states.every(({ data }) => data.running === 0)) {
     return from('off', true);
   }
-  if (states.some(({ data }) => data.reason === 'crash_loop')) {
-    return from('crash_loop', true);
+  for (const { data } of states.toReversed()) {
+    // While others serve, what holds one back does not explain the domain.
+    if (data.ready === 0 && STUCK.includes(data.reason)) {
+      return from(data.reason, true);
+    }
   }
   if (state && (state.ready === 0 || state.ready < Number(state.desired))) {
     return from('not_ready', true);

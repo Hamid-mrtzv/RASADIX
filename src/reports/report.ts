@@ -49,6 +49,33 @@ const TITLES: Record<Rule, string> = {
 const NOT_READY: Record<string, string> = {
   crash_loop: ' و پیاپی از نو راه می‌افتد',
   unhealthy: ' و بررسی سلامت آن ناموفق است',
+  image_pull: ' و image آن دریافت نمی‌شود',
+  config: ' و با تنظیم آن نمی‌شود اجرایش کرد',
+  unschedulable: ' و هیچ گره‌ای نمونهٔ دیگری از آن را نمی‌پذیرد',
+};
+
+/** What the platform says about a service that does not come up. */
+const NO_START: Record<string, { shows: string; next: string }> = {
+  crash_loop: {
+    shows:
+      'سرویس پیاپی از نو راه می‌افتد و بالا نمی‌ماند. علت آن از این داده معلوم نیست.',
+    next: 'آخرین لاگ پیش از هر توقف را ببینید.',
+  },
+  image_pull: {
+    shows:
+      'سرویس اجرا نمی‌شود، چون image آن دریافت نمی‌شود. اینکه نام آن نادرست است یا دسترسی به مخزن نیست، از این داده معلوم نیست.',
+    next: 'نام و برچسب image و دسترسی گره به مخزن آن را بررسی کنید.',
+  },
+  config: {
+    shows:
+      'سکو با تنظیم فعلی نمی‌تواند سرویس را اجرا کند. اینکه کدام تنظیم نادرست است، از این داده معلوم نیست.',
+    next: 'وجود Secret و ConfigMap سرویس، و دستور اجرای آن را بررسی کنید.',
+  },
+  unschedulable: {
+    shows:
+      'هیچ گره‌ای این سرویس را نمی‌پذیرد. اینکه جا کم است یا شرط انتخاب گره برآورده نمی‌شود، از این داده معلوم نیست.',
+    next: 'حافظه و پردازندهٔ درخواستی سرویس را با فضای آزاد گره‌ها مقایسه کنید و شرط‌های انتخاب گره را ببینید.',
+  },
 };
 
 /** How the last check of a domain ended, when no answer came. */
@@ -67,13 +94,8 @@ const CAUSES: Record<
 > = {
   off: () => ({
     shows:
-      'هیچ نمونه‌ای از سرویس اجرا نمی‌شود، پس کسی نیست که پاسخ بدهد. علت خاموشی معلوم نیست.',
+      'هیچ نمونه‌ای از سرویس اجرا نمی‌شود، پس کسی نیست که پاسخ بدهد. علت خاموشی از این بررسی معلوم نیست.',
     next: 'کد خروج و آخرین لاگ پیش از توقف را ببینید.',
-  }),
-  crash_loop: () => ({
-    shows:
-      'سرویس پیاپی از نو راه می‌افتد و بالا نمی‌ماند. علت آن از این داده معلوم نیست.',
-    next: 'آخرین لاگ پیش از هر توقف را ببینید.',
   }),
   not_ready: () => ({
     shows:
@@ -217,8 +239,11 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
   R6: ({ observed, limits }) => ({
     observed: `در ${count(observed.minutes)} دقیقهٔ پیاپی هیچ نمونه‌ای از این سرویس در حال اجرا نبوده، در حالی که باید ${count(observed.desired)} نمونه اجرا شود.`,
     caution:
+      NO_START[String(observed.reason)]?.shows ??
       'علت خاموشی از این داده معلوم نیست. نشانه‌ای هم نیست که کسی آن را عمداً متوقف کرده باشد.',
-    next: 'کد خروج، آخرین لاگ پیش از توقف و آخرین تغییر سرویس را بررسی کنید.',
+    next:
+      NO_START[String(observed.reason)]?.next ??
+      'کد خروج، آخرین لاگ پیش از توقف و آخرین تغییر سرویس را بررسی کنید.',
     table: [
       {
         label: 'دقیقهٔ بدون نمونهٔ در حال اجرا',
@@ -233,7 +258,9 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
       observed: `در ${count(ready.length)} بررسی پیاپی، هر دقیقه یکی، همهٔ نمونه‌های این سرویس آماده نبوده‌اند. در آخرین بررسی ${count(ready.at(-1))} از ${count(observed.desired)} نمونه آماده بوده${NOT_READY[String(observed.reason)] ?? ' است'}.`,
       caution:
         'علت آماده نشدن معلوم نیست. ممکن است سرویس هنوز به بخشی از درخواست‌ها پاسخ بدهد.',
-      next: 'نتیجهٔ بررسی سلامت و آخرین لاگ نمونه‌ای را که آماده نیست ببینید.',
+      next:
+        NO_START[String(observed.reason)]?.next ??
+        'نتیجهٔ بررسی سلامت و آخرین لاگ نمونه‌ای را که آماده نیست ببینید.',
       table: [
         {
           label: 'بررسی ناآمادهٔ پیاپی',
@@ -266,7 +293,9 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
       FAILURES[String(observed.failure)] ??
       `کد ${plain(observed.status)} برگشته است`;
     const { shows, next } =
-      CAUSES[String(observed.cause)]?.(plain(observed.port)) ?? NO_CAUSE;
+      CAUSES[String(observed.cause)]?.(plain(observed.port)) ??
+      NO_START[String(observed.cause)] ??
+      NO_CAUSE;
     return {
       observed: `دامنهٔ ${domain} در ${count(observed.minutes)} بررسی پیاپی، هر دقیقه یکی، پاسخی از برنامه نداده است. در آخرین بررسی ${answer}.`,
       caution: shows,

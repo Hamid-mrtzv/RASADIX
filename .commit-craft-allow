@@ -4,3 +4,4 @@
 10d4e2dc5c8264ef  # made-up password in test/health.test.ts
 e080d622c15c47f8  # made-up password in test/config.test.ts
 56850d8ef815e081  # made-up Telegram token in test/config.test.ts and test/db/notify.test.ts
+2d5753d1a348a81d  # variable that Kubernetes fills in from a Secret, in ops/kubernetes

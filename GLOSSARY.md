@@ -22,7 +22,7 @@ The program that runs the **Adapters** over an allowlist of files and delivers t
 _Avoid_: Agent, forwarder
 
 **Collector**:
-The program that discovers the services of one platform and reports their state without a list of files.
+The program that discovers the services of one platform, a Docker host or a Kubernetes cluster, and reports their state without a list of files.
 _Avoid_: Agent, discovery
 
 **Docker gate**:
@@ -30,7 +30,8 @@ The only part that can reach Docker. It lets two read-only questions through and
 _Avoid_: Proxy, socket proxy
 
 **Service**:
-Everything that runs under one name, however many instances it has.
+Everything that runs under one name, however many instances it has. In Kubernetes this is a workload,
+not the object that Kubernetes calls a Service.
 _Avoid_: Container, app
 
 **Domain**:

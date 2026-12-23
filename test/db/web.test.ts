@@ -496,6 +496,38 @@ test('AT64 AT66 a broken domain shows its cause and commands to paste', async ()
   }
 });
 
+test('AT69 a service of a cluster shows its sign and kubectl commands', async () => {
+  const { id } = await replay('C65', 'shop-web');
+  const { count } = await db.event.updateMany({
+    where: { service: 'shop-web', at: at('10:44:00') },
+    data: {
+      payload: {
+        ...{ desired: 2, running: 0, ready: 0, reason: 'image_pull' },
+        ...{ app: 'other', object: 'shop/deployment/web' },
+      },
+    },
+  });
+  assert.equal(count, 1);
+  const { text } = await viewer.get(`/incidents/${id}`);
+  for (const part of [
+    'چون image آن دریافت نمی‌شود',
+    'kubectl -n shop get pods -o wide',
+    'kubectl -n shop logs deployment/web',
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.ok(!text.includes('docker '));
+  // The incident is kept longer than the samples, and its evidence with it.
+  await db.$executeRaw`UPDATE evidence SET snapshot_json = jsonb_set(
+    snapshot_json, '{data,object}', '"shop/deployment/web"')`;
+  await db.event.deleteMany();
+  const later = await viewer.get(`/incidents/${id}`);
+  assert.ok(later.text.includes('kubectl -n shop get pods'));
+  await db.$executeRaw`UPDATE evidence SET snapshot_json = snapshot_json #- '{data,object}'`;
+  const unsure = await viewer.get(`/incidents/${id}`);
+  assert.doesNotMatch(unsure.text, /kubectl|docker (ps|service)/);
+});
+
 test('AT22 missing data is named on the page', async () => {
   const { id } = await replay('C01');
   await db.event.deleteMany({ where: { at: at('10:33:00') } });

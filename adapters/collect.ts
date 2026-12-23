@@ -1,11 +1,18 @@
-import { NAME } from '../src/sources/sources.js';
+import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
+import { CLUSTER, NAME } from '../src/sources/sources.js';
 import { Collector, findDisks, readToken, remembered } from './collector.js';
 import { Docker } from './docker.js';
+import { Kubernetes } from './kubernetes.js';
 import { repeat } from './repeat.js';
-import { Domains, parseDomains } from './routes.js';
+import { checkBackend, checkDomain, Domains, parseDomains } from './routes.js';
 import { Sender } from './sender.js';
 
+/** Where Kubernetes puts the account of a pod. */
+const ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
+
 const {
+  PLATFORM: name = 'docker',
   RASADIX_URL: url = '',
   MONITORED_ENV: env = '',
   DOCKER_URL: docker = 'http://gate:2375',
@@ -15,7 +22,19 @@ const {
   DOMAINS_SKIP: skip = '',
 } = process.env;
 
+function apiAddress() {
+  const {
+    KUBERNETES_SERVICE_HOST: host = '',
+    KUBERNETES_SERVICE_PORT: port = '443',
+  } = process.env;
+  if (!host) throw new Error('PLATFORM=kubernetes only works in a cluster');
+  return `https://${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
+}
+
 try {
+  if (name !== 'docker' && name !== 'kubernetes') {
+    throw new Error('PLATFORM must be docker or kubernetes');
+  }
   if (!NAME.test(env)) throw new Error('MONITORED_ENV is not a valid name');
   if (!/^https?:$/.test(URL.parse(url)?.protocol ?? '')) {
     throw new Error('RASADIX_URL must be the address of /v1/events');
@@ -37,32 +56,54 @@ try {
     { url, state: `${folder}/collector.json`, inputs: [] },
     readToken(`${folder}/token`),
   );
-  const platform = new Docker(docker, remembered(sender).docker, (problem) =>
-    sender.report('events', problem),
-  );
-  const host = 'host';
+  const report = (name: string, problem: string) =>
+    sender.report(name, problem);
+  const { docker: runs, cluster, routes } = remembered(sender);
+  const inCluster = name === 'kubernetes';
+  const host = inCluster ? CLUSTER : 'host';
+  const watched = inCluster
+    ? null
+    : new Docker(docker, runs, (problem) => report('events', problem));
+  const platform =
+    watched ??
+    new Kubernetes(
+      {
+        url: apiAddress(),
+        ca: readFileSync(`${ACCOUNT}/ca.crt`, 'utf8'),
+        token: () => readToken(`${ACCOUNT}/token`),
+      },
+      cluster,
+      report,
+    );
   const collector = new Collector(
-    { env, host, disks: findDisks(folder, '/disks') },
+    { env, host, disks: inCluster ? {} : findDisks(folder, '/disks') },
     platform,
     sender,
     Date.now,
     new Domains(
       {
-        ...{ traefik, manual, unowned: host },
+        ...{ manual, unowned: host },
+        traefik: inCluster ? '' : traefik,
         skip: skip
           .toLowerCase()
           .split(/[\s,]+/)
           .filter(Boolean),
       },
-      remembered(sender).routes,
-      (name, problem) => sender.report(name, problem),
+      routes,
+      report,
+      {
+        domain: (domain, proxy) => checkDomain(domain, proxy),
+        // Pods reach each other, whatever node they are on.
+        backend: (servers) =>
+          checkBackend(servers, undefined, inCluster ? null : undefined),
+      },
     ),
   );
-  const following = platform.follow();
+  const following = watched?.follow();
   await repeat(
     () => collector.run(),
     () => {
-      platform.stop();
+      watched?.stop();
       sender.stop();
     },
   );
