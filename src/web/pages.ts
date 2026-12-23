@@ -274,7 +274,7 @@ ${fact('بررسی‌شده تا', time(windowEnd))}</dl>
 <tbody>${services.map(service)}</tbody></table></div>`
     : html`<p class="card">هیچ سرویسی وضعیت خود را نفرستاده است. این به معنی سالم بودن نیست؛ <a href="/sources">منابع</a> را ببینید.</p>`
 }
-${unwatched.length > 0 && html`<p class="muted">از این‌ها دادهٔ دیگری می‌رسد، ولی وضعیت اجرایشان گزارش نمی‌شود: ${unwatched.map(({ service: name }) => html`<bdi>${name}</bdi> `)}</p>`}
+${unwatched.length > 0 && html`<p class="muted">از این‌ها دادهٔ دیگری می‌رسد، ولی وضعیت اجرایشان گزارش نمی‌شود: ${unwatched.map(({ env, service: name }) => html`<bdi>${name}</bdi> <span class="muted"><bdi>${env}</bdi></span> `)}</p>`}
 <h2>چه چیزی بررسی می‌شود؟</h2>
 <ul class="card">
 <li><strong>سالم</strong> یعنی در سه دقیقهٔ کامل اخیر، همهٔ نمونه‌های لازم اجرا می‌شدند و بررسی سلامت آن‌ها، اگر تعریف شده باشد، ناموفق نبوده است.</li>
@@ -395,7 +395,7 @@ export function sourcesPage(
 ${
   silences.length > 0 &&
   html`<h2>سکوت جمع‌کننده</h2>
-<div class="scroll"><table><thead><tr><th scope="col">جمع‌کننده</th><th scope="col">آخرین خبر پیش از سکوت</th><th scope="col">بازگشت</th></tr></thead>
+<div class="scroll"><table><thead><tr><th scope="col">جمع‌کننده</th><th scope="col">آخرین خبر پیش از سکوت</th><th scope="col">پایان</th></tr></thead>
 <tbody>${silences.map(
     ({ sourceId, startedAt, endedAt }) =>
       html`<tr data-silence="${endedAt ? 'over' : 'open'}"><th scope="row"><bdi>${sourceId}</bdi></th><td>${time(startedAt)}</td><td>${endedAt ? time(endedAt) : 'هنوز ساکت است'}</td></tr>`,

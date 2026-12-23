@@ -164,6 +164,22 @@ test('AT60 a silence that is over is not announced late', async () => {
   assert.equal((await db.notification.findFirst())?.state, 'cancelled');
 });
 
+test('AT60 disabling a silent collector ends its silence and its message', async () => {
+  const watch = watcher();
+  await tick(watch, '09:59:30');
+  await tick(watch, '10:03:00');
+  await db.source.update({
+    where: { id: 'collector' },
+    data: { disabledAt: time('10:03:10') },
+  });
+  await tick(watch, '10:03:30');
+  assert.deepEqual(await silences(), ['collector 10:00:00 10:03:10']);
+  await deliver();
+  assert.equal(sent.length, 0);
+  await tick(watch, '11:00:00');
+  assert.equal((await silences()).length, 1);
+});
+
 test('AT60 Telegram gets the silence as text', async () => {
   const watch = watcher();
   await tick(watch, '09:59:30');

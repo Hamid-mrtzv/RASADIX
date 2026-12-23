@@ -3525,6 +3525,21 @@
     "events": [
       {
         "v": 1,
+        "id": "state-39",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:39:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "unhealthy",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
         "id": "state-40",
         "kind": "state",
         "service": "orders",
@@ -4101,5 +4116,88 @@
       }
     ],
     "expectedActive": []
+  },
+  {
+    "case": "C42",
+    "description": "A normal start of just over four minutes",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-40",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:40:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-41",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:41:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 0,
+          "reason": "none",
+          "app": "other"
+        }
+      }
+    ]
   }
 ]

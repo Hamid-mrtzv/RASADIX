@@ -30,6 +30,27 @@ const keyOf = ({ env, service }: { env: string; service: string }) =>
   `${env}/${service}`;
 
 /**
+ * The last state of each service, whoever sent it. It steps from one service to
+ * the next in the index. Grouping would read the whole table for every view.
+ */
+const lastStates = (db: PrismaClient, before: Date) =>
+  db.$queryRaw<{ env: string; service: string; at: Date; sourceId: string }[]>`
+    WITH RECURSIVE scope AS (
+      (SELECT env, service FROM event ORDER BY env, service LIMIT 1)
+      UNION ALL
+      SELECT following.env, following.service
+      FROM scope CROSS JOIN LATERAL (
+        SELECT env, service FROM event
+        WHERE (env, service) > (scope.env, scope.service)
+        ORDER BY env, service LIMIT 1) following)
+    SELECT scope.env, scope.service, latest.at, latest.source_id AS "sourceId"
+    FROM scope CROSS JOIN LATERAL (
+      SELECT at, source_id FROM event
+      WHERE env = scope.env AND service = scope.service
+        AND kind = 'state' AND at < ${before}
+      ORDER BY at DESC LIMIT 1) latest`;
+
+/**
  * What every service looks like now, read from the events themselves. So it is
  * the same whether or not detection runs, and nothing old is shown as current.
  */
@@ -41,15 +62,11 @@ export async function overview(db: PrismaClient, now: Date) {
   });
   const [sources, known, reporting, recent, incidents] = await Promise.all([
     collectors(db, now),
-    db.event.groupBy({
-      by: ['sourceId', 'env', 'service'],
-      where: { kind: 'state', at: { lt: windowEnd } },
-      _max: { at: true },
-    }),
+    lastStates(db, windowEnd),
     db.event.groupBy({ by: ['env', 'service'], where: { at: since(HOUR) } }),
-    // The rules that make a service broken look back five minutes.
+    // The rules that make a service broken look back six minutes at most.
     db.event.findMany({
-      where: { at: since(5 * MINUTE) },
+      where: { at: since(6 * MINUTE) },
       orderBy: { at: 'asc' },
     }),
     db.incident.findMany({
@@ -64,20 +81,21 @@ export async function overview(db: PrismaClient, now: Date) {
       .filter(({ at }) => at >= since(3 * MINUTE).gte)
       .map(({ sourceId }) => sourceId),
   );
-  /** The last state of each service, whoever sent it. */
-  const last = new Map<string, { at: Date; sourceId: string }>();
-  for (const { sourceId, _max, ...scope } of known) {
-    const { at } = _max;
-    const other = last.get(keyOf(scope));
-    if (at && (!other || other.at < at))
-      last.set(keyOf(scope), { at, sourceId });
-  }
+  // A service that is gone for a day leaves the page. It is counted in the time
+  // of its source, so a silent source removes nothing.
+  const states = known.filter(({ sourceId, at }) => {
+    const until = seen.get(sourceId);
+    return !until || until.getTime() - at.getTime() <= DAY;
+  });
+  const last = new Map(states.map((it) => [keyOf(it), it]));
   const events = Map.groupBy(recent, keyOf);
   const active = new Map(incidents.map((it) => [keyOf(it), it.id]));
 
   const services: Row[] = [];
   const unwatched: { env: string; service: string }[] = [];
-  const scopes = new Map([...known, ...reporting].map((it) => [keyOf(it), it]));
+  const scopes = new Map(
+    [...states, ...reporting].map((it) => [keyOf(it), it]),
+  );
   for (const [key, { env, service }] of scopes) {
     const own = (events.get(key) ?? []).map(toEvent);
     const { state, reason, findings } = serviceStatus(
@@ -90,10 +108,6 @@ export async function overview(db: PrismaClient, now: Date) {
       unwatched.push({ env, service });
       continue;
     }
-    // Counted in the time of its source, so a silent source removes nothing.
-    const until = sample && seen.get(sample.sourceId);
-    if (sample && until && until.getTime() - sample.at.getTime() > DAY)
-      continue;
     const silence =
       sample && reports.has(sample.sourceId) ? 'removed' : 'source_silent';
     const counts = own.findLast((event) => event.kind === 'state')?.data;

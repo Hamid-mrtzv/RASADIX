@@ -118,9 +118,14 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 | R7 | Fewer ready instances than there should be for five minutes, or a restart loop for three. Not shown while R6 is |
 | R8 | An exit for lack of memory, as Docker reports it. Exit code 137 alone is not enough |
 
+R6 to R8 read what the collector saw once a minute. Three minutes are three samples in a row, so
+R6 can also report an outage that ended after a little more than two. R7 needs six samples, so
+that a start of less than five minutes raises nothing.
+
 After an outage the app catches up on 30 minutes at most. Data up to two minutes late
 corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`
-and run `docker compose up -d` to stop detection and keep receiving events.
+and run `docker compose up -d` to stop detection and keep receiving events. Nothing announces
+a silent collector then.
 
 ## Pages
 

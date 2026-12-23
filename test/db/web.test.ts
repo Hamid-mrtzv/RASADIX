@@ -1294,5 +1294,7 @@ test('AT55 the names on the status page are escaped', async () => {
   await collector(now);
   // Intake refuses such a name, so it is written past it.
   await watch('<b>x</b>', [1, 1, 1]);
-  assert.doesNotMatch((await viewer.get('/status')).text, /<b>x/);
+  const { text } = await viewer.get('/status');
+  assert.doesNotMatch(text, /<b>x/);
+  assert.match(text, /&lt;b&gt;x/);
 });

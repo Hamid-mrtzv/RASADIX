@@ -23,12 +23,12 @@ export class Watcher {
       include: { source: true },
     });
     for (const { id, startedAt, source } of open) {
-      const { lastSeenAt } = source;
-      if (!lastSeenAt || lastSeenAt <= startedAt) continue;
-      await this.db.silence.update({
-        where: { id },
-        data: { endedAt: lastSeenAt },
-      });
+      const { lastSeenAt, disabledAt } = source;
+      const back = lastSeenAt && lastSeenAt > startedAt ? lastSeenAt : null;
+      // Nobody waits for a source that was disabled.
+      const endedAt = back ?? disabledAt;
+      if (!endedAt) continue;
+      await this.db.silence.update({ where: { id }, data: { endedAt } });
     }
     if (now.getTime() - since.getTime() >= STALE_AFTER) {
       const known = new Set(open.map(({ sourceId }) => sourceId));

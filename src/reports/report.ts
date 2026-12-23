@@ -157,18 +157,18 @@ const WORDS: Record<Rule, (facts: Facts, resource: string) => Words> = {
   R7: ({ observed, limits }) => {
     const ready = [observed.ready].flat();
     return {
-      observed: `در ${count(ready.length)} دقیقهٔ پیاپی همهٔ نمونه‌های این سرویس آماده نبوده‌اند. در آخرین دقیقه ${count(ready.at(-1))} از ${count(observed.desired)} نمونه آماده بوده${NOT_READY[String(observed.reason)] ?? ' است'}.`,
+      observed: `در ${count(ready.length)} بررسی پیاپی، هر دقیقه یکی، همهٔ نمونه‌های این سرویس آماده نبوده‌اند. در آخرین بررسی ${count(ready.at(-1))} از ${count(observed.desired)} نمونه آماده بوده${NOT_READY[String(observed.reason)] ?? ' است'}.`,
       caution:
         'علت آماده نشدن معلوم نیست. ممکن است سرویس هنوز به بخشی از درخواست‌ها پاسخ بدهد.',
       next: 'نتیجهٔ بررسی سلامت و آخرین لاگ نمونه‌ای را که آماده نیست ببینید.',
       table: [
         {
-          label: 'دقیقهٔ ناآماده',
+          label: 'بررسی ناآمادهٔ پیاپی',
           value: count(ready.length),
-          limit: atLeast(count(limits.minutes)),
+          limit: atLeast(count(limits.samples)),
         },
         {
-          label: 'نمونهٔ آماده در هر دقیقه',
+          label: 'نمونهٔ آماده در هر بررسی',
           value: list(ready, count),
           limit: count(observed.desired),
         },

@@ -152,7 +152,7 @@ model Silence {
   sourceId  String    @map("source_id")
   /// The last event before it.
   startedAt DateTime  @map("started_at") @db.Timestamptz
-  /// An event after it. Null while it lasts.
+  /// An event after it, or when its source was disabled. Null while it lasts.
   endedAt   DateTime? @map("ended_at") @db.Timestamptz
 
   source       Source        @relation(fields: [sourceId], references: [id], onDelete: Cascade)

@@ -96,7 +96,8 @@ that a collector was silent for three minutes; its return is recorded on `/sourc
 `Idempotency-Key` repeats the key. When an answer gets lost, the same message comes again, so
 your receiver must drop keys it has seen. **Telegram cannot do that, so a message may arrive
 twice.** No answer, a 5xx, 408, 425 or 429 is tried again after 30, 120 and 600 seconds. When
-Telegram answers 429 with a waiting time, nothing is sent before it is over. After the last
+Telegram answers 429 with a waiting time, nothing is sent before it is over, unless the app
+restarts meanwhile. After the last
 attempt, and at once for any other answer, the message has failed, and the sources page shows it.
 With no destination set, what waits is cancelled.
 
@@ -164,8 +165,9 @@ changes the monitored services.
 repeated event. Leave the database as it is. Migrations only add or loosen, and dropping a column
 waits for a later release, so the previous version still works.
 
-Versions before P7 cannot read a message about a silent collector. When you go back to one, first
-stop the app and delete them:
+**Going back to a version before P7** is not complete. An incident with R6, R7 or R8 stays in the
+list, but its page answers with an error until you return. Such a version also cannot read a
+message about a silent collector, so first stop the app and delete those:
 
 ```sh
 docker compose exec db psql -U rasadix -c 'DELETE FROM notification WHERE incident_id IS NULL'

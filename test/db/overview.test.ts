@@ -195,6 +195,35 @@ test('AT55 what sends no state is named apart, unless it is broken', async () =>
   assert.deepEqual(await look('10:45:30'), ['full broken R4', 'web healthy']);
 });
 
+test('AT55 a service that left the collector is still shown when it is broken', async () => {
+  await state('orders', minutes('10:35', 5), UP);
+  const next = (clock: string, count: number) =>
+    minutes(clock, count).map((it) => it.replace('-01T', '-03T'));
+  await state('web', next('10:40', 5), UP);
+  // Another source still reports it.
+  await report('disk', 'orders', next('10:40', 5), {
+    ...{ mount: 'docker', freePct: 5 },
+  });
+  const later = new Date('2026-12-03T10:45:30Z');
+  const { services } = await overview(db, later);
+  assert.deepEqual(
+    services.map(({ service, state }) => `${service} ${state}`),
+    ['orders broken', 'web healthy'],
+  );
+  await db.event.deleteMany({ where: { kind: 'disk' } });
+  await report('disk', 'orders', next('10:40', 5), {
+    ...{ mount: 'docker', freePct: 60 },
+  });
+  const calm = await overview(db, later);
+  assert.deepEqual(calm.unwatched, [{ env: 'prod', service: 'orders' }]);
+  assert.equal(calm.services.length, 1);
+});
+
+test('AT55 not ready is broken after the same time as in the rules', async () => {
+  await state('api', minutes('10:39', 6), [1, 1, 0]);
+  assert.deepEqual(await look('10:45:30'), ['api broken R7']);
+});
+
 test('AT55 a broken service links to its open incident', async () => {
   await state('api', minutes('10:40', 5), DOWN);
   await new Scanner(db, () => time('10:45:30')).scan();

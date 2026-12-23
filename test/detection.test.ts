@@ -362,22 +362,30 @@ test('AT57 not ready needs five minutes, or three of a crash loop', () => {
       'strong',
       'warning',
       {
-        observed: { desired: 1, ready: [0, 0, 0, 0, 0], reason: 'unhealthy' },
-        limits: { minutes: 5 },
+        observed: {
+          desired: 1,
+          ready: [0, 0, 0, 0, 0, 0],
+          reason: 'unhealthy',
+        },
+        limits: { samples: 6 },
       },
     ],
   );
   const [loop] = run(load('C37').events);
   assert.deepEqual(loop?.facts, {
     observed: { desired: 2, ready: [1, 1, 1], reason: 'crash_loop' },
-    limits: { minutes: 3 },
+    limits: { samples: 3 },
   });
   assert.equal(loop?.evidence.length, 3);
   // One ready minute, or one nobody knows, interrupts it.
-  const slow = minutes(40, 45).map((minute) => state(minute, [2, 2, 1]));
+  const slow = minutes(39, 45).map((minute) => state(minute, [2, 2, 1]));
   assert.deepEqual(rules(slow), ['R7']);
-  assert.deepEqual(rules(slow.with(2, state(42, [2, 2, 2]))), []);
-  assert.deepEqual(rules(slow.with(2, state(42, [null, 2, 1]))), []);
+  // Five samples lie only four minutes apart, so a start may have ended by now.
+  assert.deepEqual(rules(slow.slice(1)), []);
+  // What was seen before the closure does not count.
+  assert.deepEqual(rules(slow, new Date('2026-12-01T10:40:00Z')), []);
+  assert.deepEqual(rules(slow.with(3, state(42, [2, 2, 2]))), []);
+  assert.deepEqual(rules(slow.with(3, state(42, [null, 2, 1]))), []);
   assert.equal(judge('R7', 'orders', slow.slice(1)), 'unknown');
 });
 

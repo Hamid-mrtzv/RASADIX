@@ -397,7 +397,11 @@ export class IncidentReader {
       at: this.clock(),
       sources: await this.sources(),
       silences: await this.db.silence.findMany({
-        orderBy: { id: 'desc' },
+        // The one that still lasts comes first, however old it is.
+        orderBy: [
+          { endedAt: { sort: 'desc', nulls: 'first' } },
+          { id: 'desc' },
+        ],
         take: 10,
         select: { sourceId: true, startedAt: true, endedAt: true },
       }),
