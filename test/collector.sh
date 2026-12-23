@@ -143,8 +143,9 @@ ended 'finished finished 0 false false'
   fail "the database was not recognized"
 pass "AT52 crash, stop, memory, failed check and finished are told apart"
 
-opened=$(sql "SELECT count(*) FROM incident WHERE service = 'crash'")
-[ "$opened" = 1 ] || fail "the crash loop opened $opened incidents"
+# A minute is evaluated half a minute after it ends.
+opened() { [ "$(sql "SELECT count(*) FROM incident WHERE service = 'crash'")" = 1 ]; }
+until_true 120 "one incident for the crash loop" opened
 [ "$(sql "SELECT count(*) FROM incident WHERE service IN ('stopped', 'old', 'finished')")" = 0 ] ||
   fail "a stop on purpose opened an incident"
 pass "AT52 a stop on purpose opens no incident, a crash loop does"
