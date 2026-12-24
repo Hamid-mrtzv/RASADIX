@@ -4,46 +4,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-project=rasadix-collector
+# The machine gets images made without Compose, so what Compose would build is checked here.
+POSTGRES_PASSWORD=unused docker compose -p rasadix-collector --profile docker build -q
+docker compose -p rasadix-second -f ops/collector/compose.yaml build -q
 machine=rasadix-collector-machine
-secret="canary$(openssl rand -hex 16)"
-pass() { echo "ok   $1"; }
-fail() {
-  echo "FAIL $1" >&2
-  on compose logs --tail 20 >&2 || true
-  exit 1
-}
-on() { docker exec -i -w /srv/rasadix "$machine" docker "$@"; }
-sql() { on compose exec -T db psql -U rasadix -d rasadix -tAc "$1"; }
-# until_true <seconds> <what> <command...>
-until_true() {
-  end=$(($(date +%s) + $1))
-  what=$2
-  shift 2
-  until "$@" >/dev/null 2>&1; do
-    [ "$(date +%s)" -lt "$end" ] || fail "timed out: $what"
-    sleep 1
-  done
-}
-trap '[ $? = 0 ] || echo "FAIL collector test stopped early" >&2; docker rm -fv "$machine" >/dev/null 2>&1' EXIT
-docker rm -fv "$machine" >/dev/null 2>&1 || true
-
-# Built outside and carried over, so the clean machine downloads nothing.
-images="postgres:18.7-alpine haproxy:3.4.10-alpine traefik:v3.8.0"
-POSTGRES_PASSWORD=unused docker compose -p "$project" --profile docker build -q
-for image in $images; do
-  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
-done
-docker run -d --privileged --name "$machine" docker:29-dind >/dev/null
-until_true 60 "a clean Docker" docker exec "$machine" docker info
-docker save $images "$project-app" "$project-migrate" "$project-enroll" "$project-collector" |
-  docker exec -i "$machine" docker load >/dev/null
-for name in app migrate enroll collector; do
-  docker exec "$machine" docker tag "$project-$name" "rasadix-$name"
-done
-docker exec "$machine" mkdir -p /srv/rasadix/ops
-docker cp -q compose.yaml "$machine:/srv/rasadix/"
-docker cp -q ops/gate.cfg "$machine:/srv/rasadix/ops/"
+. test/machine.sh
 sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" \
   -e "s|^NOTIFY_URL=.*|NOTIFY_URL=http://receiver:8080/|" \
   -e "s|^# TRAEFIK_URL=.*|TRAEFIK_URL=http://traefik:8080|" \
@@ -344,6 +309,43 @@ on compose start collector >/dev/null 2>&1
 until_true 120 "the return of the collector is recorded" silent 0
 [ "$(sql "SELECT count(*) FROM silence WHERE ended_at > started_at")" = 1 ] || fail "the silence was not recorded once"
 pass "AT60 a silent collector is told once, claims no health, and its return is recorded"
+
+# Another server: here the same Docker, seen by a second collector as an environment of its own.
+# It also counts the connections of a database, with a role that owns nothing.
+add() { on compose exec -T app node dist/src/sources/cli.js add "$1" --env "$2" --service '*' \
+  --kind state --kind exit --kind disk --kind storage --kind route --kind log --kind db; }
+twice=$(add again production 2>&1) && fail "two collectors may share an environment"
+case $twice in *"already watches"*) ;; *) fail "the refusal says: $twice" ;; esac
+second=$(add second second) || fail "a second server cannot be added"
+on run -d --name orders-db --network rasadix_public -e POSTGRES_PASSWORD="$secret" $image \
+  -c max_connections=20 >/dev/null
+until_true 60 "the database of the second server" on exec orders-db pg_isready -h 127.0.0.1 -U postgres
+on exec orders-db psql -q -U postgres -c "CREATE ROLE watch LOGIN PASSWORD '$secret'"
+on tag rasadix-app rasadix-collector-collector
+docker exec -i "$machine" sh -c 'cat > /srv/rasadix/ops/collector/.env' <<SETTINGS
+RASADIX_URL=http://rasadix-app:3100/v1/events
+RASADIX_TOKEN=$second
+MONITORED_ENV=second
+PROXY_NETWORK=rasadix_public
+PROXY_EXTERNAL=true
+DATABASES=orders-db=postgresql://watch:$secret@orders-db:5432/postgres
+SETTINGS
+other() { docker exec -i -w /srv/rasadix/ops/collector "$machine" docker compose "$@"; }
+other up -d >/dev/null 2>&1 || fail "the collector of the second server does not start"
+counted() { [ "$(sql "SELECT count(*) FROM event WHERE env = 'second' AND kind = 'db'")" -gt 0 ]; }
+until_true 200 "the connections of a database" counted
+[ "$(sql "SELECT DISTINCT payload_json->>'capacity' || ' ' || (payload_json->>'used') || ' ' || coalesce(payload_json->>'rejected', 'unknown')
+  FROM event WHERE kind = 'db'")" = "17 0 unknown" ] || fail "the connections are: $(sql "SELECT payload_json FROM event WHERE kind = 'db'")"
+pass "AT80 the connections of a database are counted, and refusals stay unknown"
+[ "$(sql "SELECT string_agg(DISTINCT env, ' ' ORDER BY env) FROM event WHERE kind = 'state' AND service = 'good'")" = "production second" ] ||
+  fail "the same name on two servers is not kept apart"
+[ "$(sql "SELECT count(*) FROM event WHERE env = 'second' AND source_id <> 'second'")" = 0 ] || fail "the servers are mixed"
+case "$(other exec -T collector cat /state/collector.json; other logs 2>&1)" in
+  *"$secret"*) fail "the password of the database was kept" ;;
+  *"$second"*) fail "the token of the second server was kept" ;;
+esac
+other down >/dev/null 2>&1
+pass "AT81 a second server reports as itself, and two may not share a name"
 
 token=$(on compose exec -T collector cat /state/token)
 [ -z "$(on logs stranger 2>&1 | grep -v '^asked GET / rasadix-check *$')" ] || fail "a stranger called app was sent something"

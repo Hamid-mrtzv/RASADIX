@@ -1,0 +1,124 @@
+# RASADIX as a Dokploy template: the app, its database, and a collector for this server.
+# template.toml has the settings, and docs/install.md says how to import both.
+# The database is not "db": other projects on dokploy-network may have a service of that name.
+x-database-url: &database-url
+  DATABASE_URL: postgresql://rasadix:${POSTGRES_PASSWORD}@rasadix-db:5432/rasadix
+
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: rasadix
+      POSTGRES_DB: rasadix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["db-data:/var/lib/postgresql"]
+    networks:
+      private: { aliases: [rasadix-db] }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rasadix"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    image: ${RASADIX_MIGRATE_IMAGE}
+    environment: *database-url
+    networks: [private]
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    image: ${RASADIX_APP_IMAGE}
+    init: true
+    environment:
+      <<: *database-url
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    expose: [3100]
+    networks:
+      private: {}
+      public: { aliases: [rasadix-app] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # The only part that sees the Docker socket. It passes on a few read-only questions.
+  gate:
+    image: haproxy:3.4.10-alpine
+    user: root
+    environment:
+      LOG_CODES: ${LOG_CODES:-off}
+    volumes:
+      - ../files/gate.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      gate: { aliases: [rasadix-gate] }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+
+  enroll:
+    image: ${RASADIX_APP_IMAGE}
+    command:
+      [
+        "node",
+        "dist/src/sources/cli.js",
+        "enroll",
+        "collector",
+        "--env",
+        "${MONITORED_ENV}",
+        "--token-file",
+        "/state/token",
+      ]
+    environment: *database-url
+    volumes: ["collector-state:/state"]
+    networks: [private]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  collector:
+    image: ${RASADIX_APP_IMAGE}
+    init: true
+    command: ["node", "dist/adapters/collect.js"]
+    environment:
+      RASADIX_URL: http://rasadix-app:3100/v1/events
+      DOCKER_URL: http://rasadix-gate:2375
+      MONITORED_ENV: ${MONITORED_ENV}
+      TRAEFIK_URL: http://dokploy-traefik:8080
+      DOMAINS: ${DOMAINS:-}
+      DOMAINS_SKIP: ${DOMAINS_SKIP:-}
+      LOG_CODES: ${LOG_CODES:-off}
+      DATABASES: ${DATABASES:-}
+    volumes: ["collector-state:/state"]
+    # It asks Traefik and the services behind the domains there, and listens on nothing.
+    networks: [gate, public, dokploy-network]
+    depends_on:
+      gate: { condition: service_started }
+      enroll: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", 'test -n "$$(find /state/collector.json -mmin -3)"']
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+
+networks:
+  private: { internal: true }
+  gate: { internal: true }
+  public: {}
+  dokploy-network: { external: true }
+
+volumes:
+  db-data: {}
+  collector-state: {}

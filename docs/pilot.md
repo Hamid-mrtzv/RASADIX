@@ -12,6 +12,7 @@ service follows. Install RASADIX beside it, from a shell on the server:
 
 1. In `.env`, set `POSTGRES_PASSWORD`, `MONITORED_ENV`, and the three lines for Dokploy.
 2. Run `docker compose up -d --build --wait`. The page is on port 3100 of the server itself only.
+   [install.md](install.md) has another way, as a Dokploy template.
 3. Open `/status`. After four minutes every service has a state.
 
 An app that was stopped before RASADIX first saw it has no known service, so its domain is reported
@@ -20,7 +21,7 @@ under `dokploy-traefik`. Start it once, or add the domain to `DOMAINS_SKIP`.
 ## Connect the sources
 
 The collector already reports the state, exits, disk and domains of the Docker it runs on; see
-"Watch Docker" and "Watch domains" in the [README](../README.md). Requests, connections and deploys come from files.
+"Watch Docker" and "Watch domains" in the [README](../README.md). Requests and deploys come from files.
 Do not send exits or disk samples from files for the same service: R3 would count them twice.
 
 The local sender reads only the files in its settings, takes named fields from them, and
@@ -86,7 +87,8 @@ deploys.jsonl  the body of a Dokploy "custom" notification
 - `at` is UTC. `db` and `disk` have one line per minute, dated at the start of the minute.
 - `used` counts client sessions, and `capacity` leaves out reserved connections.
 - `rejected` counts connections the database refused because it was full. Take it from the
-  database log. If you cannot, write no line: a zero would claim that nothing was refused.
+  database log. If you cannot, write `null`: a zero would claim that nothing was refused.
+- Or let the collector count: "Watch a database" in the README. Do not do both for one service.
 - `planned` is `null` when nobody knows.
 
 While the server is away, the sender keeps 30 minutes or 20 MB and drops the oldest first. It

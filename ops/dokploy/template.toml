@@ -1,0 +1,61 @@
+[variables]
+main_domain = "${domain}"
+postgres_password = "${password:32}"
+
+[config]
+# There is no published image yet. Build and push both, and put their names here.
+env = [
+  "RASADIX_APP_IMAGE=registry.example.com/rasadix-app:1",
+  "RASADIX_MIGRATE_IMAGE=registry.example.com/rasadix-migrate:1",
+  "POSTGRES_PASSWORD=${postgres_password}",
+  "MONITORED_ENV=production",
+  "LOG_CODES=off",
+  "DOMAINS=",
+  "DOMAINS_SKIP=",
+  "DATABASES=",
+  "TELEGRAM_BOT_TOKEN=",
+  "TELEGRAM_CHAT_ID=",
+]
+
+[[config.domains]]
+serviceName = "app"
+port = 3100
+host = "${main_domain}"
+
+# The same as ops/gate.cfg. A test compares them.
+[[config.mounts]]
+filePath = "gate.cfg"
+content = '''
+# The only container that touches the Docker socket. It answers three questions,
+# a fourth one while LOG_CODES is on, and refuses everything else. See docs/adr/0001-docker-gate.md.
+global
+  log stdout format raw local0 notice
+  # Otherwise the memory it takes follows the file limit of the host.
+  maxconn 100
+
+defaults
+  mode http
+  log global
+  timeout connect 5s
+  timeout http-request 5s
+  timeout queue 5s
+  # The event stream stays open and may be quiet for days. After each
+  # break, what Docker no longer remembers becomes unknown.
+  timeout client 20d
+  timeout server 20d
+
+frontend gate
+  bind :2375
+  # The path is compared as sent, so an encoded or versioned one never matches.
+  acl allowed path -m str /containers/json /events /system/df
+  # The log of one container, by its full ID. Only what LOG_CODES needs.
+  acl logs_on env(LOG_CODES) -m str on
+  acl log path -m reg ^/containers/[0-9a-f]{64}/logs$
+  # Not METH_GET, which also lets HEAD pass.
+  http-request deny deny_status 403 unless { method GET } allowed || { method GET } logs_on log
+  http-request deny deny_status 403 if { req.hdr(upgrade) -m found } || { req.hdr(transfer-encoding) -m found } || { req.hdr(content-length) -m found }
+  default_backend docker
+
+backend docker
+  server socket unix@/var/run/docker.sock
+'''

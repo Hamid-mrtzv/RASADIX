@@ -40,3 +40,11 @@ test('the sample explanation matches its schema and the allowed checks', () => {
     assert.ok(allowed[rule]?.includes(check), `${rule} ${check}`);
   }
 });
+
+test('AT83 the Dokploy template carries the same gate as every other install', () => {
+  const template = readFileSync('ops/dokploy/template.toml', 'utf8');
+  const [, content] = template.split(/'''\n/);
+  assert.equal(content, readFileSync('ops/gate.cfg', 'utf8'));
+  // Dokploy would take it for a variable of its own.
+  assert.ok(!content?.includes('${'));
+});

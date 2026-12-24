@@ -12,12 +12,12 @@ evidence behind it, what is still unknown, and the next check to make.
   Every report still works with the model switched off.
 - **Read-only by design.** No command execution, no auto-remediation. Only a small gate sees the
   Docker socket, and it lets three read-only questions through. In Kubernetes the collector may only
-  list nine kinds of objects. Reading logs is a separate switch, off by default.
+  list nine kinds of objects. Reading logs and signing in to a database are separate switches, off by default.
 - **Missing data is reported as missing**, never as "healthy".
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P10. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+**Status:** phase P11. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
 checks their domains, and local senders deliver events from files. The app runs the eleven rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence, what changed around it and a fixed report. It also warns before a
 certificate ends, when a backup fails or stays away, and estimates when a disk is full. An
@@ -26,6 +26,9 @@ incidents and a silent collector; both are off by default. It is ready for a pil
 [still open](docs/pilot-report.md).
 
 ## See it
+
+[A real failure in 38 seconds](docs/media/wrong-port.mp4): the proxy sends a domain to a wrong port, and RASADIX
+says so 3 minutes and 45 seconds later. Waiting is sped up. The pages are in Persian, the captions in English.
 
 With Docker, Node and pnpm, this replays a few problems and prints a login for each role.
 The model in it is a fake.
@@ -37,7 +40,7 @@ pnpm install --frozen-lockfile && pnpm build && pnpm demo
 
 ## Run it
 
-You need Docker.
+[docs/install.md](docs/install.md) has the steps for Docker, Dokploy and Kubernetes. In short, with Docker:
 
 ```sh
 cp .env.example .env    # then set POSTGRES_PASSWORD and MONITORED_ENV
@@ -66,6 +69,9 @@ R3, R4 and R6 to R10 [report problems](#detection), and `/status` shows every se
 that was removed becomes unknown, not broken, and leaves the page after a day of reports without
 it. When the collector itself is silent for three minutes, everything it watched becomes unknown,
 and one message says so.
+
+A Swarm service, such as an Application of Dokploy, whose very first image never arrived has no container
+yet. RASADIX does not see it: only Docker's list of services would show it, and that holds variables.
 
 The collector never sees the socket. The `gate` container does, and answers exactly
 `GET /containers/json`, `GET /events` and `GET /system/df` ([why](docs/adr/0001-docker-gate.md)). Command lines,
@@ -144,11 +150,65 @@ a request, shows whether the address behind the domain is open.
 - **A domain belongs to the service behind it.** When Traefik forgets the domain of a service that
   stopped or is unhealthy, the collector still knows it. When nobody knows the service, the domain
   is filed under the proxy.
+- **Known only once seen.** Traefik does not list the domain of a container that was already stopped or unhealthy when
+  the collector first ran. The service is reported then, the domain is not. When a file of Traefik names the
+  domain, as in Dokploy, its finding is on the proxy until the service has been seen once.
+- **A changing cause on Swarm.** Swarm replaces an instance that fails, so the cause of one failure may change from
+  minute to minute between "off", "not ready" and "unknown".
 - **Other networks.** The address of a service that shares no network with the collector is unknown.
 
 Traefik's folder of settings is never mounted, because certificates and their keys are in it
 ([why](docs/adr/0002-domains-from-the-proxy.md)). Its API needs no password on Dokploy, and is only
 reachable from its Docker network. An API behind a password is not supported.
+
+## Watch a database
+
+RASADIX can count the connections of a PostgreSQL once a minute, and `/status` shows them beside its
+limit. This is the one place where the collector gets a password, so give it a role that owns nothing:
+
+```sql
+CREATE ROLE rasadix_watch LOGIN PASSWORD 'letters and digits';
+```
+
+Then name each database in `.env`, with the service it belongs to, and run `docker compose up -d`:
+
+```sh
+DATABASES=orders-db=postgresql://rasadix_watch:password@orders-db:5432/postgres
+```
+
+If the database is on a Docker network of its own, set `DATABASE_NETWORK` and `DATABASE_EXTERNAL=true`.
+On Dokploy leave both out: its databases are on `dokploy-network`. In Kubernetes this is
+[a Secret](docs/kubernetes.md#databases).
+
+- **Only four numbers are read**, in a read-only session. The collector refuses a superuser. The password
+  and the address reach no event, queue or log ([why](docs/adr/0005-password-of-a-database.md)).
+- **Refused connections are mostly unknown.** PostgreSQL counts them nowhere. The collector knows of one
+  when the database refuses the collector itself. Then R1 reports it. Until then a nearly full
+  database is shown as unknown, not as a finding.
+- **Directly, not through a pooler.** PgBouncer would answer for itself.
+- Helpers of parallel queries are counted as connections too. An ordinary role cannot tell them apart.
+
+## Watch more servers
+
+One RASADIX can watch several servers. Each has its own collector and its own name, so that two
+services called `web` stay two. On the server with the pages:
+
+```sh
+docker compose exec app node dist/src/sources/cli.js add server-2 --env server-2 --service '*' \
+  --kind state --kind exit --kind disk --kind storage --kind route --kind log --kind db
+```
+
+It prints a token once, and refuses a name that another collector uses. Put an HTTPS proxy in front of
+RASADIX, because the token travels with every event. Then, in a copy of this repository on the other server:
+
+```sh
+cd ops/collector
+cp .env.example .env    # then set RASADIX_URL, RASADIX_TOKEN and MONITORED_ENV=server-2
+docker compose up -d --build
+```
+
+Every row of the pages names its environment. For a cluster, see
+[docs/kubernetes.md](docs/kubernetes.md#only-the-collector).
 
 ## Watch Kubernetes
 
@@ -195,7 +255,7 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 
 | Rule | Reports |
 |---|---|
-| R1 | Database connections at 90% of capacity twice in a row, with a refused connection |
+| R1 | Database connections at 90% of capacity twice in a row, with a refused connection. When nobody knows whether one was refused, it stays unknown |
 | R2 | At least 10 gateway errors without an answer from the origin, and 5% of 100 or more requests |
 | R3 | Three unplanned exits of one workload |
 | R4 | A mount with 10% or less free space for three minutes |
@@ -280,7 +340,8 @@ the pilot scorecard. It uses the fake model, so it does not show whether a real 
 ## Pilot
 
 [docs/pilot.md](docs/pilot.md) explains the local sender, notifications, retention, backup and
-restore, what to do when something fails, and how to judge a pilot.
+restore, what to do when something fails, and how to judge a pilot. [docs/outside-test.md](docs/outside-test.md)
+is the record for people outside the team who install it. Nobody has done that yet.
 
 ## Develop
 
@@ -294,12 +355,18 @@ pnpm test:db        # intake, scans, incidents and pages against a throwaway Pos
 pnpm lint           # pnpm format fixes most findings
 pnpm collector      # installs everything on a clean Docker inside a container, and breaks services
 pnpm kubernetes     # the same on a throwaway cluster; needs kind and kubectl
+pnpm faults         # breaks what fixtures/faults.json lists on all three platforms, and says how much was found
 pnpm smoke          # real stack in Docker: migrations, database loss, backup and restore
 pnpm load           # load, then a crash of the database and the app; counts every event
 ```
 
 `pnpm smoke` uses its own throwaway containers and port 3199, and `pnpm load` ports 3196 and 3197.
-CI runs the same commands, except the load test.
+CI runs the same commands, except the load test and the faults.
+
+`pnpm faults` ends with an error unless everything is found with the right cause. The run of 2026-12-24 found 24 of 25
+faults. 39 of 42 findings were right, and none of the 23 healthy services had one. The missing fault is a Swarm image
+that never arrived, and the three wrong findings are causes that changed on Swarm. One run on one computer is no
+promise for a real server.
 
 ## Working on it
 

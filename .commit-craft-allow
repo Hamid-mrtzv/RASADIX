@@ -13,3 +13,6 @@ e080d622c15c47f8  # made-up password in test/config.test.ts
 e4a26288c92009e7  # made-up password in test/db/databases.test.ts
 b98feac32b4f7084  # made-up password in test/db/databases.test.ts
 bb9720121e417597  # made-up password in test/db/databases.test.ts
+c848baabada59ccb  # shell variable with a value made up for each run of test/collector.sh
+3d965b720a70080f  # made-up password of a throwaway database in test/faults.sh
+ec4d71d8fc53e12b  # made-up password of a throwaway database in test/faults.sh

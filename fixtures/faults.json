@@ -1,0 +1,122 @@
+{
+  "about": "What test/faults.sh breaks on purpose, and what RASADIX should say about it. The expected answers follow from how each fault is made, not from what the rules printed. `also` lists findings that are true as well. `missing` says why a platform cannot have it. `blind` says why RASADIX cannot see it there: it still counts as not found. Everything under `healthy` has to be seen and stay without a finding.",
+  "faults": [
+    {
+      "service": "crash",
+      "made": "The app behind a domain works for a while, and then ends with an error two seconds after every start",
+      "rule": "R9",
+      "causes": [
+        "crash_loop",
+        "off"
+      ],
+      "also": [
+        "R3",
+        "R6",
+        "R7"
+      ]
+    },
+    {
+      "service": "wrongport",
+      "made": "The proxy sends the domain to a port on which nothing listens",
+      "rule": "R9",
+      "causes": [
+        "refused"
+      ]
+    },
+    {
+      "service": "sick",
+      "made": "The app behind a domain works for a while, and then never passes its health check",
+      "rule": "R9",
+      "causes": [
+        "not_ready"
+      ],
+      "also": [
+        "R7"
+      ]
+    },
+    {
+      "service": "secure",
+      "made": "The proxy shows a certificate it made up itself",
+      "rule": "R9",
+      "causes": [
+        "cert_chain"
+      ]
+    },
+    {
+      "service": "memory",
+      "made": "The app takes more memory than its limit, again and again",
+      "rule": "R8",
+      "also": [
+        "R3",
+        "R6",
+        "R7"
+      ]
+    },
+    {
+      "service": "image",
+      "made": "The image of the service does not exist",
+      "rule": "R6",
+      "missing": {
+        "docker": "docker run does not start without its image"
+      },
+      "blind": {
+        "dokploy": "a Swarm service whose image never arrived has no container, and the gate does not open the list of services, which holds their variables"
+      }
+    },
+    {
+      "service": "bank",
+      "made": "Clients hold every connection of a PostgreSQL",
+      "rule": "R1"
+    },
+    {
+      "service": "host",
+      "made": "A partition has less than 10% of free space",
+      "rule": "R4",
+      "missing": {
+        "kubernetes": "free space has no source in a cluster"
+      }
+    },
+    {
+      "service": "dump",
+      "made": "The last run of a backup failed",
+      "rule": "R11"
+    }
+  ],
+  "healthy": [
+    {
+      "service": "good",
+      "made": "An app with a domain that works"
+    },
+    {
+      "service": "error",
+      "made": "The app itself answers 500, so nothing is wrong between it and the visitor"
+    },
+    {
+      "service": "slow",
+      "made": "The app takes 80 seconds to start"
+    },
+    {
+      "service": "hiccup",
+      "made": "The app falls once and comes back"
+    },
+    {
+      "service": "stopped",
+      "made": "Somebody stops the app on purpose"
+    },
+    {
+      "service": "calm",
+      "made": "A PostgreSQL with free connections"
+    },
+    {
+      "service": "finished",
+      "made": "A task that ran once and ended well",
+      "missing": {
+        "kubernetes": "a Job is not a service, and is not reported"
+      }
+    },
+    {
+      "service": "saved",
+      "made": "The last run of a backup succeeded"
+    }
+  ]
+}
