@@ -2,3 +2,6 @@
 allowBuilds:
   "@prisma/engines": true
   prisma: true
+  # Both work without their install scripts.
+  "@parcel/watcher": false
+  esbuild: false

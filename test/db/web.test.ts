@@ -25,6 +25,24 @@ let operator: Browser;
 let viewer: Browser;
 const passwords: Record<string, string> = {};
 
+/** The words and the marks of a page without its looks. */
+const plain = (text: string) =>
+  text.replace(/ class="[^"]*"/g, '').replaceAll(' dateTime=', ' datetime=');
+
+/** No script stands in the page itself, whatever somebody wrote into it. */
+const noInlineScript = (text: string) => {
+  const scripts = [...text.matchAll(/<script([^>]*)>(.*?)<\/script>/gis)];
+  assert.equal(text.match(/<script/gi)?.length, scripts.length);
+  for (const [, attributes = '', content] of scripts) {
+    if (attributes.includes('type="application/json"')) {
+      assert.doesNotThrow(() => JSON.parse(content ?? ''));
+    } else {
+      assert.match(attributes, /src="\/assets\/app\.js\?v=[0-9a-f]+"/);
+      assert.equal(content, '');
+    }
+  }
+};
+
 /** Keeps the cookie and reads the form token, as a browser tab does. */
 class Browser {
   cookie = '';
@@ -36,7 +54,7 @@ class Browser {
       redirect: 'manual',
     });
     this.keepCookie(response);
-    const text = await response.text();
+    const text = plain(await response.text());
     this.csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? this.csrf;
     return { status: response.status, headers: response.headers, text };
   }
@@ -249,7 +267,7 @@ test('AT23 a wrong password, unknown name or disabled user gets one answer', asy
     ['gone', passwords.gone],
   ] as const) {
     const { status, text } = await new Browser().login(login, password);
-    answers.push(status, text.replace(/name="csrf" value="[^"]+"/, ''));
+    answers.push(status, text.replace(/"csrf"( value=|:)"[^"]+"/g, ''));
   }
   assert.equal(answers[0], 401);
   assert.deepEqual(answers.slice(2, 4), answers.slice(0, 2));
@@ -659,16 +677,16 @@ test('text from people is escaped and never logged', async () => {
   });
   await operator.submit(`${path}/close`, { version: 1, reason: attack });
   const { text, headers } = await viewer.get(`/incidents/${id}`);
-  assert.doesNotMatch(text, /<script/i);
+  noInlineScript(text);
   assert.equal(text.match(/&lt;script&gt;alert\(&quot;CANARY/g)?.length, 3);
   assert.match(
     headers.get('content-security-policy') ?? '',
-    /default-src 'none'/,
+    /default-src 'none'; script-src 'self';/,
   );
   assert.equal(headers.get('cache-control'), 'no-store');
   assert.equal(headers.get('x-content-type-options'), 'nosniff');
   const login = await new Browser().login(attack, attack);
-  assert.doesNotMatch(login.text, /<script/i);
+  noInlineScript(login.text);
   const search = await viewer.get(`/?state=${encodeURIComponent(attack)}`);
   assert.equal(search.status, 400);
   assert.doesNotMatch(search.text, /CANARY/);
@@ -1564,4 +1582,104 @@ test('AT74 AT76 AT77 the status page shows disks, backups and certificates', asy
   ]) {
     assert.ok(text.includes(part), part);
   }
+});
+
+/** What a person reads, without the names of things and the switch to Persian. */
+const readable = (text: string) =>
+  text
+    .replace(/<script.*?<\/script>/gs, '')
+    .replace(/<button[^>]* lang="fa".*?<\/button>/gs, '');
+const PERSIAN = /[\u0600-\u06ff]/;
+
+test('AT93 every page comes in both languages, each in its own direction', async () => {
+  const { id } = await replay('C01');
+  const { status } = await operator.post(`/v1/incidents/${id}/feedback`, {
+    ...{ version: 1, verdict: 'right' },
+  });
+  assert.equal(status, 200);
+  await replay('C46', 'shop-web');
+  const paths = [
+    ...['/', '/?state=closed', '/status', '/sources', '/login'],
+    ...[`/incidents/${id}`, '/incidents/x', '/nowhere', '/?state=wrong'],
+  ];
+  const cookie = operator.cookie;
+  for (const path of paths) {
+    operator.cookie = cookie;
+    const fa = await operator.get(path);
+    operator.cookie = `${cookie}; lang=en`;
+    const en = await operator.get(path);
+    assert.equal(en.status, fa.status, path);
+    assert.match(fa.text, /<html lang="fa" dir="rtl">/, path);
+    assert.match(en.text, /<html lang="en" dir="ltr">/, path);
+    assert.match(fa.text, PERSIAN, path);
+    const words = readable(en.text);
+    const at = words.search(PERSIAN);
+    assert.equal(at, -1, `${path}: ${words.slice(at - 80, at + 40)}`);
+    noInlineScript(en.text);
+    // Without the script nothing may stay out of reach.
+    assert.doesNotMatch(readable(en.text), / (inert|hidden)="/, path);
+  }
+  operator.cookie = `${cookie}; lang=xx; theme=pink`;
+  assert.match((await operator.get('/')).text, /<html lang="fa" dir="rtl">/);
+});
+
+test('AT95 the language and the theme last, and lead back only to a page of ours', async () => {
+  const prefer = async (cookie: string, fields: Record<string, string>) => {
+    const response = await fetch(`${url}/preferences`, {
+      ...{ method: 'POST', redirect: 'manual', headers: { cookie } },
+      body: new URLSearchParams(fields),
+    });
+    assert.equal(response.status, 303);
+    const set = response.headers.getSetCookie();
+    return { set, location: response.headers.get('location') };
+  };
+  // Before login, and for a viewer, who changes nothing else.
+  for (const cookie of ['', viewer.cookie]) {
+    const { set, location } = await prefer(cookie, {
+      ...{ lang: 'en', theme: 'dark', back: '/sources?a=1' },
+    });
+    assert.equal(location, '/sources?a=1');
+    assert.equal(set.length, 2);
+    for (const it of set) assert.match(it, /Path=\/; Max-Age=31536000/);
+    const chosen = set.map((it) => it.split(';')[0]).join('; ');
+    const page = await fetch(`${url}/login`, { headers: { cookie: chosen } });
+    assert.match(await page.text(), /<html lang="en" dir="ltr" class="dark">/);
+  }
+  assert.deepEqual((await prefer('', { lang: 'xx', theme: 'x' })).set, []);
+  for (const back of [
+    ...['https://example.com/', '//example.com/x', '/\\example.com', ''],
+    ...['javascript:alert(1)', '\t//example.com', 'http:example.com'],
+    ...['/.//example.com', '/x/..//example.com', '/%2e//example.com'],
+  ]) {
+    const { location } = await prefer('', { theme: 'dark', back });
+    const target = new URL(location ?? '', url);
+    assert.equal(target.origin, new URL(url).origin, back);
+  }
+});
+
+test('AT96 the script and the fonts come from here, and only from here', async () => {
+  const { text, headers } = await viewer.get('/');
+  const policy = headers.get('content-security-policy') ?? '';
+  assert.match(policy, /script-src 'self';/);
+  assert.doesNotMatch(policy, /https?:|script-src[^;]*unsafe/);
+  const assets = [...text.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
+  assert.ok(assets.length >= 4);
+  for (const [, path = ''] of assets) {
+    const response = await fetch(url + path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('cache-control') ?? '', /max-age/);
+    if (!path.includes('.css')) continue;
+    const css = await response.text();
+    const files = [...css.matchAll(/url\(["']?([^"')]+)/g)];
+    assert.ok(files.length >= 4);
+    for (const [, file = ''] of files) {
+      assert.match(file, /^\/assets\//);
+      assert.equal((await fetch(url + file)).status, 200, file);
+    }
+  }
+  assert.equal((await fetch(`${url}/assets/../main.js`)).status, 404);
+  assert.equal((await fetch(`${url}/assets/%2e%2e/render.js`)).status, 404);
+  // The page data holds what the page shows, not what the session is.
+  assert.ok(!text.includes(viewer.cookie.split('=')[1] ?? '-'));
+  assert.doesNotMatch(text, /password|tokenHash/i);
 });

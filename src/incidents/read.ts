@@ -14,6 +14,7 @@ import { Rejections } from '../events/rejections.js';
 import { type Item, startOfDay } from '../explanation/contract.js';
 import type { ModelState } from '../explanation/model.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import type { Language } from '../language.js';
 import { commandsFor } from '../reports/commands.js';
 import { describe, describeCheck, describeUnknown } from '../reports/report.js';
 import {
@@ -324,10 +325,10 @@ export class IncidentReader {
   }
 
   /** Reads again when a scan changed the result in between, so the parts agree. */
-  async detail(id: string) {
+  async detail(id: string, language: Language = 'fa') {
     checkId(id);
     for (;;) {
-      const detail = await this.readDetail(id);
+      const detail = await this.readDetail(id, language);
       const { revision } = await this.db.incident.findUniqueOrThrow({
         where: { id },
         select: { revision: true },
@@ -336,7 +337,7 @@ export class IncidentReader {
     }
   }
 
-  private async readDetail(id: string) {
+  private async readDetail(id: string, language: Language) {
     const incident = await this.db.incident.findUnique({
       where: { id },
     });
@@ -368,7 +369,7 @@ export class IncidentReader {
     });
     const object = await this.object(env, service, findings);
     const beside = await this.beside(incident, findings);
-    const explanation = await this.explanation(id, incident.revision);
+    const explanation = await this.explanation(id, incident.revision, language);
     return {
       ...incident,
       ...beside,
@@ -383,12 +384,17 @@ export class IncidentReader {
       report: {
         mode: explanation?.state === 'accepted' ? 'model' : 'rules',
         items: findings.map((finding) => ({
-          ...describe(finding),
-          commands: commandsFor(finding, service, object),
+          ...describe(finding, language),
+          commands: commandsFor(finding, service, object, language),
         })),
         unknown:
           scan && incident.state !== 'closed'
-            ? await this.unknown({ env, service }, scan.watermark, findings)
+            ? await this.unknown(
+                { env, service },
+                scan.watermark,
+                findings,
+                language,
+              )
             : [],
         explanation,
       },
@@ -428,7 +434,11 @@ export class IncidentReader {
   }
 
   /** Kept apart from the facts. Switching the model off hides it at once. */
-  private async explanation(incidentId: string, revision: number) {
+  private async explanation(
+    incidentId: string,
+    revision: number,
+    language: Language,
+  ) {
     if (!this.modelState.name) return null;
     const row = await this.db.explanation.findFirst({
       where: { incidentId },
@@ -446,7 +456,7 @@ export class IncidentReader {
       model,
       items: ((items ?? []) as unknown as Item[]).map(
         ({ rule, check, evidence }) => ({
-          ...describeCheck(rule, check),
+          ...describeCheck(rule, check, language),
           evidence,
         }),
       ),
@@ -592,6 +602,7 @@ export class IncidentReader {
     scope: { env: string; service: string },
     windowEnd: Date,
     findings: { rule: Rule; resource: string }[],
+    language: Language,
   ) {
     const { events } = await readEvents(
       this.db,
@@ -644,6 +655,7 @@ export class IncidentReader {
                 resource,
                 completeness(...question),
                 sources,
+                language,
               ),
             ]
           : [];

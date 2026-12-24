@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Header,
   Inject,
   Param,
   Post,
@@ -14,28 +13,28 @@ import {
 import { RequestError, stored, wantsPage } from '../errors.js';
 import { Incidents } from '../incidents/incidents.js';
 import { IncidentReader } from '../incidents/read.js';
+import { LANGUAGES } from '../language.js';
 import { newToken } from '../tokens.js';
 import {
   AccessGuard,
   checkCsrf,
   csrfFor,
   field,
+  frameOf,
+  known,
+  ownPath,
+  preferenceCookie,
   readToken,
   sessionCookie,
+  THEMES,
+  type Viewer,
   type WebRequest,
 } from './access.js';
-import { STYLE, type Viewer } from './layout.js';
-import {
-  incidentPage,
-  listPage,
-  loginPage,
-  sourcesPage,
-  statusPage,
-} from './pages.js';
 import { Sessions } from './sessions.js';
+import { renderPage } from './ui/render.js';
 
 interface Reply {
-  setHeader(name: string, value: string): unknown;
+  setHeader(name: string, value: string | string[]): unknown;
   redirect(status: number, path: string): unknown;
   status(code: number): Reply;
   type(name: string): Reply;
@@ -48,12 +47,6 @@ interface Reply {
 export class SessionController {
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {}
 
-  @Get('style.css')
-  @Header('Content-Type', 'text/css; charset=utf-8')
-  style() {
-    return STYLE;
-  }
-
   @Get('login')
   login(@Req() request: WebRequest, @Res() reply: Reply) {
     let token = readToken(request);
@@ -61,7 +54,10 @@ export class SessionController {
       token = newToken();
       reply.setHeader('Set-Cookie', sessionCookie(token));
     }
-    reply.type('html').send(loginPage(csrfFor(token)));
+    const props = { csrf: csrfFor(token), failed: false };
+    reply
+      .type('html')
+      .send(renderPage({ page: 'login', props }, frameOf(request)));
   }
 
   @Post('session')
@@ -80,7 +76,8 @@ export class SessionController {
       ),
     );
     if (!token) {
-      const page = loginPage(csrfFor(current ?? ''), true);
+      const props = { csrf: csrfFor(current ?? ''), failed: true };
+      const page = renderPage({ page: 'login', props }, frameOf(request));
       reply.status(401).type('html').send(page);
       return;
     }
@@ -99,6 +96,21 @@ export class SessionController {
     await stored(this.sessions.close(token ?? ''));
     reply.setHeader('Set-Cookie', `${sessionCookie('')}; Max-Age=0`);
     reply.redirect(303, '/login');
+  }
+
+  /**
+   * The language and the theme. Also before login and for a viewer, and without a form
+   * token: another site could change only how the pages look.
+   */
+  @Post('preferences')
+  prefer(@Body() body: unknown, @Res() reply: Reply) {
+    const language = known(LANGUAGES, field(body, 'lang'));
+    const theme = known(THEMES, field(body, 'theme'));
+    reply.setHeader('Set-Cookie', [
+      ...(language ? [preferenceCookie('lang', language)] : []),
+      ...(theme ? [preferenceCookie('theme', theme)] : []),
+    ]);
+    reply.redirect(303, ownPath(field(body, 'back')));
   }
 }
 
@@ -125,25 +137,27 @@ export class PagesController {
       service: field(query, 'service'),
     };
     const services = await stored(this.reader.services());
-    return listPage(list, services, filter, viewerOf(request));
+    const props = { list, services, filter };
+    return renderPage({ page: 'incidents', props }, frameOf(request));
   }
 
   @Get('incidents/:id')
   async incident(@Req() request: WebRequest, @Param('id') id: string) {
-    return incidentPage(
-      await stored(this.reader.detail(id)),
-      viewerOf(request),
-    );
+    const frame = frameOf(request);
+    const incident = await stored(this.reader.detail(id, frame.language));
+    return renderPage({ page: 'incident', props: { incident } }, frame);
   }
 
   @Get('status')
   async status(@Req() request: WebRequest) {
-    return statusPage(await stored(this.reader.overview()), viewerOf(request));
+    const props = await stored(this.reader.overview());
+    return renderPage({ page: 'services', props }, frameOf(request));
   }
 
   @Get('sources')
   async sources(@Req() request: WebRequest) {
-    return sourcesPage(await stored(this.reader.status()), viewerOf(request));
+    const props = await stored(this.reader.status());
+    return renderPage({ page: 'sources', props }, frameOf(request));
   }
 }
 

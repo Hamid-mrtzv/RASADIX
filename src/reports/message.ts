@@ -1,5 +1,6 @@
 import type { Rule, Severity } from '../detection/evaluate.js';
-import { localTime, titleOf } from './report.js';
+import { FORMAT } from '../language.js';
+import { TITLES } from './titles.js';
 
 /** An incident opened or became critical. Names and codes only: no evidence and no free text. */
 export interface IncidentNews {
@@ -34,13 +35,13 @@ export function messageOf(news: News): string {
   if ('source' in news) {
     return [
       `جمع‌کنندهٔ ${isolate(news.source)} در ${env} ساکت است`,
-      `از ${localTime(news.silentSince)} به وقت تهران خبری از آن نرسیده است. وضعیت سرویس‌هایش نامعلوم است.`,
+      `از ${FORMAT.fa.time(news.silentSince)} به وقت تهران خبری از آن نرسیده است. وضعیت سرویس‌هایش نامعلوم است.`,
     ].join('\n');
   }
   const { severity, service, rules, windowEnd } = news;
   return [
     `${SEVERITIES[severity]}: ${isolate(service)} در ${env}`,
-    rules.map(titleOf).join('، '),
-    `دیده‌شده تا ${localTime(windowEnd)} به وقت تهران`,
+    rules.map((rule) => TITLES.fa[rule]).join('، '),
+    `دیده‌شده تا ${FORMAT.fa.time(windowEnd)} به وقت تهران`,
   ].join('\n');
 }

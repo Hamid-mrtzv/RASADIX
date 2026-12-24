@@ -1,11 +1,16 @@
 import type { Facts, Rule } from '../detection/evaluate.js';
+import type { Language } from '../language.js';
 import { NAME } from '../sources/sources.js';
+import { ABOUT } from './about.js';
 
 /** A step for the operator to run. The product runs none of them. */
 export interface Command {
   about: string;
   command: string;
 }
+
+/** The same step before its description is put into words. */
+type Step = { about: keyof typeof ABOUT.fa; command: string };
 
 const HOST = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/;
 
@@ -18,49 +23,49 @@ const containers = (service: string) =>
 const newest = (service: string) =>
   `"$(docker ps -alq ${containers(service)})"`;
 
-const list = (service: string) => ({
-  about: 'کانتینرهای سرویس و وضعیت هر کدام',
+const list = (service: string): Step => ({
+  about: 'containers',
   command: `docker ps -a ${containers(service)}`,
 });
-const logs = (service: string) => ({
-  about: 'آخرین لاگ تازه‌ترین کانتینر سرویس',
+const logs = (service: string): Step => ({
+  about: 'newestLog',
   command: `docker logs --tail 50 ${newest(service)}`,
 });
-const health = (service: string) => ({
-  about: 'آخرین نتیجه‌های بررسی سلامت',
+const health = (service: string): Step => ({
+  about: 'health',
   command: `docker inspect -f '{{json .State.Health}}' ${newest(service)}`,
 });
-const domain = (resource: string, tls: boolean) => ({
-  about: 'کد پاسخ دامنه، یا علت برقرار نشدن اتصال',
+const domain = (resource: string, tls: boolean): Step => ({
+  about: 'answer',
   command: `curl -sS -o /dev/null -m 10 -w '%{http_code}\\n' ${tls ? 'https' : 'http'}://${resource}/`,
 });
 
-const certificate = (resource: string) => ({
-  about: 'گواهی دامنه: نام، امضاکننده و زمان پایان آن',
+const certificate = (resource: string): Step => ({
+  about: 'certificate',
   command: `curl -sS -o /dev/null -m 10 -v https://${resource}/`,
 });
 
-const connections = {
-  about: 'اتصال‌های بانک به تفکیک وضعیت، در psql همان بانک',
+const connections: Step = {
+  about: 'connections',
   command: 'SELECT state, count(*) FROM pg_stat_activity GROUP BY state;',
 };
 
 const COMMANDS: Record<
   Rule,
-  (service: string, resource: string, facts: Facts) => Command[]
+  (service: string, resource: string, facts: Facts) => Step[]
 > = {
   R1: () => [connections],
   R2: (service) => [list(service), logs(service)],
   R3: (service) => [list(service), logs(service)],
   R4: () => [
     {
-      about: 'سهم image، کانتینر، volume و کش ساخت. لاگ‌ها در این عدد نیستند',
+      about: 'dockerUsage',
       command: 'docker system df',
     },
   ],
   R5: (service) => [
     {
-      about: 'نسخهٔ در حال اجرا و زمان ساخت هر کانتینر',
+      about: 'versions',
       command: `docker ps ${containers(service)} --format '{{.Names}} {{.Image}} {{.CreatedAt}}'`,
     },
   ],
@@ -68,19 +73,18 @@ const COMMANDS: Record<
     list(service),
     logs(service),
     {
-      about:
-        'اگر سرویس در Swarm است، مانند برنامه‌های Dokploy: علت شکست هر اجرا',
+      about: 'swarmTasks',
       command: `docker service ps --no-trunc ${service}`,
     },
   ],
   R7: (service) => [health(service), logs(service)],
   R8: (service) => [
     {
-      about: 'سقف حافظه به بایت. صفر یعنی بدون سقف',
+      about: 'memoryLimit',
       command: `docker inspect -f '{{.HostConfig.Memory}}' ${newest(service)}`,
     },
     {
-      about: 'مصرف حافظهٔ همهٔ کانتینرها در این لحظه',
+      about: 'memoryNow',
       command: 'docker stats --no-stream',
     },
   ],
@@ -113,32 +117,31 @@ const OBJECT =
 function clusterCommands(
   { rule, resource, facts: { observed } }: Finding,
   object: string | null,
-): Command[] {
-  const own = (): Command[] => {
+): Step[] {
+  const own = (): Step[] => {
     const [, namespace, kind, name] = OBJECT.exec(object ?? '') ?? [];
     if (!namespace) return [];
     const kubectl = `kubectl -n ${namespace}`;
-    const pods = {
-      about: 'پادهای همین namespace، وضعیت و تعداد ری‌استارت هر کدام',
+    const pods: Step = {
+      about: 'pods',
       command: `${kubectl} get pods -o wide`,
     };
-    const events = {
-      about:
-        'رویدادهای تازه: علت دریافت نشدن image، پیدا نشدن گره یا شکست بررسی سلامت',
+    const events: Step = {
+      about: 'events',
       command: `${kubectl} get events --sort-by '.lastTimestamp'`,
     };
-    const logs = {
-      about: 'آخرین لاگ سرویس',
+    const logs: Step = {
+      about: 'serviceLog',
       command: `${kubectl} logs ${kind}/${name}${kind === 'pod' ? '' : ' --all-pods'} --tail 50`,
     };
     if (kind === 'cronjob') {
       return [
         {
-          about: 'زمان‌بندی بکاپ، آخرین اجرا و اینکه متوقف شده است یا نه',
+          about: 'schedule',
           command: `${kubectl} get cronjob ${name}`,
         },
         {
-          about: 'اجراهای همین namespace و نتیجهٔ هر کدام',
+          about: 'jobs',
           command: `${kubectl} get jobs --sort-by .metadata.creationTimestamp`,
         },
         events,
@@ -151,18 +154,18 @@ function clusterCommands(
       case 'R8':
         return [
           {
-            about: 'سقف حافظهٔ هر کانتینر. خالی یعنی بدون سقف',
+            about: 'containerLimits',
             command: `${kubectl} get ${kind} ${name} -o jsonpath='{${template}.containers[*].resources.limits.memory}'`,
           },
           {
-            about: 'مصرف حافظه در این لحظه، اگر metrics-server نصب باشد',
+            about: 'podMemory',
             command: `${kubectl} top pods`,
           },
         ];
       case 'R9':
         return [
           {
-            about: 'مقصدهای آمادهٔ هر Service و پورت آنها',
+            about: 'endpoints',
             command: `${kubectl} get endpointslices`,
           },
           pods,
@@ -190,6 +193,7 @@ export function commandsFor(
   service: string,
   /** Its name in a cluster, null when it has none there, absent on Docker. */
   object?: string | null,
+  language: Language = 'fa',
 ): Command[] {
   const { rule, resource, facts } = finding;
   if (
@@ -197,6 +201,12 @@ export function commandsFor(
     ((rule === 'R9' || rule === 'R10') && !HOST.test(resource))
   )
     return [];
-  if (object !== undefined) return clusterCommands(finding, object);
-  return COMMANDS[rule](service, resource, facts);
+  const steps =
+    object === undefined
+      ? COMMANDS[rule](service, resource, facts)
+      : clusterCommands(finding, object);
+  return steps.map(({ about, command }) => ({
+    about: ABOUT[language][about],
+    command,
+  }));
 }

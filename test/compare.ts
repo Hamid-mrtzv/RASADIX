@@ -36,7 +36,7 @@ export async function compare(model: Model): Promise<Compared[]> {
       predicted: [...new Set(findings.map(({ rule }) => rule))],
     };
     const fixed = findings
-      .map(describe)
+      .map((it) => describe(it))
       .map(({ rule, next }) => `${rule}: ${next}`);
     rows.push({
       ...base,

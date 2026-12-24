@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { evaluate, type Rule, THRESHOLDS } from '../src/detection/evaluate.js';
 import type { Event } from '../src/events/event.js';
 import { describe, describeUnknown } from '../src/reports/report.js';
-import { html } from '../src/web/html.js';
 
 const cases: { case: string; windowEnd: string; events: Event[] }[] =
   JSON.parse(readFileSync('fixtures/cases.json', 'utf8'));
@@ -12,7 +11,7 @@ const report = (name: string) => {
   const found = cases.find((item) => item.case === name);
   assert.ok(found);
   const end = new Date(found.windowEnd);
-  return evaluate(found.events, end, THRESHOLDS).map(describe);
+  return evaluate(found.events, end, THRESHOLDS).map((it) => describe(it));
 };
 
 test('AT22 each finding becomes one fixed text with its own numbers', () => {
@@ -101,15 +100,6 @@ test('every kind of missing data has its own words', () => {
   assert.equal(texts[0], '۲ نمونهٔ دقیقه‌ای بانک از منبع pg-1 نرسیده است.');
   assert.equal(new Set(texts).size, 8);
   assert.ok(texts.every((text) => text.length > 20));
-});
-
-test('html escapes every value except finished markup', () => {
-  const attack = `<img src=x onerror="a('&')">`;
-  assert.equal(
-    html`<p title="${attack}">${[attack, html`<b>${1}</b>`, null, false, undefined]}</p>`
-      .markup,
-    '<p title="&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;">&lt;img src=x onerror=&quot;a(&#39;&amp;&#39;)&quot;&gt;<b>1</b></p>',
-  );
 });
 
 test('AT64 a broken domain is told with its cause, and with what stays unknown', () => {

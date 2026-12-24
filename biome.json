@@ -12,8 +12,27 @@
     ]
   },
   "formatter": { "indentStyle": "space" },
+  "css": { "parser": { "tailwindDirectives": true } },
   "javascript": {
     "formatter": { "quoteStyle": "single" },
     "parser": { "unsafeParameterDecoratorsEnabled": true }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**", "!src/web/ui"],
+      "linter": {
+        "rules": { "correctness": { "useHookAtTopLevel": "off" } }
+      }
+    },
+    {
+      "includes": ["src/web/ui/**"],
+      "linter": {
+        "rules": {
+          "correctness": { "useJsxKeyInIterable": "off" },
+          "a11y": { "noRedundantRoles": "off" },
+          "complexity": { "noImportantStyles": "off" }
+        }
+      }
+    }
+  ]
 }

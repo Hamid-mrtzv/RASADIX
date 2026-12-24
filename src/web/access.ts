@@ -5,13 +5,20 @@ import {
   Inject,
 } from '@nestjs/common';
 import { RequestError, stored } from '../errors.js';
-import type { Viewer } from './layout.js';
-import { Sessions } from './sessions.js';
+import { LANGUAGES } from '../language.js';
+import { Sessions, type User } from './sessions.js';
+import type { Frame } from './ui/render.js';
 
 const COOKIE = '__Host-rasadix';
 
+export interface Viewer {
+  user: User;
+  csrf: string;
+}
+
 export interface WebRequest {
   method: string;
+  originalUrl: string;
   headers: { cookie?: string; accept?: string };
   body?: unknown;
   viewer?: Viewer;
@@ -23,11 +30,41 @@ export function field(body: unknown, name: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-export function readToken({ headers }: WebRequest): string | undefined {
+function readCookie({ headers }: WebRequest, name: string) {
   const parts = headers.cookie?.split(/; */) ?? [];
-  const found = parts.find((part) => part.startsWith(`${COOKIE}=`));
-  return found?.slice(COOKIE.length + 1) || undefined;
+  const found = parts.find((part) => part.startsWith(`${name}=`));
+  return found?.slice(name.length + 1) || undefined;
 }
+
+export const readToken = (request: WebRequest) => readCookie(request, COOKIE);
+
+export const THEMES = ['light', 'dark'] as const;
+
+/** A preference that is one of the known ones, or nothing. */
+export const known = <T extends string>(values: readonly T[], value: unknown) =>
+  values.find((it) => it === value);
+
+/** A path of this application, whatever was asked for. */
+export function ownPath(path: string) {
+  const base = 'http://localhost';
+  const url = URL.canParse(path, base) ? new URL(path, base) : null;
+  if (url?.origin !== base) return '/';
+  // Two slashes at the start would name another host.
+  return url.pathname.replace(/^\/+/, '/') + url.search;
+}
+
+/** How a page looks for who asked for it. */
+export const frameOf = (request: WebRequest): Frame => ({
+  language: known(LANGUAGES, readCookie(request, 'lang')) ?? 'fa',
+  theme: known(THEMES, readCookie(request, 'theme')) ?? null,
+  // Only a page can be opened again.
+  back: request.method === 'GET' ? ownPath(request.originalUrl) : '/',
+  viewer: request.viewer,
+});
+
+/** Read by every page and by the script. It says nothing about the person. */
+export const preferenceCookie = (name: string, value: string) =>
+  `${name}=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
 
 // Browsers keep a __Host- cookie only when it is Secure, for this host and path /.
 export const sessionCookie = (token: string) =>

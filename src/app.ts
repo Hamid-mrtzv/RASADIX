@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { join } from 'node:path';
 import {
   Body,
   Controller,
@@ -89,7 +90,10 @@ class EventsController {
   }
 }
 
-/** Pages load nothing but their own style, run no script and are never cached. */
+/**
+ * Pages load only files of this application and are never cached. No script inside a
+ * page runs. Style attributes may: the sizes of meters and what moves are set there.
+ */
 function protect(
   _: unknown,
   reply: { setHeader(name: string, value: string): unknown },
@@ -97,7 +101,7 @@ function protect(
 ) {
   reply.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   );
   reply.setHeader('X-Content-Type-Options', 'nosniff');
   reply.setHeader('Referrer-Policy', 'same-origin');
@@ -192,6 +196,18 @@ export async function createApp(
   );
   app.disable('x-powered-by');
   app.use(protect);
+  app.useStaticAssets(join(import.meta.dirname, 'web/ui/assets'), {
+    prefix: '/assets',
+    index: false,
+    setHeaders: (reply) =>
+      // With a version, the address changes when the content does.
+      reply.setHeader(
+        'Cache-Control',
+        reply.req.query.v
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=86400',
+      ),
+  });
   app.useBodyParser('json', { limit: '16kb' });
   app.useBodyParser('urlencoded', { limit: '16kb', extended: false });
   app.useGlobalFilters(new ErrorFilter(rejections));

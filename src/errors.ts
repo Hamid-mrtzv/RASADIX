@@ -61,7 +61,7 @@ export class ErrorFilter implements ExceptionFilter {
     } else if (status === 401) {
       response.redirect(303, '/login');
     } else {
-      const page = errorPage(code, requestId, request.params?.id);
+      const page = errorPage(code, requestId, request);
       response.status(status).type('html').send(page);
     }
   }
