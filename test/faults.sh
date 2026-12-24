@@ -255,8 +255,8 @@ else
     awk "/^'''$/ { exit } on; /^content = '''$/ { on = 1 }" ops/dokploy/template.toml |
       docker exec -i "$machine" sh -c 'cat >/srv/files/gate.cfg'
     sed -n 's/^  "\([A-Z_]*=.*\)",$/\1/p' ops/dokploy/template.toml |
-      sed -e 's/^RASADIX_APP_IMAGE=.*/RASADIX_APP_IMAGE=rasadix-app/' \
-        -e 's/^RASADIX_MIGRATE_IMAGE=.*/RASADIX_MIGRATE_IMAGE=rasadix-migrate/' \
+      sed -e 's/^RASADIX_IMAGE=.*/RASADIX_IMAGE=rasadix/' \
+        -e 's/^RASADIX_VERSION=.*/RASADIX_VERSION=latest/' \
         -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$secret/" -e "s|^DATABASES=.*|DATABASES=$databases|" |
       docker exec -i "$machine" sh -c 'cat >/srv/rasadix/.env'
   else

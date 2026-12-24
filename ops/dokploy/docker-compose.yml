@@ -22,14 +22,14 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: ${RASADIX_MIGRATE_IMAGE}
+    image: ${RASADIX_IMAGE}-migrate:${RASADIX_VERSION}
     environment: *database-url
     networks: [private]
     depends_on:
       db: { condition: service_healthy }
 
   app:
-    image: ${RASADIX_APP_IMAGE}
+    image: ${RASADIX_IMAGE}-app:${RASADIX_VERSION}
     init: true
     environment:
       <<: *database-url
@@ -64,7 +64,7 @@ services:
     restart: unless-stopped
 
   enroll:
-    image: ${RASADIX_APP_IMAGE}
+    image: ${RASADIX_IMAGE}-app:${RASADIX_VERSION}
     command:
       [
         "node",
@@ -85,7 +85,7 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   collector:
-    image: ${RASADIX_APP_IMAGE}
+    image: ${RASADIX_IMAGE}-app:${RASADIX_VERSION}
     init: true
     command: ["node", "dist/adapters/collect.js"]
     environment:

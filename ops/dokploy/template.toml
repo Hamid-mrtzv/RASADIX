@@ -3,10 +3,10 @@ main_domain = "${domain}"
 postgres_password = "${password:32}"
 
 [config]
-# There is no published image yet. Build and push both, and put their names here.
+# ops/publish.sh fills in the first two. To update or go back, change only the version.
 env = [
-  "RASADIX_APP_IMAGE=registry.example.com/rasadix-app:1",
-  "RASADIX_MIGRATE_IMAGE=registry.example.com/rasadix-migrate:1",
+  "RASADIX_IMAGE=registry.example.com/rasadix",
+  "RASADIX_VERSION=1",
   "POSTGRES_PASSWORD=${postgres_password}",
   "MONITORED_ENV=production",
   "LOG_CODES=off",

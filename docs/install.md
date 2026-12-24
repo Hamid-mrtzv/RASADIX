@@ -13,7 +13,7 @@ of it the build, and 3 more until the first services had a state. Downloading th
 | Kubernetes | [Kubernetes](#kubernetes) |
 
 You need about 1 GB of memory and 2 GB of disk for a week of data from 200 services. RASADIX has no
-published image yet, so each way starts by building one.
+public image. Docker builds one on the server; for Dokploy and Kubernetes you push your own.
 
 ## Docker
 
@@ -41,24 +41,22 @@ Then open <http://127.0.0.1:3100/status>. To watch domains too, set the three li
 **From a shell.** Do the same as for Docker, on the Dokploy server. In `.env`, also take the `# ` away
 from the lines `TRAEFIK_URL`, `PROXY_NETWORK` and `PROXY_EXTERNAL`. They are right for Dokploy as they are.
 
-**As a template.** Dokploy then manages RASADIX like any other project:
+**As a template.** Dokploy then manages RASADIX like any other project, and the server builds nothing.
+You need a registry, for example the one of your GitHub account.
 
-1. Build both images and push them to a registry your server can pull from:
-
-   ```sh
-   docker build --platform linux/amd64 --target app -t registry.example.com/rasadix-app:1 --push .
-   docker build --platform linux/amd64 --target migrate -t registry.example.com/rasadix-migrate:1 --push .
-   ```
-
-2. Put their names in `ops/dokploy/template.toml`, and print the template as one line:
+1. On your own computer, with Docker, Git and Node, sign in with `docker login ghcr.io`. Then build and
+   push both images from a clean checkout. The last argument is a version you choose:
 
    ```sh
-   node -e 'const read = (name) => fs.readFileSync(`ops/dokploy/${name}`, "utf8");
-   console.log(btoa(JSON.stringify({ compose: read("docker-compose.yml"), config: read("template.toml") })))'
+   sh ops/publish.sh ghcr.io/you/rasadix 13 > ../rasadix-template.txt
    ```
 
-3. In Dokploy, create a **Compose** service, open **Advanced**, paste the line under **Import**, and
-   confirm. Then press **Deploy**.
+   A server with an ARM processor needs `PLATFORM=linux/arm64` in front. New packages on GitHub are
+   private; check that before you go on.
+2. If the images are private, open **Registry** in Dokploy and add `ghcr.io` with your name and a token
+   that may only read packages.
+3. In Dokploy, create a **Compose** service, open **Advanced**, paste the line from
+   `rasadix-template.txt` under **Import**, and confirm. Then press **Deploy**.
 4. Under **Domains**, switch HTTPS on for the domain. Without it nobody can sign in, because browsers
    do not keep the session cookie over plain HTTP.
 5. Open a terminal of the container `app` and add yourself:
@@ -67,6 +65,15 @@ from the lines `TRAEFIK_URL`, `PROXY_NETWORK` and `PROXY_EXTERNAL`. They are rig
    node dist/src/web/cli.js add sara --role operator
    ```
 
+**To update,** publish the next version, change `RASADIX_VERSION` under **Environment**, and deploy.
+**To go back,** put the old number there and deploy again. Users, sources, events and incidents stay.
+Going back to a version before P10 has [limits](pilot.md#when-something-fails). When
+`ops/dokploy/docker-compose.yml` or `ops/gate.cfg` changed, paste the new one over the old in Dokploy first.
+
+**Do not import again to update.** An import replaces the settings and makes a new password, which the
+existing database does not accept. Keep a copy of `POSTGRES_PASSWORD` from **Environment**: with the old
+one back in place, the data is there again.
+
 The template mounts the Docker socket into one container, the gate, which passes on three read-only
 questions ([why](adr/0001-docker-gate.md)).
 
@@ -74,8 +81,9 @@ questions ([why](adr/0001-docker-gate.md)).
 
 With `kubectl`, a storage class and a registry the cluster can pull from:
 
-1. Build and push both images as in step 1 above, and put their names in
-   `ops/kubernetes/kustomization.yaml`.
+1. Push both images with `ops/publish.sh` as in step 1 above, and put their names and the version in
+   `ops/kubernetes/kustomization.yaml`. Commit that, or the next publish is refused. The manifests name
+   no pull secret, so the nodes must be able to pull by themselves.
 2. Install, add yourself, and open the page:
 
    ```sh

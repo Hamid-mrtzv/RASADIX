@@ -19,6 +19,7 @@
     "faults": "sh test/faults.sh",
     "kubernetes": "sh test/kubernetes.sh",
     "load": "sh test/load.sh",
+    "rollback": "sh test/upgrade.sh",
     "score": "node dist/test/score.js",
     "smoke": "sh test/smoke.sh"
   },

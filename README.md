@@ -17,7 +17,7 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P12. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+**Status:** phase P13. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
 checks their domains, and local senders deliver events from files. The app runs the eleven rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence, what changed around it and a fixed report. It also warns before a
 certificate ends, when a backup fails or stays away, and estimates when a disk is full. An
@@ -358,6 +358,7 @@ pnpm collector      # installs everything on a clean Docker inside a container, 
 pnpm kubernetes     # the same on a throwaway cluster; needs kind and kubectl
 pnpm faults         # breaks what fixtures/faults.json lists on all three platforms, and says how much was found
 pnpm smoke          # real stack in Docker: migrations, database loss, backup and restore
+pnpm rollback       # moves the Dokploy template from an older version to this one and back
 pnpm load           # load, then a crash of the database and the app; counts every event
 ```
 

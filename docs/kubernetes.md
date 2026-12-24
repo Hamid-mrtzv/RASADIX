@@ -8,14 +8,14 @@ on Docker.
 ## Install
 
 You need `kubectl`, a storage class, and a registry the cluster can pull from. There is no
-published image yet, so build both for the processor of your nodes and push them:
+public image, so push your own from a clean checkout. `PLATFORM=linux/arm64` in front is for ARM nodes:
 
 ```sh
-docker build --platform linux/amd64 --target app -t registry.example.com/rasadix-app:1 --push .
-docker build --platform linux/amd64 --target migrate -t registry.example.com/rasadix-migrate:1 --push .
+sh ops/publish.sh registry.example.com/rasadix 13 > /dev/null
 ```
 
-1. In `ops/kubernetes/kustomization.yaml`, set the name and tag of both images.
+1. In `ops/kubernetes/kustomization.yaml`, set the name and tag of both images. Commit that, or the
+   next publish is refused. No pull secret is named, so the nodes must be able to pull by themselves.
 2. Copy `ops/kubernetes/.env.example` to `ops/kubernetes/.env` and set `POSTGRES_PASSWORD`. Git
    ignores this file.
 3. In `ops/kubernetes/collector/collector.env`, set `MONITORED_ENV`.
