@@ -36,6 +36,11 @@ spec:
           command: [node, dist/adapters/collect.js]
           env:
             - { name: PLATFORM, value: kubernetes }
+            # Only when somebody made this secret. See docs/kubernetes.md.
+            - name: DATABASES
+              valueFrom:
+                secretKeyRef:
+                  { name: databases, key: DATABASES, optional: true }
           envFrom:
             - configMapRef: { name: collector }
           volumeMounts:

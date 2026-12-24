@@ -5,3 +5,11 @@
 e080d622c15c47f8  # made-up password in test/config.test.ts
 56850d8ef815e081  # made-up Telegram token in test/config.test.ts and test/db/notify.test.ts
 2d5753d1a348a81d  # variable that Kubernetes fills in from a Secret, in ops/kubernetes
+739fa6b59409fc1e  # example with the word "password" in .env.example
+5ac4d070c00c69df  # example with the word "password" in a comment of adapters/databases.ts
+98ade455c44816aa  # example with the word "password" in docs/kubernetes.md
+771c550d8d9e34a5  # made-up password in test/db/databases.test.ts
+0b708904937a8558  # made-up password in test/db/databases.test.ts
+e4a26288c92009e7  # made-up password in test/db/databases.test.ts
+b98feac32b4f7084  # made-up password in test/db/databases.test.ts
+bb9720121e417597  # made-up password in test/db/databases.test.ts

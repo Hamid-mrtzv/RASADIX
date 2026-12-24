@@ -16,6 +16,7 @@
     "collector": "sh test/collector.sh",
     "compare": "node dist/test/compare.js",
     "demo": "sh test/demo.sh",
+    "faults": "sh test/faults.sh",
     "kubernetes": "sh test/kubernetes.sh",
     "load": "sh test/load.sh",
     "score": "node dist/test/score.js",
@@ -28,12 +29,14 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "ajv": "8.20.0",
+    "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "prisma": "7.10.1",
     "typescript": "7.1.2"
   }

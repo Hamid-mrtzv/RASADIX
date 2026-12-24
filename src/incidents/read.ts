@@ -19,6 +19,7 @@ import { describe, describeCheck, describeUnknown } from '../reports/report.js';
 import {
   CLUSTER,
   discovers,
+  expected,
   NAME,
   type Scope,
   STALE_AFTER,
@@ -559,7 +560,7 @@ export class IncidentReader {
       const missing = disabledAt
         ? []
         : services.flatMap((service) =>
-            kinds
+            expected({ services, kinds })
               .filter(
                 (kind) =>
                   REGULAR.includes(kind) &&

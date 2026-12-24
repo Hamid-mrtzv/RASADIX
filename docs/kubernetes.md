@@ -43,16 +43,16 @@ needs HTTPS, because browsers do not keep the session cookie over plain HTTP.
 For a RASADIX that runs elsewhere, add a source there. It prints the token once:
 
 ```sh
-docker compose exec app node dist/src/sources/cli.js add shop-cluster --env production \
-  --service '*' --kind state --kind exit --kind route --kind backup --kind log
+docker compose exec app node dist/src/sources/cli.js add shop-cluster --env shop-cluster \
+  --service '*' --kind state --kind exit --kind route --kind backup --kind log --kind db
 ```
 
-The kinds of a source cannot be changed. One that was added before P10 has no `backup` and `log`: add
-another one and replace the token.
-
+The environment has to be one that no other collector uses, and the server refuses it otherwise. The kinds
+of a source cannot be changed. One that was added before P11 has no `db`, and before P10 no `backup` and
+`log`: disable it, add another one and replace the token.
 
 Set the image in `ops/kubernetes/collector/kustomization.yaml` with the same `images:` lines as in
-the folder above. Set `RASADIX_URL`, an HTTPS address, and the same `MONITORED_ENV` in
+the folder above. Set `RASADIX_URL`, an HTTPS address, and `MONITORED_ENV=shop-cluster` in
 `collector.env`. Then:
 
 ```sh
@@ -79,6 +79,21 @@ the list, and they reach no queue, log or event.
 To [count known errors](../README.md#logs), set `LOG_CODES=on` in `collector.env`, add `logs.yaml` to the
 resources in `ops/kubernetes/collector/kustomization.yaml`, and apply again. The account may then
 read the log of every pod. Only codes and counts leave the collector ([why](adr/0004-codes-from-logs.md)).
+
+### Databases
+
+To [count the connections of a PostgreSQL](../README.md#watch-a-database), make one Secret with the same
+line as in `.env` there, and restart the collector. A service is called `<namespace>-<name>`:
+
+```sh
+kubectl -n rasadix create secret generic databases \
+  --from-literal=DATABASES='shop-orders=postgresql://rasadix_watch:password@orders.shop:5432/postgres'
+kubectl -n rasadix rollout restart deployment/collector
+```
+
+The collector gets this one Secret from the cluster and still may not read any. In a cluster it forgets the size
+of a database when its pod is replaced. A database that is already full then stays unknown until it lets
+the collector in once.
 
 ## Backups
 
@@ -143,5 +158,4 @@ where a visitor would go. The README has the rules under "Watch domains"; `DOMAI
 
 ## Not available in a cluster
 
-Free disk space (R4), requests (R2, R5) and database connections (R1) have no source here. R9 takes
-the place of R2. They stay unknown, not healthy, and senders can still deliver them from files.
+Free disk space (R4) and requests (R2, R5) have no source here. R9 takes the place of R2. They stay unknown, not healthy, and senders can still deliver them from files.

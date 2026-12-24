@@ -23,7 +23,12 @@ type Data = {
     upstream5xx: number;
     gatewayNoOrigin: number;
   };
-  db: { used: number; capacity: number; rejected: number };
+  db: {
+    used: number;
+    capacity: number;
+    /** Null when nobody counted them. A zero claims that none was refused. */
+    rejected: number | null;
+  };
   exit: {
     workload: string;
     exitCode: number;

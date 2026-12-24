@@ -26,6 +26,9 @@ export interface Platform {
   storage?(): Promise<Storage>;
   /** Absent unless reading logs was switched on. */
   log?(path: string, from: number, to: number): Promise<string>;
+  /** The services whose database is asked for its connections. */
+  databases?: string[];
+  database?(service: string): Promise<Extract<Event, { kind: 'db' }>['data']>;
 }
 
 export interface Settings {
@@ -43,6 +46,8 @@ export interface Remembered {
   docker: Memory;
   routes: Routes;
   cluster: Cluster;
+  /** How many connections each database takes. */
+  databases?: Record<string, number>;
   /** When to ask next what fills the disk. */
   storage?: number;
 }
@@ -86,6 +91,11 @@ export class Collector {
         // Each may take many seconds, and nothing else should wait for it.
         void this.alone('domain checks', () => this.check(snapshot, minute));
         void this.alone('disk usage', () => this.measure(minute));
+        for (const service of this.platform.databases ?? []) {
+          void this.alone(`database ${service}`, () =>
+            this.count(service, minute),
+          );
+        }
         void this.alone('logs', () => this.readLogs(snapshot, minute));
       } catch (error) {
         // Nothing is sent for this minute, so nothing looks healthy or gone.
@@ -158,6 +168,20 @@ export class Collector {
     memory.storage = minute + STORAGE_EVERY;
   }
 
+  private async count(service: string, minute: number) {
+    const { env } = this.settings;
+    const at = iso(minute);
+    const data = await this.platform.database?.(service);
+    this.sender.push(
+      this.valid(`database ${service} left out`, [
+        {
+          ...{ v: 1, kind: 'db', service, env, at, data },
+          id: stableId('db', env, service, at),
+        },
+      ]),
+    );
+  }
+
   /** The minute that just ended, and only of services that have a problem. */
   private async readLogs(snapshot: Snapshot, minute: number) {
     const { platform, failing } = this;
@@ -206,17 +230,22 @@ export class Collector {
     if (problems.length) throw problems[0];
   }
 
-  /** The server takes a limited number of services, and one place is for the host. */
+  /**
+   * The server takes a limited number of services. One place is for the host, and one
+   * for each database, which may be a service of somewhere else.
+   */
   private allowed({ services, exits, backups = [] }: Snapshot) {
     const all = [...services, ...exits, ...backups].map((it) => it.service);
-    const names = [...new Set(all)].sort();
+    const kept = [this.settings.host, ...(this.platform.databases ?? [])];
+    const names = [...new Set(all)].filter((it) => !kept.includes(it)).sort();
+    const room = MAX_SERVICES - kept.length;
     this.sender.report(
       'services',
-      names.length >= MAX_SERVICES
-        ? `only the first ${MAX_SERVICES - 1} of ${names.length} are sent`
+      names.length > room
+        ? `only the first ${room} of ${names.length} are sent`
         : '',
     );
-    return new Set([...names.slice(0, MAX_SERVICES - 1), this.settings.host]);
+    return new Set([...kept, ...names.slice(0, room)]);
   }
 
   private events(snapshot: Snapshot, minute: number): Event[] {

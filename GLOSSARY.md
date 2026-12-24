@@ -10,7 +10,7 @@ _Avoid_: Agent, client, integration
 
 **Scope**:
 The one environment, and the services and event kinds, a **Source** may report. The services are
-named, or are all that a **Collector** discovers.
+named, or are all that a **Collector** discovers. No two **Collectors** share an environment.
 _Avoid_: Permission, role
 
 **Adapter**:
@@ -43,7 +43,7 @@ The address and port to which the proxy sends the visitors of a **Domain**.
 _Avoid_: Upstream, target
 
 **Event**:
-One sanitized fact from a **Source**: a proxy or database summary for one minute, the state of a **Service** for one minute,
+One sanitized fact from a **Source**: a proxy summary or the connections of a database for one minute, the state of a **Service** for one minute,
 the answer of a **Domain** for one minute, a disk sample, the disk usage of Docker, an exit, a deploy,
 how a **Backup** ended, or how often a **Log code** was seen.
 _Avoid_: Log, message, metric
@@ -52,6 +52,10 @@ _Avoid_: Log, message, metric
 Something that somebody saves regularly and tells RASADIX about, with the time by which the next success is due.
 It succeeded, failed, is late, or is retired when nobody expects it any more.
 _Avoid_: Dump, snapshot, job
+
+**Refusal**:
+A connection a full database turned away. Unknown when nobody saw one, because PostgreSQL does not count them.
+_Avoid_: Rejection, error
 
 **Log code**:
 The name of one known error that was in the log of a **Service** in trouble. The text of the log never leaves the **Collector**.
@@ -117,6 +121,10 @@ _Avoid_: Root cause, trigger
 **Cause**:
 What the **Events** show about why a **Domain** gives no answer, or that they do not show it. It says no more than was seen.
 _Avoid_: Root cause, diagnosis
+
+**Fault**:
+Something broken on purpose, with the **Rule** and **Cause** that would be true. It measures how many are found.
+_Avoid_: Chaos, bug
 
 ## Response
 

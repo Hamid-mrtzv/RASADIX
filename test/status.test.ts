@@ -105,3 +105,23 @@ test('AT76 AT77 a certificate or a backup does not make a running service broken
   assert.deepEqual(look('C75'), ['healthy', 'R11']);
   assert.deepEqual(look('C69'), ['healthy', '']);
 });
+
+test('AT80 a full database with unknown refusals is not healthy', () => {
+  const at = (kind: string, data: (minute: number) => object) =>
+    [40, 41, 42, 43, 44].map((minute) => ({
+      ...{ v: 1, id: `${kind}-${minute}`, kind, service: 'pg', env: 'stage' },
+      ...{ at: `2026-12-01T10:${minute}:00Z`, data: data(minute) },
+    }));
+  const running = at('state', () => ({
+    ...{ desired: 1, running: 1, ready: 1, reason: 'none', app: 'other' },
+  }));
+  const used = (last: number) =>
+    judge([
+      ...running,
+      ...at('db', (minute) => ({
+        ...{ used: minute > 42 ? last : 40, capacity: 97, rejected: null },
+      })),
+    ] as Event[]);
+  assert.deepEqual(used(97), ['unknown', 'refusals_unknown']);
+  assert.deepEqual(used(41), ['healthy', '']);
+});

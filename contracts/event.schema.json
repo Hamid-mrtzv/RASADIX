@@ -114,7 +114,10 @@
               "maximum": 2147483647
             },
             "rejected": {
-              "type": "integer",
+              "type": [
+                "integer",
+                "null"
+              ],
               "minimum": 0,
               "maximum": 2147483647
             }

@@ -2,7 +2,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { createDatabase } from '../database.js';
-import { addSource, disableSource, enroll, rotateToken } from './sources.js';
+import {
+  addSource,
+  disableSource,
+  enroll,
+  neighbour,
+  rotateToken,
+} from './sources.js';
 
 const USAGE = `Usage:
   add <id> --env <env> --service <name>... --kind <kind>...
@@ -44,6 +50,12 @@ async function run(args: string[]) {
       const token = await enroll(db, id, env, old);
       if (token !== old) writeFileSync(file, token, { mode: 0o600 });
       console.log(`Source ${id} is ready`);
+      const other = await neighbour(db, id, env);
+      if (other) {
+        console.warn(
+          `${other.id} watches ${env} too, and services of one name are mixed. Give one of them another MONITORED_ENV`,
+        );
+      }
     } else if (command === 'add' && !file) {
       console.log(
         await addSource(db, id, {

@@ -60,7 +60,7 @@ const proxy = (minute: number, total: number, errors: number, gateway = 0) =>
   });
 const minutes = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, index) => from + index);
-const db = (minute: number, used: number, rejected: number) =>
+const db = (minute: number, used: number, rejected: number | null) =>
   make('db', minute, { used, capacity: 100, rejected });
 const exit = (at: number | string, planned: boolean | null, exitCode = 1) =>
   make('exit', at, { workload: 'api', exitCode, planned });
@@ -243,6 +243,22 @@ test('AT13 one step below either limit is not capacity pressure', () => {
   assert.deepEqual(rules([db(43, 90, 1), db(44, 90, 0)]), ['R1']);
   assert.deepEqual(rules([db(43, 89, 1), db(44, 90, 1)]), []);
   assert.deepEqual(rules([db(39, 99, 9), db(40, 99, 0)]), []);
+});
+
+test('AT80 without known refusals, full connections stay an open question', () => {
+  const quiet = [db(40, 41, null), db(41, 41, null), db(42, 41, null)];
+  const full = [...quiet, db(43, 95, null), db(44, 96, null)];
+  assert.deepEqual(rules(full), []);
+  assert.equal(judge('R1', 'orders', full), 'unknown');
+  assert.deepEqual(gaps('R1', 'orders', full), [
+    { reason: 'refusals_unknown', kind: 'db' },
+  ]);
+  // One refusal that was seen is enough, whatever else was not.
+  const refused = [...quiet, db(43, 95, null), db(44, 100, 1)];
+  assert.deepEqual(rules(refused), ['R1']);
+  // Below the limit, no refusal could make it pressure.
+  const low = [...quiet, db(43, 95, null), db(44, 41, null)];
+  assert.equal(judge('R1', 'orders', low), 'clear');
 });
 
 test('AT14 gateway errors need 100 requests, 10 failures and 5 percent', () => {

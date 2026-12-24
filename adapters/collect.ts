@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { CLUSTER, NAME } from '../src/sources/sources.js';
 import { Collector, findDisks, readToken, remembered } from './collector.js';
+import { Databases, parseDatabases } from './databases.js';
 import { Docker } from './docker.js';
 import { Kubernetes } from './kubernetes.js';
 import { repeat } from './repeat.js';
@@ -14,6 +15,7 @@ const ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
 const {
   PLATFORM: name = 'docker',
   RASADIX_URL: url = '',
+  RASADIX_TOKEN: token = '',
   MONITORED_ENV: env = '',
   DOCKER_URL: docker = 'http://gate:2375',
   STATE_DIR: folder = '/state',
@@ -21,6 +23,7 @@ const {
   DOMAINS: domains = '',
   DOMAINS_SKIP: skip = '',
   LOG_CODES: logs = 'off',
+  DATABASES: databases = '',
 } = process.env;
 
 function apiAddress() {
@@ -56,13 +59,17 @@ try {
     }
   }
   const manual = parseDomains(domains);
+  const banks = parseDatabases(databases);
   const sender = new Sender(
     { url, state: `${folder}/collector.json`, inputs: [] },
-    readToken(`${folder}/token`),
+    token || readToken(`${folder}/token`),
   );
   const report = (name: string, problem: string) =>
     sender.report(name, problem);
-  const { docker: runs, cluster, routes } = remembered(sender);
+  const memory = remembered(sender);
+  const { docker: runs, cluster, routes } = memory;
+  memory.databases ??= {};
+  const usage = new Databases(banks, memory.databases);
   const inCluster = name === 'kubernetes';
   const host = inCluster ? CLUSTER : 'host';
   const watched = inCluster
@@ -83,6 +90,8 @@ try {
     { env, host, disks: inCluster ? {} : findDisks(folder, '/disks') },
     {
       read: () => platform.read(),
+      databases: banks.map(({ service }) => service),
+      database: (service) => usage.read(service),
       ...(watched && { storage: () => watched.storage() }),
       ...(logs === 'on' && {
         log: (path, from, to) => platform.log(path, from, to),

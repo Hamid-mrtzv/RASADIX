@@ -1,0 +1,81 @@
+# Only the gate and the collector, for a Docker host whose RASADIX runs elsewhere. See
+# "Watch more servers" in the README. The compose.yaml of the whole of RASADIX uses them too.
+name: rasadix-collector
+
+services:
+  # Only the gate sees the socket, and it passes on a few read-only questions.
+  gate:
+    image: haproxy:3.4.10-alpine
+    # The socket belongs to root. Without capabilities, root can only use its own files.
+    user: root
+    environment:
+      # Opens the logs, for the collector to count known errors in.
+      LOG_CODES: ${LOG_CODES:-off}
+    volumes:
+      - ../gate.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    networks:
+      gate: { aliases: [rasadix-gate] }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:2375/containers/json?limit=1",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+
+  collector:
+    build: { context: ../.., target: app }
+    init: true
+    command: ["node", "dist/adapters/collect.js"]
+    environment:
+      RASADIX_URL: ${RASADIX_URL:-}
+      RASADIX_TOKEN: ${RASADIX_TOKEN:-}
+      DOCKER_URL: http://rasadix-gate:2375
+      MONITORED_ENV: ${MONITORED_ENV:-production}
+      TRAEFIK_URL: ${TRAEFIK_URL:-}
+      DOMAINS: ${DOMAINS:-}
+      DOMAINS_SKIP: ${DOMAINS_SKIP:-}
+      LOG_CODES: ${LOG_CODES:-off}
+      DATABASES: ${DATABASES:-}
+    volumes: ["collector-state:/state"]
+    # Only the collector joins the networks of others. It listens on nothing there.
+    networks: [gate, public, proxy, databases]
+    depends_on:
+      gate: { condition: service_started }
+    healthcheck:
+      # It writes this file for every minute it could sample.
+      test: ["CMD-SHELL", 'test -n "$$(find /state/collector.json -mmin -3)"']
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+
+networks:
+  public: {}
+  gate: { internal: true }
+  # Empty ones, unless .env names the network of an existing proxy or database.
+  proxy:
+    name: ${PROXY_NETWORK:-rasadix-collector_proxy}
+    external: ${PROXY_EXTERNAL:-false}
+  databases:
+    name: ${DATABASE_NETWORK:-rasadix-collector_databases}
+    external: ${DATABASE_EXTERNAL:-false}
+
+volumes:
+  collector-state: {}

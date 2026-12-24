@@ -27,11 +27,12 @@ async function report(
   at: string[],
   data: object,
   source = 'collector',
+  env = 'prod',
 ) {
   const events = at.map(
     (it) =>
       ({
-        ...{ v: 1, id: `o-${next++}`, kind, service, env: 'prod', at: it },
+        ...{ v: 1, id: `o-${next++}`, kind, service, env, at: it },
         data,
       }) as Event,
   );
@@ -313,4 +314,49 @@ test('AT74 AT75 each disk has its estimate, and Docker its share', async () => {
   ]);
   const { disks: old } = await overview(db, time('13:00:30'));
   assert.deepEqual(old.storage, []);
+});
+
+test('AT80 a database is shown with its connections, and nothing old', async () => {
+  const use = (at: string, used: number, rejected: number | null = null) =>
+    report('db', 'pg', [`2026-12-01T10:${at}:00Z`], {
+      ...{ used, capacity: 97, rejected },
+    });
+  await use('43', 41);
+  await use('44', 42);
+  const { databases } = await overview(db, time('10:45:30'));
+  assert.deepEqual(databases, [
+    {
+      ...{ env: 'prod', service: 'pg', at: time('10:44:00') },
+      ...{ used: 42, capacity: 97, rejected: null },
+    },
+  ]);
+  assert.deepEqual((await overview(db, time('10:55:30'))).databases, []);
+});
+
+test('AT81 services of one name on two servers stay apart', async () => {
+  const at = minutes('10:40', 5);
+  await state('web', at, UP);
+  await report('disk', 'host', at, { mount: 'docker', freePct: 50 });
+  const other = (kind: string, service: string, data: object) =>
+    report(kind, service, at, data, 'second', 'prod-2');
+  const down = { desired: 1, running: 0, ready: 0 };
+  await other('state', 'web', { ...down, reason: 'none', app: 'other' });
+  await other('disk', 'host', { mount: 'docker', freePct: 4 });
+  const { services, disks } = await overview(db, time('10:45:30'));
+  assert.deepEqual(
+    services
+      .filter(({ service }) => service === 'web')
+      .map(({ env, state }) => [env, state]),
+    [
+      ['prod-2', 'broken'],
+      ['prod', 'healthy'],
+    ],
+  );
+  assert.deepEqual(
+    disks.mounts.map(({ env, freePct }) => [env, freePct]),
+    [
+      ['prod', 50],
+      ['prod-2', 4],
+    ],
+  );
 });

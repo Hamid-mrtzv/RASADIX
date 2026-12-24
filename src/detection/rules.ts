@@ -55,6 +55,7 @@ export interface Gap {
     | 'overlapping_deploys'
     | 'low_baseline_traffic'
     | 'not_checked'
+    | 'refusals_unknown'
     | 'no_certificate'
     | 'no_backup_report';
   kind: Kind;
@@ -145,21 +146,25 @@ export function currentTraffic(input: View) {
   return gaps.length ? null : traffic(samples);
 }
 
+const ratio = ({ data }: Of<'db'>) => data.used / data.capacity;
+
+/** Two minutes in a row near capacity, with the refusals somebody counted. */
+function fullPairs(input: View) {
+  const { samples } = currentSamples(input, 'db');
+  return samples.slice(1).flatMap((second, index) => {
+    const first = samples[index];
+    if (!first || time(second) - time(first) !== MINUTE) return [];
+    const pair = [first, second];
+    return Math.min(...pair.map(ratio)) >= input.limits.usedPct / 100
+      ? [{ pair, refused: sum(pair, ({ data }) => data.rejected ?? 0) }]
+      : [];
+  });
+}
+
 /** R1: connections near capacity twice in a row, and at least one refused. */
 export function connectionPressure(input: View): Signal[] {
   const { usedPct, rejected } = input.limits;
-  const { samples } = currentSamples(input, 'db');
-  const ratio = ({ data }: Of<'db'>) => data.used / data.capacity;
-  const pairs = samples.slice(1).flatMap((second, index) => {
-    const first = samples[index];
-    if (!first || time(second) - time(first) !== MINUTE) return [];
-    const refused = first.data.rejected + second.data.rejected;
-    return Math.min(ratio(first), ratio(second)) >= usedPct / 100 &&
-      refused >= rejected
-      ? [{ pair: [first, second], refused }]
-      : [];
-  });
-  const latest = pairs.at(-1);
+  const latest = fullPairs(input).findLast((it) => it.refused >= rejected);
   if (!latest) return [];
   return [
     {
@@ -683,7 +688,14 @@ function causeOf(routes: Of<'route'>[], states: Of<'state'>[]) {
 
 /** For each rule, what is absent before "no signal" may be read as "clear". */
 export const GAPS = {
-  R1: (input: View) => currentSamples(input, 'db').gaps,
+  R1: (input: View): Gap[] => [
+    ...currentSamples(input, 'db').gaps,
+    ...(fullPairs(input).some(({ pair }) =>
+      pair.some(({ data }) => data.rejected === null),
+    )
+      ? [{ reason: 'refusals_unknown', kind: 'db' } as const]
+      : []),
+  ],
   R2: (input: View) => currentSamples(input, 'proxy').gaps,
   // Exits arrive only when something stops, so silence may be a dead source.
   R3: (input: View, workload: string): Gap[] => {

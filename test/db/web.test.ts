@@ -861,7 +861,10 @@ test('AT51 a discovering source is judged by all it reports', async () => {
     data: {
       id: 'collector',
       tokenHash: 'collector',
-      scopes: { env: 'stage', services: ['*'], kinds: ['state', 'disk'] },
+      // Counting connections is optional, so nobody waits for it.
+      scopes: {
+        ...{ env: 'stage', services: ['*'], kinds: ['state', 'disk', 'db'] },
+      },
     },
   });
   const report = (kind: string, service: string) =>
@@ -1501,8 +1504,13 @@ test('AT74 AT76 AT77 the status page shows disks, backups and certificates', asy
       status: 'success',
       dueHours: 26,
     }),
+    say('db', '10:44:00', { used: 41, capacity: 97, rejected: null }, 'pg'),
   ]);
   const { text } = await viewer.get('/status');
+  // Servers have a "host" each, so every row says which one it is about.
+  for (const row of text.matchAll(/<(tr|section)[^>]* data-.*?<\/\1>/gs)) {
+    assert.match(row[0], /<bdi>stage<\/bdi>/);
+  }
   for (const part of [
     'data-service="web" data-state="healthy"',
     'data-disk="docker" data-full="unknown"',
@@ -1512,6 +1520,9 @@ test('AT74 AT76 AT77 the status page shows disks, backups and certificates', asy
     'لاگ کانتینرها در هیچ‌کدام نیست',
     'data-backup="pg" data-state="succeeded"',
     'data-cert="valid"',
+    'data-database="pg"',
+    '۴۱ از ۹۷',
+    'معلوم نیست',
   ]) {
     assert.ok(text.includes(part), part);
   }

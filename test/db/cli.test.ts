@@ -71,7 +71,7 @@ test('AT54 enroll keeps a working token and replaces a lost one', async () => {
   assert.deepEqual((await findSource(db, first))?.scope, {
     env: 'stage',
     services: ['*'],
-    kinds: ['state', 'exit', 'disk', 'route', 'storage', 'backup', 'log'],
+    kinds: ['state', 'exit', 'disk', 'route', 'storage', 'backup', 'log', 'db'],
   });
   // The scope of a collector from before domains were checked.
   await db.source.update({
@@ -99,6 +99,39 @@ test('AT54 enroll keeps a working token and replaces a lost one', async () => {
   cli('disable', 'cli-e');
   assert.equal(enroll('prod').status, 1);
   assert.equal(await findSource(db, token()), null);
+});
+
+test('AT81 two collectors never share an environment', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rasadix-enroll-'));
+  after(() => rmSync(dir, { recursive: true }));
+  const enroll = (id: string, env: string) =>
+    cli('enroll', id, '--env', env, '--token-file', join(dir, id));
+  const all = ['--service', '*', '--kind', 'state'];
+  assert.equal(enroll('web-1', 'live-1').status, 0);
+
+  const second = cli('add', 'web-2', '--env', 'live-1', ...all);
+  assert.equal(second.status, 1);
+  assert.match(second.stderr, /web-1 already watches live-1/);
+  assert.equal(enroll('web-3', 'live-1').status, 1);
+  assert.equal(cli('add', 'web-2', '--env', 'live-2', ...all).status, 0);
+  assert.equal(enroll('web-1', 'live-2').status, 1);
+
+  // It stays possible to report one service, and to start again after a restart.
+  const one = ['--service', 'orders', '--kind', 'deploy'];
+  assert.equal(cli('add', 'ci', '--env', 'live-1', ...one).status, 0);
+  assert.equal(enroll('web-1', 'live-1').status, 0);
+  cli('disable', 'web-1');
+  assert.equal(enroll('web-4', 'live-1').status, 0);
+
+  // An older version let two share one. Both go on, and the log says it.
+  assert.doesNotMatch(enroll('web-4', 'live-1').stderr, /mixed/);
+  await db.source.update({
+    where: { id: 'web-1' },
+    data: { disabledAt: null },
+  });
+  const both = enroll('web-4', 'live-1');
+  assert.equal(both.status, 0);
+  assert.match(both.stderr, /web-1 watches live-1 too/);
 });
 
 test('AT54 enroll does not widen a source that names its services', async () => {

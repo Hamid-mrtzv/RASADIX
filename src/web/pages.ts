@@ -96,6 +96,8 @@ const UNKNOWN: Record<string, string> = {
   desired_unknown: 'معلوم نیست باید در حال اجرا باشد یا نه',
   not_ready_yet: 'در سه دقیقهٔ اخیر همیشه آماده نبوده است',
   domain_missing: 'نتیجهٔ بررسی یکی از دامنه‌های آن کامل نیست',
+  refusals_unknown:
+    'اتصال‌های بانک نزدیک سقف است و معلوم نیست اتصالی رد شده باشد',
   domain_failing: 'یکی از دامنه‌های آن در سه دقیقهٔ اخیر همیشه پاسخ نداده است',
 };
 const REJECTIONS: Record<string, string> = {
@@ -403,13 +405,13 @@ const disks = ({ mounts, storage }: Disks) => html`${
   html`<div class="scroll"><table>
 <thead><tr><th scope="col">پارتیشن</th><th scope="col">فضای آزاد</th><th scope="col">چه وقت پر می‌شود؟</th><th scope="col">آخرین نمونه</th></tr></thead>
 <tbody>${mounts.map(
-    ({ service: name, mount, freePct, at, full: when }) =>
-      html`<tr data-disk="${mount}" data-full="${when.state}"><th scope="row"><bdi>${mount}</bdi> <span class="muted"><bdi>${name}</bdi></span></th><td>${number(freePct)}٪</td><td>${full(when)}</td><td>${time(at)}</td></tr>`,
+    ({ env, service: name, mount, freePct, at, full: when }) =>
+      html`<tr data-disk="${mount}" data-full="${when.state}"><th scope="row"><bdi>${mount}</bdi> <span class="muted"><bdi>${name}</bdi> <bdi>${env}</bdi></span></th><td>${number(freePct)}٪</td><td>${full(when)}</td><td>${time(at)}</td></tr>`,
   )}</tbody></table></div>`
 }
 ${storage.map(
   (it) => html`<section class="card" data-storage="${it.service}">
-<h3>سهم Docker از دیسک <bdi>${it.service}</bdi></h3>
+<h3>سهم Docker از دیسک <bdi>${it.service}</bdi> <span class="muted"><bdi>${it.env}</bdi></span></h3>
 <dl class="facts">${(Object.keys(STORAGE) as (keyof Storage)[]).map((part) => fact(STORAGE[part], size(it[part])))}${fact('زمان اندازه‌گیری', time(it.at))}</dl>
 <p class="muted">این عددها را خود Docker می‌دهد. لاگ کانتینرها در هیچ‌کدام نیست و جدا دیسک می‌گیرد.</p></section>`,
 )}`;
@@ -423,6 +425,7 @@ export function statusPage(
     disks: space,
     certificates,
     backups,
+    databases,
   }: Overview,
   viewer: Viewer,
 ): string {
@@ -458,17 +461,26 @@ ${
 <thead><tr><th scope="col">بکاپ</th><th scope="col">وضعیت</th><th scope="col">آخرین موفق</th><th scope="col">آخرین ناموفق</th><th scope="col">موعد موفق بعدی</th></tr></thead>
 <tbody>${backups.map(
         (it) =>
-          html`<tr data-backup="${it.backup}" data-state="${it.state}"><th scope="row"><bdi>${it.backup}</bdi> <span class="muted"><bdi>${it.service}</bdi></span></th><td>${tag(it.state, BACKUP_STATES)}</td><td>${it.lastSuccessAt ? time(it.lastSuccessAt) : 'گزارش نشده'}</td><td>${it.lastFailureAt ? time(it.lastFailureAt) : 'گزارش نشده'}</td><td>${time(it.dueAt)}</td></tr>`,
+          html`<tr data-backup="${it.backup}" data-state="${it.state}"><th scope="row"><bdi>${it.backup}</bdi> <span class="muted"><bdi>${it.service}</bdi> <bdi>${it.env}</bdi></span></th><td>${tag(it.state, BACKUP_STATES)}</td><td>${it.lastSuccessAt ? time(it.lastSuccessAt) : 'گزارش نشده'}</td><td>${it.lastFailureAt ? time(it.lastFailureAt) : 'گزارش نشده'}</td><td>${time(it.dueAt)}</td></tr>`,
       )}</tbody></table></div>`
     : html`<p class="card">هیچ بکاپی خبر خود را نفرستاده است. این یعنی معلوم نیست بکاپی گرفته می‌شود یا نه.</p>`
+}
+${
+  databases.length > 0 &&
+  html`<h2>اتصال‌های بانک</h2><div class="scroll"><table>
+<thead><tr><th scope="col">بانک</th><th scope="col">اتصال باز</th><th scope="col">اتصال ردشده در آن دقیقه</th><th scope="col">آخرین نمونه</th></tr></thead>
+<tbody>${databases.map(
+    ({ env, service: name, used, capacity, rejected, at }) =>
+      html`<tr data-database="${name}"><th scope="row"><bdi>${name}</bdi> <span class="muted"><bdi>${env}</bdi></span></th><td>${number(used)} از ${number(capacity)}</td><td>${rejected === null ? 'معلوم نیست' : number(rejected)}</td><td>${time(at)}</td></tr>`,
+  )}</tbody></table></div>`
 }
 ${
   certificates.length > 0 &&
   html`<h2>گواهی دامنه‌ها</h2><div class="scroll"><table>
 <thead><tr><th scope="col">دامنه</th><th scope="col">گواهی</th><th scope="col">پایان اعتبار</th></tr></thead>
 <tbody>${certificates.map(
-    ({ route, cert, until }) =>
-      html`<tr data-cert="${cert}"><th scope="row"><bdi>${route}</bdi></th><td>${VALUES[String(cert)]}</td><td>${until ? time(until) : 'نامعلوم'}</td></tr>`,
+    ({ env, route, cert, until }) =>
+      html`<tr data-cert="${cert}"><th scope="row"><bdi>${route}</bdi> <span class="muted"><bdi>${env}</bdi></span></th><td>${VALUES[String(cert)]}</td><td>${until ? time(until) : 'نامعلوم'}</td></tr>`,
   )}</tbody></table></div>`
 }
 <h2>چه چیزی بررسی می‌شود؟</h2>
@@ -479,6 +491,7 @@ ${
 <li>از هر دامنهٔ شناخته‌شده هر دقیقه یک بار صفحهٔ اول خواسته می‌شود، آن هم از روی همین سرور. دامنه‌ای که جمع‌کننده نمی‌شناسد بررسی نمی‌شود، و کنار سرویسش هم چیزی دربارهٔ آن نوشته نمی‌شود.</li>
 <li>گواهی هر دامنهٔ رمزنگاری‌شده همان‌جا دیده می‌شود. از چهارده روز مانده به انقضا هشدار داده می‌شود و برای گواهی‌های کوتاه‌عمر دیرتر. اگر رخدادش را ببندید، برای همان گواهی رخداد تازه‌ای باز نمی‌شود. این هشدار و هشدار بکاپ، سرویس را خراب نشان نمی‌دهند.</li>
 <li>فقط بکاپی شناخته می‌شود که دست‌کم یک بار خبر داده باشد. سالم بودن فایل آن بررسی نمی‌شود.</li>
+<li>اگر بانکی به جمع‌کننده معرفی شده باشد، تعداد اتصال‌های آن هر دقیقه شمرده می‌شود. PostgreSQL نمی‌گوید چند اتصال را رد کرده است. فقط وقتی اتصال خود جمع‌کننده رد شود، یک مورد ثبت می‌شود.</li>
 <li>زمان پر شدن دیسک فقط با دست‌کم شش ساعت دادهٔ پیوسته و روند ثابت گفته می‌شود.</li>
 <li>درستی محتوای پاسخ بررسی نمی‌شود. پاسخ ۴۰۴ یا ۵۰۰ خود برنامه، خرابی دامنه حساب نمی‌شود.</li>
 </ul>`,

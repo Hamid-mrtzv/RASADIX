@@ -13,7 +13,7 @@ export interface Scope {
 /** What a source of every service may send. These hold no traffic and no deploys. */
 export const DISCOVERED = [
   ...['state', 'exit', 'disk', 'route'],
-  ...['storage', 'backup', 'log'],
+  ...['storage', 'backup', 'log', 'db'],
 ];
 /** What a collector in Kubernetes files the domains of nobody under. */
 export const CLUSTER = 'cluster';
@@ -51,11 +51,31 @@ export async function addSource(
   if (await db.source.findUnique({ where: { id } })) {
     throw new Error(`Source ${id} already exists`);
   }
+  if (everything) await unwatched(db, id, env);
   const token = newToken();
   await db.source.create({
     data: { id, tokenHash: hashToken(token), scopes: { env, services, kinds } },
   });
   return token;
+}
+
+/**
+ * Two servers may both have a service called "web". Only the environment tells them
+ * apart, so each collector needs one of its own.
+ */
+async function unwatched(db: PrismaClient, id: string, env: string) {
+  const other = await neighbour(db, id, env);
+  if (other) {
+    throw new Error(
+      `${other.id} already watches ${env}. Give this server another MONITORED_ENV, or disable ${other.id}`,
+    );
+  }
+}
+
+/** Another active collector of the same environment. Older versions allowed one. */
+export async function neighbour(db: PrismaClient, id: string, env: string) {
+  const known = await collectors(db, new Date());
+  return known.find((it) => it.env === env && it.id !== id);
 }
 
 /** Replaces the token of an active source. The old one stops working at once. */
@@ -102,6 +122,7 @@ export async function enroll(
   const complete = DISCOVERED.every((kind) => known.kinds.includes(kind));
   if (known.env !== env || !complete) {
     if (!NAME.test(env)) throw new Error('The environment is not a valid name');
+    if (known.env !== env) await unwatched(db, id, env);
     await db.source.update({ where: { id }, data: { scopes: { ...scope } } });
   }
   return source.tokenHash === hashToken(token) ? token : rotateToken(db, id);
@@ -126,6 +147,13 @@ export const allows = (scope: Scope, event: Event) =>
   scope.env === event.env &&
   covers(scope, event.service) &&
   scope.kinds.includes(event.kind);
+
+/**
+ * The kinds a source should be sending. A collector may count the connections of a
+ * database, but most never do, so their absence says nothing about it.
+ */
+export const expected = ({ services = [], kinds = [] }: Partial<Scope>) =>
+  discovers({ services }) ? kinds.filter((kind) => kind !== 'db') : kinds;
 
 /** The active sources that discover services, and whether they still report. */
 export async function collectors(db: PrismaClient, now: Date) {
@@ -152,7 +180,7 @@ export async function sourcesOf(
     const scope = scopes as unknown as Partial<Scope>;
     return scope.env === env &&
       covers({ services: scope.services ?? [] }, service)
-      ? [{ id, kinds: scope.kinds ?? [], disabled: disabledAt !== null }]
+      ? [{ id, kinds: expected(scope), disabled: disabledAt !== null }]
       : [];
   });
 }

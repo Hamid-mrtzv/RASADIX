@@ -143,6 +143,7 @@ export async function overview(db: PrismaClient, now: Date) {
   return {
     ...{ at: now, windowEnd, collectors: sources, services, unwatched, disks },
     certificates: certificatesOf(recent.map(toEvent)),
+    databases: databasesOf(recent.map(toEvent)),
     backups: [...backups.values()]
       .flatMap((rows) =>
         backupsOf(view(rows.map(toEvent), windowEnd, THRESHOLDS)).map(
@@ -171,6 +172,20 @@ function certificatesOf(events: Event[]) {
       ...{ env, service, at, route, cert, until: certTo },
     }))
     .sort((a, b) => ((a.until ?? '') < (b.until ?? '') ? -1 : 1));
+}
+
+/** The last connection counts of each database. */
+function databasesOf(events: Event[]) {
+  const last = new Map(
+    events.flatMap((event) =>
+      event.kind === 'db' ? [[keyOf(event), event] as const] : [],
+    ),
+  );
+  return [...last]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([, { env, service, at, data }]) => ({
+      ...{ env, service, at: new Date(at), ...data },
+    }));
 }
 
 export type Overview = Awaited<ReturnType<typeof overview>>;

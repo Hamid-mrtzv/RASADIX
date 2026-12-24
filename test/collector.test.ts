@@ -390,3 +390,33 @@ test('AT77 news about a backup is sent at once, with its own time', async () => 
     ['shop-dump', '2026-12-01T10:44:20Z'],
   );
 });
+
+test('AT80 reports the connections of a database beside its service', async () => {
+  const asked: string[] = [];
+  const collector = start({}, undefined, {
+    databases: ['orders-db', 'managed'],
+    database: async (name) => {
+      asked.push(name);
+      if (name === 'managed') throw new Error('no answer');
+      return { used: 41, capacity: 97, rejected: null };
+    },
+  });
+  await collector.run();
+  await idle();
+  await collector.run();
+  assert.deepEqual(asked, ['orders-db', 'managed']);
+  assert.ok(received.every((event) => isEvent(event)));
+  assert.deepEqual(
+    received
+      .filter(({ kind }) => kind === 'db')
+      .map(({ service, at, data }) => [service, at, data]),
+    [
+      [
+        'orders-db',
+        '2026-12-01T10:44:00Z',
+        { used: 41, capacity: 97, rejected: null },
+      ],
+    ],
+  );
+  assert.deepEqual(logs, ['database managed: no answer']);
+});
