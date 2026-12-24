@@ -373,6 +373,7 @@ test('AT19 the list shows severity, first and last evidence and repeats', async 
     openedAt: '2026-12-01T10:45:00.000Z',
     firstEvidenceAt: '2026-12-01T10:30:00.000Z',
     lastEvidenceAt: '2026-12-01T10:44:00.000Z',
+    rules: ['R1', 'R5'],
     windows: 1,
     staleSource: false,
   });
@@ -1682,4 +1683,67 @@ test('AT96 the script and the fonts come from here, and only from here', async (
   // The page data holds what the page shows, not what the session is.
   assert.ok(!text.includes(viewer.cookie.split('=')[1] ?? '-'));
   assert.doesNotMatch(text, /password|tokenHash/i);
+});
+
+const pageData = (text: string) =>
+  JSON.parse(
+    /<script[^>]*id="data"[^>]*>(.*?)<\/script>/s.exec(text)?.[1] ?? 'null',
+  );
+
+test('AT97 a chart shows the worst of what was measured, and a gap where nothing was', async () => {
+  const { id } = await replay('C01', 'chart-db');
+  const { trends } = pageData(
+    (await viewer.get(`/incidents/${id}`)).text,
+  ).props;
+  assert.deepEqual(
+    trends.map(({ kind, limit }: { kind: string; limit: number }) => [
+      kind,
+      limit,
+    ]),
+    [
+      ['db', 90],
+      ['proxy', null],
+    ],
+  );
+  const [{ points, to }] = trends;
+  assert.equal(
+    Math.max(...points.map((it: { value: number }) => it.value)),
+    96,
+  );
+
+  const start = Date.parse(to) - 60 * 60_000;
+  const sample = (minute: number, used: number) => ({
+    ...{ v: 1, id: `chart-${minute}`, kind: 'db', service: 'chart-db' },
+    ...{ env: 'stage', at: new Date(start + minute * 60_000).toISOString() },
+    data: { used, capacity: 200, rejected: null },
+  });
+  await storeEvents(db, [
+    sample(0, 20),
+    sample(1, 30),
+    sample(9, 0),
+  ] as Event[]);
+  const after = pageData((await viewer.get(`/incidents/${id}`)).text).props;
+  assert.deepEqual(
+    after.trends[0].points
+      .slice(0, 4)
+      .map(({ value }: { value: number | null }) => value),
+    [10, 15, null, 0],
+  );
+});
+
+test('AT98 the days start with the first incident, never with a zero before it', async () => {
+  const { props } = pageData((await viewer.get('/?service=nobody')).text);
+  assert.deepEqual(props.days, []);
+  for (const date of ['2026-11-26', '2026-11-29', '2026-11-29']) {
+    // Still the evening before in UTC, and already that day in Tehran.
+    const evening = new Date(Date.parse(date) - 3 * 3_600_000);
+    await addIncident('chart-days', evening);
+  }
+  const { days } = pageData(
+    (await viewer.get('/?service=chart-days')).text,
+  ).props;
+  assert.deepEqual(
+    days.map(({ count }: { count: number }) => count),
+    [1, 0, 0, 2, 0, 0],
+  );
 });

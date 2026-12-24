@@ -127,45 +127,44 @@ export const en: Words = {
     allServices: 'All services',
     show: 'Show',
     severity: 'Severity',
-    first: 'First evidence',
+    problem: 'Problem',
     last: 'Last evidence',
-    windows: 'Seen',
     staleSource: 'Stale source',
     corrected: 'Corrected',
     noMatch: (all) => <>No incident matches this filter. {all('Show all')}</>,
     none: (sources) => (
       <>
-        No incidents are on record. That does not mean the services are healthy;
-        also check that {sources('data arrives from the sources')}.
+        No incidents are on record. That does not mean all is healthy; also
+        check the {sources('sources')}.
       </>
     ),
     older: 'Older',
   },
   incident: {
     title: (service) => `Incident: ${service}`,
-    summary: 'Summary',
-    worst: 'Highest severity',
-    version: 'Version',
     opened: 'Opened',
     lastRelease: 'Last release',
-    lastSample: 'Last sample received',
-    evaluated: 'Evaluated until',
+    lastSample: 'Last sample',
     closedAt: 'Closed',
     closeReason: 'Reason for closing',
     suggestsClosing:
-      'The problems of this incident were not seen in the last three windows. If they are solved, you can close it.',
+      'Not seen in the last three windows. If it is solved, close the incident.',
     seen: 'What was seen',
     corrected:
       'Late data corrected the findings of this incident, and none of them holds any more.',
-    windows: (verdict, windows) =>
-      `${verdict}, ${many(windows, 'window')}, the last one until `,
+    windows: (windows, last) => (
+      <>
+        {`Seen ${many(windows, 'time')}, last `}
+        {last}
+      </>
+    ),
     value: 'Value',
     observed: 'Observed',
     limit: 'Threshold',
-    next: 'Next check',
-    commands: 'Commands for this check',
+    next: 'Next step',
+    commands: 'Commands',
     commandsNote:
-      'These commands only read. RASADIX does not run them; run them on the server yourself. If you gave a container a name of your own, put that name in the command.',
+      'They only read. RASADIX does not run them; run them on the server yourself. If your container has another name, use that one.',
     copy: 'Copy command',
     copied: 'Copied',
     evidence: (amount) =>
@@ -177,29 +176,29 @@ export const en: Words = {
     seconds: (amount) => many(amount, 'second'),
     data: 'Data',
     disk: 'Disk',
-    unknown: 'What is not known',
     history: 'History',
     historyCut: (amount) => `Only the last ${count(amount)} are shown.`,
-    time: 'Time',
-    actor: 'Who',
-    system: 'System',
-    action: 'Action',
-    detail: 'Detail',
     superseded: (amount) =>
       `${many(amount, 'earlier result')} set aside after late data`,
   },
+  trends: {
+    gap: 'Gap: nothing was measured.',
+    kinds: {
+      db: 'Connections in use',
+      disk: 'Free disk space',
+      proxy: 'Requests that failed',
+    },
+    needsScript: 'The chart needs JavaScript.',
+    days: 'Incidents on record, by day',
+    opened: 'Opened',
+  },
   changes: {
     title: 'What changed?',
-    note: (from, to) => (
-      <>
-        From {from} to {to}. Closeness in time does not show that any of these
-        was the cause.
-      </>
-    ),
-    cut: (amount) => `Only the first ${count(amount)} are shown.`,
+    note: 'Closeness in time does not make any of these the cause. ',
+    cut: (amount) => `Only the first ${count(amount)} are shown. `,
     nothingKnown:
       'The version and replica count of this service are not known for this period. Samples are kept for a few days only.',
-    nothing: 'Nothing was found. ',
+    nothing: (from) => <>Nothing found since {from}. </>,
     versionFrom: (from) => <>The version is known from {from}. </>,
     countFrom: (from) => (
       <>The number of replicas needed is known from {from}. </>
@@ -243,15 +242,13 @@ export const en: Words = {
   },
   logs: {
     title: 'Known errors in the log',
-    note: 'Only the code and the count of an error left the server, not the text of the log. They are context and do not prove a cause.',
-    line: (label, amount, from, to) => (
+    note: 'Only a code and a count leave the server, not the text of the log. They do not prove a cause.',
+    line: (label, amount) => `${label}: ${many(amount, 'time')}`,
+    span: (from, to) => (
       <>
-        {`${label}: ${many(amount, 'time')}, from `}
         {from} to {to}
       </>
     ),
-    limits:
-      'Only a few known errors are counted, in the last five hundred lines of each minute in which the service had a problem.',
     codes: {
       connection_refused: 'Connection refused',
       too_many_connections: 'More connections than capacity',
@@ -269,14 +266,12 @@ export const en: Words = {
     title: 'Suggested order of checks',
     note: (model) => (
       <>
-        Model {model} suggested this order. The findings, the numbers and the
-        text of the checks do not come from the model.
+        Only the order comes from model {model}, not the findings or the
+        numbers.
       </>
     ),
-    none: (reason) =>
-      `The model suggested no order: ${reason}. The report above is complete and does not need the model.`,
-    waiting:
-      'The model has not suggested an order yet. The report above is complete and does not need the model.',
+    none: (reason) => `The model suggested no order: ${reason}.`,
+    waiting: 'The model has not suggested an order yet.',
     fallbacks: {
       stale: 'the result changed in the meantime',
       closed: 'the incident was closed before the model answered',
@@ -297,7 +292,6 @@ export const en: Words = {
   },
   act: {
     acknowledge: 'Acknowledge',
-    acknowledgeNote: 'Shows the team that somebody is looking into it.',
     close: 'Close incident',
     closeReason: 'Reason for closing',
     feedback: 'Feedback',
@@ -309,28 +303,24 @@ export const en: Words = {
     send: 'Send feedback',
   },
   disks: {
-    mount: 'Partition',
-    free: 'Free space',
-    when: 'When will it be full?',
-    last: 'Last sample',
-    filling: (at) => <>At this rate, around {at}</>,
-    far: 'At this rate, in more than thirty days',
+    free: 'free',
+    filling: (at) => <>At this rate, full around {at}</>,
+    far: 'At this rate, not full within thirty days',
     full: 'It is full',
-    steady: 'No clear movement towards full in the last hours',
+    steady: 'Not filling up',
     noEstimate: {
-      old: 'Not known; no recent sample has arrived',
-      short: 'Not known; there are not yet six hours of unbroken data',
-      unstable: 'Not known; there is no steady trend',
+      old: 'Time to full not known; no recent sample has arrived',
+      short: 'Time to full not known; less than six hours of unbroken data',
+      unstable: 'Time to full not known; no steady trend',
     },
-    storage: (service) => <>What Docker takes of disk {service}</>,
+    storage: 'Docker usage',
     parts: {
       images: 'All images',
       containers: 'Writable container layers',
       volumes: 'Volumes',
       buildCache: 'Build cache',
     },
-    measured: 'Measured at',
-    note: 'Docker itself reports these numbers. Container logs are in none of them and take disk space of their own.',
+    note: 'Container logs are in none of these.',
     gigabytes: (amount) => `${count(amount)} GB`,
     megabytes: (amount) => `${count(amount)} MB`,
   },
@@ -357,13 +347,13 @@ export const en: Words = {
     silent: (collector, since) =>
       since ? (
         <>
-          Collector {collector} has been silent since {since}. Until it is back,
-          the state of its services is not known.
+          Collector {collector} has been silent since {since}; the state of its
+          services is not known.
         </>
       ) : (
         <>
-          Collector {collector} has not sent anything yet. Until it does, the
-          state of its services is not known.
+          Collector {collector} has not sent anything yet; the state of its
+          services is not known.
         </>
       ),
     checkedUntil: (at) => <>Checked until {at}</>,
@@ -383,74 +373,55 @@ export const en: Words = {
         at the {sources('sources')}.
       </>
     ),
-    unwatched:
-      'Other data arrives from these, but whether they run is not reported:',
+    unwatched: 'Whether these run is not reported:',
     disk: 'Disk',
-    noDisk:
-      'No disk data arrived in the last twelve hours, so its state is not known.',
+    noDisk: 'Not known: no disk data arrived in the last twelve hours.',
     backup: 'Backups',
-    noBackup:
-      'No backup has reported. So whether backups are made is not known.',
+    noBackup: 'Not known: no backup has reported.',
     backupStates: {
       succeeded: 'Succeeded',
       failed: 'Last run failed',
       late: 'Overdue',
     },
-    lastSuccess: 'Last success',
-    lastFailure: 'Last failure',
-    due: 'Next success due',
-    notReported: 'Not reported',
+    lastSuccess: (at) => <>Last success {at}</>,
+    noSuccess: 'No success reported',
+    due: (at) => <>next due {at}</>,
     databases: 'Database connections',
-    database: 'Database',
-    connections: 'Open connections',
-    refused: 'Refused in that minute',
-    lastSample: 'Last sample',
+    used: 'in use',
+    connections: (of) => `${of} connections`,
+    refused: (amount) => `Refused: ${amount ?? 'not known'}`,
     certificates: 'Domain certificates',
-    domain: 'Domain',
-    certificate: 'Certificate',
-    until: 'Valid until',
+    until: (at) => <>Until {at}</>,
     checked: 'What is checked?',
     rules: [
       [
         'Healthy',
-        ' means that in the last three full minutes all needed replicas were running and their health check, if there is one, did not fail. If a domain of the service is known, it answered in all three minutes.',
+        ': in the last three full minutes all needed replicas ran, no health check failed and every known domain answered.',
       ],
       [
         'Broken',
-        ' means that one of the rules has strong evidence: down, not ready, repeated stops, too little memory or disk space, database connections near capacity, gateway errors or a domain that does not answer.',
+        ': one of the rules has strong evidence. Certificate and backup warnings do not make a service broken.',
+      ],
+      ['Off on purpose', ': somebody stopped it, or its work is done.'],
+      [
+        'Domains',
+        ': the first page is requested every minute from this server. A domain the collector does not know is not checked. Neither is the content, nor a 404 or 500 from the program itself.',
       ],
       [
-        'Off on purpose',
-        ' means that somebody stopped it, or that its work is done.',
+        'Certificates',
+        ': a warning comes fourteen days before expiry, later for short-lived ones.',
       ],
       [
-        '',
-        'The first page of every known domain is requested once a minute, from this server. A domain the collector does not know is not checked, and nothing is said about it beside its service.',
+        'Backups',
+        ': known only after the first report. Whether the file is intact is not checked.',
       ],
       [
-        '',
-        'The certificate of every encrypted domain is read at the same time. A warning comes fourteen days before it expires, later for short-lived certificates. If you close that incident, no new one opens for the same certificate. This warning and the backup warning do not make a service broken.',
-      ],
-      [
-        '',
-        'A backup is known only after it has reported at least once. Whether its file is intact is not checked.',
-      ],
-      [
-        '',
-        'If the collector was told about a database, its connections are counted every minute. PostgreSQL does not say how many it refused. One is recorded only when the connection of the collector itself is refused.',
-      ],
-      [
-        '',
-        'When a disk will be full is said only with at least six hours of unbroken data and a steady trend.',
-      ],
-      [
-        '',
-        'Whether the content of an answer is right is not checked. A 404 or 500 from the program itself does not count as a broken domain.',
+        'Databases',
+        ': PostgreSQL does not say how many connections it refused; only a refusal of the collector itself is counted.',
       ],
     ],
   },
   sources: {
-    note: 'A source that should send a sample every minute and has been silent for more than three minutes is stale. Releases and exits do not show that a source is alive.',
     states: {
       fresh: 'Fresh',
       stale: 'Stale',
@@ -462,25 +433,24 @@ export const en: Words = {
     state: 'State',
     last: 'Last received',
     never: 'Never',
-    env: 'Environment',
     services: 'Services',
     discovers: 'All, found automatically',
     kinds: 'Data',
     missing: (kind) => `Missing: ${kind}`,
     silences: 'Silent collectors',
-    collector: 'Collector',
-    silentFrom: 'Last heard from before the silence',
-    silentTo: 'Until',
-    stillSilent: 'Still silent',
+    silent: (from, to) => (
+      <>
+        {from} to {to}
+      </>
+    ),
+    stillSilent: (from) => <>Silent since {from}</>,
     scans: 'Last evaluation',
     noScans: 'No service has been evaluated yet.',
     service: 'Service',
     evaluated: 'Evaluated until',
     rejected: 'Refused input',
-    rejectedNote: (since) => (
-      <>Counted from {since}, when the program last started.</>
-    ),
-    noRejected: 'No input was refused.',
+    rejectedNote: (since) => <>Counted since {since}</>,
+    noRejected: (since) => <>No input was refused since {since}.</>,
     anonymous: 'Not known',
     reason: 'Reason',
     amount: 'Count',
@@ -515,8 +485,6 @@ export const en: Words = {
       interrupted: 'Sending was interrupted',
     },
     model: 'Model',
-    modelNote:
-      'The model only suggests an order of checks. The report is complete without it.',
     modes: { off: 'Off', fake: 'Test mode, no network', claude: 'On' },
     noKey: 'Off, because its key is not set',
     today: 'Requests today',

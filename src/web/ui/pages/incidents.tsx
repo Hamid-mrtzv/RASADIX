@@ -1,8 +1,10 @@
+import { ChevronRight, ListFilter } from 'lucide-react';
 import type { IncidentList } from '../../../incidents/read.js';
-import { Badge } from '../beui/badge.js';
+import { Badge, Status } from '../beui/badge.js';
 import { Button, ButtonLink } from '../beui/button.js';
 import { Select } from '../beui/input.js';
 import { LIST, PILL, tab } from '../beui/tabs.js';
+import { DaysCard } from '../chart.js';
 import {
   type Json,
   Name,
@@ -12,6 +14,7 @@ import {
   useLanguage,
 } from '../language.js';
 import { Empty, PageTitle, Table } from '../parts.js';
+import { Problems } from '../rules.js';
 
 export const Severity = ({ of }: { of: string | null }) => {
   const { words } = useLanguage();
@@ -20,7 +23,7 @@ export const Severity = ({ of }: { of: string | null }) => {
       {say(words.severities, of)}
     </Badge>
   ) : (
-    <Badge>{words.incidents.corrected}</Badge>
+    <Status>{words.incidents.corrected}</Status>
   );
 };
 
@@ -31,15 +34,18 @@ const address = (query: Record<string, string>) => {
 
 export function Incidents({
   list: { items, next },
+  days,
   services,
   filter: { state, service },
 }: {
   list: Json<IncidentList>;
+  /** Empty when there are too few to compare. */
+  days: { at: string; count: number }[];
   /** Every service that ever had an incident. */
   services: string[];
   filter: { state: string; service: string };
 }) {
-  const { words, format } = useLanguage();
+  const { words } = useLanguage();
   const text = words.incidents;
   return (
     <>
@@ -79,32 +85,48 @@ export function Incidents({
                   <option key={name}>{name}</option>
                 ))}
               </Select>
-              <Button variant="outline">{text.show}</Button>
+              <Button variant="outline">
+                <ListFilter aria-hidden className="size-4" />
+                {text.show}
+              </Button>
             </form>
           )}
         </div>
+        {days.length > 0 && <DaysCard days={days} />}
         {items.length ? (
           <Table
             head={[
-              ...[text.service, text.severity, text.state],
-              ...[text.first, text.last, text.windows],
+              ...[text.service, text.problem, text.severity],
+              ...[text.state, text.last],
             ]}
             rows={items.map((item) => ({
               key: item.id,
               cells: [
-                <span className="inline-flex flex-wrap gap-2">
-                  <TextLink href={`/incidents/${item.id}`}>
-                    <Name of={[item.env]}>{item.service}</Name>
-                  </TextLink>
-                  {item.staleSource && (
-                    <Badge status="unknown">{text.staleSource}</Badge>
-                  )}
+                <a
+                  href={`/incidents/${item.id}`}
+                  className="group/link inline-flex items-center gap-1 underline-offset-4 hover:underline"
+                >
+                  <Name of={[item.env]}>{item.service}</Name>
+                  <ChevronRight
+                    aria-hidden
+                    className="size-4 text-muted-foreground transition-transform group-hover/link:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/link:-translate-x-0.5"
+                  />
+                </a>,
+                <span className="flex flex-col items-start gap-1 max-md:items-end">
+                  <Problems rules={item.rules} />
                 </span>,
                 <Severity of={item.severity} />,
-                say(words.states, item.state),
-                item.firstEvidenceAt && <Time at={item.firstEvidenceAt} />,
-                item.lastEvidenceAt && <Time at={item.lastEvidenceAt} />,
-                format.count(item.windows),
+                <span className="flex flex-col gap-1 max-md:items-end">
+                  {say(words.states, item.state)}
+                  {item.staleSource && (
+                    <Status status="unknown">{text.staleSource}</Status>
+                  )}
+                </span>,
+                item.lastEvidenceAt && (
+                  <span className="text-muted-foreground">
+                    <Time at={item.lastEvidenceAt} />
+                  </span>
+                ),
               ],
             }))}
           />

@@ -137,7 +137,8 @@ export class PagesController {
       service: field(query, 'service'),
     };
     const services = await stored(this.reader.services());
-    const props = { list, services, filter };
+    const days = await stored(this.reader.days(query));
+    const props = { list, days, services, filter };
     return renderPage({ page: 'incidents', props }, frameOf(request));
   }
 
@@ -145,7 +146,9 @@ export class PagesController {
   async incident(@Req() request: WebRequest, @Param('id') id: string) {
     const frame = frameOf(request);
     const incident = await stored(this.reader.detail(id, frame.language));
-    return renderPage({ page: 'incident', props: { incident } }, frame);
+    const trends = await stored(this.reader.trends(incident));
+    const props = { incident, trends };
+    return renderPage({ page: 'incident', props }, frame);
   }
 
   @Get('status')

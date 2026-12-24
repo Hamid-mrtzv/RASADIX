@@ -60,8 +60,31 @@ await storeEvents(
   db,
   [
     ...Array.from({ length: 90 }, (_, index) =>
-      event('disk', 'host', minutesAgo(451 - index * 5), {
+      event('disk', 'host', minutesAgo(446 - index * 5), {
         ...{ mount: 'docker', freePct: Math.round(4000 - index * 20) / 100 },
+      }),
+    ),
+    // What the charts show before the last minutes.
+    ...Array.from({ length: 160 }, (_, index) => {
+      const wave = Math.round(
+        9 * Math.sin(index / 9) + 5 * Math.sin(index / 3),
+      );
+      return ['orders', 'billing'].map((service) =>
+        event('db', service, minutesAgo(165 - index), {
+          ...{ used: 38 + wave + Math.round(index / 5), capacity: 100 },
+          rejected: 0,
+        }),
+      );
+    }).flat(),
+    ...Array.from({ length: 60 }, (_, index) =>
+      event('proxy', 'billing', minutesAgo(65 - index), {
+        ...{ total: 240, errors: index % 7, upstream5xx: index % 7 },
+        gatewayNoOrigin: 0,
+      }),
+    ),
+    ...Array.from({ length: 100 }, (_, index) =>
+      event('disk', 'billing', minutesAgo(506 - index * 5), {
+        ...{ mount: 'main', freePct: Math.round(160 - index / 2) / 10 },
       }),
     ),
     event('storage', 'host', minutesAgo(20), {
@@ -90,12 +113,33 @@ await storeEvents(
   ],
   { source: 'collector-demo' },
 );
+for (const [ago, count] of [2, 0, 1, 3, 1, 0, 0, 2, 4, 1, 2, 0, 1].entries()) {
+  const at = minutesAgo((ago + 1) * DAY);
+  for (let opened = 0; opened < count; opened++) {
+    await db.incident.create({
+      data: {
+        ...{ env: 'stage', service: 'search', state: 'closed' },
+        ...{ openedAt: at, seenAt: at, closedAt: at, closeReason: 'demo' },
+        findings: {
+          create: {
+            ...{ rule: 'R7', resource: 'search', windowEnd: at },
+            ...{ ruleVersion: 1, verdict: 'strong', severity: 'warning' },
+            checkId: 'HEALTH_CHECK',
+            facts: {
+              observed: { desired: 1, ready: [0, 0, 0], reason: 'unhealthy' },
+              limits: { samples: 3 },
+            },
+          },
+        },
+      },
+    });
+  }
+}
 await db.source.updateMany({ data: { lastSeenAt: new Date() } });
 const users = [
   ['operator', await addUser(db, 'operator', 'operator')],
   ['viewer', await addUser(db, 'viewer', 'viewer')],
 ];
-await db.$disconnect();
 
 const app = await createApp({
   port,
@@ -112,3 +156,25 @@ await app.listen(port, '127.0.0.1');
 console.log(`\nOpen http://127.0.0.1:${port} and sign in as either user:`);
 for (const [login, password] of users) console.log(`  ${login}  ${password}`);
 console.log('Press Ctrl+C to stop. Everything is deleted.');
+
+// The last minute goes on, or everything would be unknown soon.
+const lasting = await db.event.findMany({
+  where: {
+    kind: { in: ['db', 'disk', 'proxy', 'route', 'state'] },
+    at: { gte: new Date(end - 60_000), lt: new Date(end) },
+  },
+});
+for (let minute = 1; ; minute++) {
+  const at = new Date(end + (minute - 1) * 60_000);
+  const wait = Math.max(0, at.getTime() + 60_000 - Date.now());
+  await new Promise((resolve) => setTimeout(resolve, wait));
+  for (const { sourceId, externalId, ...row } of lasting) {
+    const next = {
+      ...{ v: 1, id: `${externalId}-${minute}`, kind: row.kind },
+      ...{ service: row.service, env: row.env, data: row.payload },
+      at: `${at.toISOString().slice(0, 19)}Z`,
+    } as Event;
+    await storeEvents(db, [next], { source: sourceId, received: new Date() });
+  }
+  await db.source.updateMany({ data: { lastSeenAt: new Date() } });
+}

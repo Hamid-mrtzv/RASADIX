@@ -21,6 +21,7 @@ mkdirSync(assets, { recursive: true });
 
 copyFileSync(`${from}/icon.svg`, `${assets}/icon.svg`);
 copyFileSync(`${from}/beui/LICENSE`, `${assets}/beui-license.txt`);
+copyFileSync(`${from}/evilcharts/LICENSE`, `${assets}/evilcharts-license.txt`);
 for (const [font, script] of [
   ['vazirmatn', 'arabic'],
   ['vazirmatn', 'latin'],
@@ -48,8 +49,11 @@ const shared = {
 };
 await build({
   ...shared,
-  entryPoints: [`${from}/client.tsx`],
-  outfile: `${assets}/app.js`,
+  entryPoints: { app: `${from}/client.tsx` },
+  outdir: assets,
+  // The charts are a file of their own, for the pages that have some.
+  splitting: true,
+  chunkNames: '[name]-[hash]',
   define: { 'process.env.NODE_ENV': '"production"' },
 });
 execFileSync(
@@ -74,6 +78,8 @@ await build({
   outfile: `${to}/render.js`,
   allowOverwrite: true,
   platform: 'node',
+  // Only a browser draws them.
+  external: ['*/evilcharts/charts.js'],
   // React asks for the modules of Node the old way.
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",

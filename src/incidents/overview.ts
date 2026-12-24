@@ -10,6 +10,7 @@ import { lastBackups, lastWindowEnd, toEvent } from '../events/history.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { collectors } from '../sources/sources.js';
 import { disksOf } from './disks.js';
+import { trendsOf } from './trends.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -140,10 +141,21 @@ export async function overview(db: PrismaClient, now: Date) {
   const order = (row: Row) => `${STATES.indexOf(row.state)}/${keyOf(row)}`;
   services.sort((a, b) => (order(a) < order(b) ? -1 : 1));
   unwatched.sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+  const databases = databasesOf(recent.map(toEvent));
+  const measured = new Map(disks.mounts.map((it) => [keyOf(it), it]));
+  const trends = await Promise.all([
+    ...databases.map((it) =>
+      trendsOf(db, it, 'db', new Date(now.getTime() - 6 * HOUR), now),
+    ),
+    ...[...measured.values()].map((it) =>
+      trendsOf(db, it, 'disk', new Date(now.getTime() - 12 * HOUR), now),
+    ),
+  ]);
   return {
     ...{ at: now, windowEnd, collectors: sources, services, unwatched, disks },
+    trends: trends.flat(),
     certificates: certificatesOf(recent.map(toEvent)),
-    databases: databasesOf(recent.map(toEvent)),
+    databases,
     backups: [...backups.values()]
       .flatMap((rows) =>
         backupsOf(view(rows.map(toEvent), windowEnd, THRESHOLDS)).map(

@@ -25,19 +25,18 @@ export function useLanguage() {
 export const say = (words: Record<string, string>, code: unknown) =>
   words[String(code)] ?? String(code);
 
-/** Tehran time to read. The UTC time stays in the markup. */
-export function Time({ at }: { at: string }) {
+/** Tehran time to read. The full time is its title, the UTC time stays in the markup. */
+export function Time({ at, exact }: { at: string; exact?: boolean }) {
   const { format } = useLanguage();
-  const utc = new Date(at).toISOString();
   return (
     // Browsers may write a date a little differently than Node does.
     <time
-      dateTime={utc}
-      title={utc}
+      dateTime={new Date(at).toISOString()}
+      title={format.time(at)}
       suppressHydrationWarning
       className="whitespace-nowrap tabular-nums"
     >
-      {format.time(at)}
+      {exact ? format.time(at) : format.short(at)}
     </time>
   );
 }

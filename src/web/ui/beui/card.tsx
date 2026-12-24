@@ -24,27 +24,3 @@ export const Card = ({
     {...props}
   />
 );
-
-export const CardTitle = ({
-  as: Tag = 'h3',
-  className,
-  ...props
-}: ComponentPropsWithRef<'h3'> & { as?: 'h1' | 'h2' | 'h3' }) => (
-  <Tag
-    className={cn(
-      'font-medium text-base text-foreground leading-snug',
-      className,
-    )}
-    {...props}
-  />
-);
-
-export const CardDescription = ({
-  className,
-  ...props
-}: ComponentPropsWithRef<'p'>) => (
-  <p
-    className={cn('text-muted-foreground text-sm leading-relaxed', className)}
-    {...props}
-  />
-);

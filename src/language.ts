@@ -27,7 +27,15 @@ function formatOf(language: Language) {
     timeStyle: 'medium',
     timeZone: 'Asia/Tehran',
   });
+  const part = (options: Intl.DateTimeFormatOptions) => {
+    const some = new Intl.DateTimeFormat(locale, {
+      ...{ timeZone: 'Asia/Tehran', ...options },
+    });
+    return (value: Date | string | number) => some.format(new Date(value));
+  };
   const count = (value: unknown) => amount.format(Number(value));
+  const day = part({ day: 'numeric', month: 'short' });
+  const hour = part({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return {
     count,
     /** A port or a status code is a name, not an amount. */
@@ -38,8 +46,13 @@ function formatOf(language: Language) {
     list: (value: unknown, format: (item: unknown) => string) =>
       [value].flat().map(format).join(and),
     /** Tehran time to read. */
-    time: (value: Date | string) =>
+    time: (value: Date | string | number) =>
       clock.format(new Date(value)).replace(', ', comma),
+    day,
+    hour,
+    /** Where the year and the seconds would only be in the way. */
+    short: (value: Date | string | number) =>
+      `${day(value)}${comma}${hour(value)}`,
   };
 }
 

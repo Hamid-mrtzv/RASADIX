@@ -30,8 +30,12 @@ import { changesOf, logCodesOf } from './around.js';
 import { disksOf } from './disks.js';
 import { checkId, Incidents } from './incidents.js';
 import { overview } from './overview.js';
+import { trendsBehind } from './trends.js';
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+/** Tehran is this far ahead of UTC, all year. */
+const TEHRAN = 210 * MINUTE;
 const PAGE = 25;
 const STATES = ['open', 'acknowledged', 'closed'];
 /**
@@ -115,6 +119,7 @@ function parseQuery(query: Record<string, unknown>) {
 interface Total {
   id: string;
   windows: number;
+  rules: Rule[];
   critical: boolean;
   firstEvidenceAt: Date | null;
   lastEvidenceAt: Date | null;
@@ -126,6 +131,7 @@ const summary = (total: Total | undefined) => ({
   firstEvidenceAt: total?.firstEvidenceAt ?? null,
   lastEvidenceAt: total?.lastEvidenceAt ?? null,
   windows: total?.windows ?? 0,
+  rules: total?.rules ?? [],
 });
 
 /** The latest current finding for each problem, with how often it was seen. */
@@ -217,6 +223,35 @@ export class IncidentReader {
     return overview(this.db, this.clock());
   }
 
+  trends(incident: Parameters<typeof trendsBehind>[1]) {
+    return trendsBehind(this.db, incident);
+  }
+
+  /**
+   * How many incidents opened on each of the last 30 days in Tehran, from the first
+   * one on. Before it there may be no records, and that is not a zero.
+   */
+  async days(query: Record<string, unknown>) {
+    const { where } = parseQuery({ ...query, cursor: '' });
+    const dayOf = (at: Date) => Math.floor((at.getTime() + TEHRAN) / DAY);
+    const today = dayOf(this.clock());
+    const rows = await this.db.incident.findMany({
+      where: {
+        ...where,
+        openedAt: { gte: new Date((today - 29) * DAY - TEHRAN) },
+      },
+      orderBy: { openedAt: 'asc' },
+      select: { openedAt: true },
+    });
+    const opened = Map.groupBy(rows, ({ openedAt }) => dayOf(openedAt));
+    const [first] = opened.keys();
+    if (first === undefined || opened.size < 2) return [];
+    return Array.from({ length: today - first + 1 }, (_, index) => ({
+      at: new Date((first + index) * DAY - TEHRAN),
+      count: opened.get(first + index)?.length ?? 0,
+    }));
+  }
+
   /** The services the list can filter by. */
   async services(): Promise<string[]> {
     const rows = await this.db.incident.groupBy({
@@ -231,13 +266,14 @@ export class IncidentReader {
     const rows = await this.db.$queryRaw<Total[]>`
       WITH total AS (
         SELECT incident_id, count(DISTINCT window_end)::int AS windows,
+          array_agg(DISTINCT rule) AS rules,
           bool_or(severity = 'critical') AS critical,
           min(window_end) AS first, max(window_end) AS last
         FROM finding
         WHERE superseded_at IS NULL AND incident_id = ANY(${ids})
         GROUP BY incident_id
       )
-      SELECT incident_id AS id, windows, critical,
+      SELECT incident_id AS id, windows, rules, critical,
         (SELECT min((e.snapshot_json->>'at')::timestamptz)
           FROM finding f JOIN evidence e ON e.finding_id = f.id
           WHERE f.incident_id = total.incident_id AND f.superseded_at IS NULL

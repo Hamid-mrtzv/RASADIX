@@ -1,14 +1,39 @@
+import {
+  ArrowRight,
+  CalendarPlus,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileSearch,
+  HardDrive,
+  History as HistoryIcon,
+  Layers,
+  ListOrdered,
+  type LucideIcon,
+  MessageSquare,
+  OctagonX,
+  Package,
+  Radio,
+  RefreshCw,
+  Rocket,
+  ScrollText,
+  Siren,
+  Terminal,
+  UserCheck,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { IncidentDetail } from '../../../incidents/read.js';
+import type { Trend } from '../../../incidents/trends.js';
 import type { Viewer } from '../../access.js';
 import { Alert } from '../beui/alert.js';
-import { Badge } from '../beui/badge.js';
+import { Status } from '../beui/badge.js';
 import { Button } from '../beui/button.js';
-import { Card, CardDescription, CardTitle } from '../beui/card.js';
+import { Card } from '../beui/card.js';
 import { Collapsible } from '../beui/collapsible.js';
 import { CopyButton } from '../beui/copy-button.js';
 import { Input, Textarea } from '../beui/input.js';
 import { RadioGroup } from '../beui/radio.js';
+import { TrendPlot } from '../chart.js';
 import {
   Amount,
   type Json,
@@ -17,7 +42,16 @@ import {
   Time,
   useLanguage,
 } from '../language.js';
-import { Empty, Facts, PageTitle, Section, Table } from '../parts.js';
+import {
+  Empty,
+  Item,
+  Items,
+  Note,
+  PageTitle,
+  Section,
+  Table,
+} from '../parts.js';
+import { RULE_ICON, type Rule } from '../rules.js';
 import { Disks } from './disks.js';
 import { Severity } from './incidents.js';
 
@@ -36,54 +70,68 @@ const PLAIN = ['port', 'status'];
 function Value({ name, value }: { name: string; value: unknown }) {
   const { words, format } = useLanguage();
   if (TIMES.includes(name) && value !== null)
-    return <Time at={String(value)} />;
+    return <Time at={String(value)} exact />;
   if (typeof value === 'number' && !PLAIN.includes(name)) {
     return format.count(value);
   }
   return OWN.includes(name) ? String(value) : say(words.values, value);
 }
 
-function Evidence({ items }: { items: Finding['evidence'] }) {
+type Problem = Detail['report']['items'][number];
+
+/** Everything a finding rests on: its numbers with their thresholds, then the events. */
+function Evidence({
+  items,
+  values,
+}: {
+  items: Finding['evidence'];
+  values: Problem['table'];
+}) {
   const { words } = useLanguage();
   const text = words.incident;
   return (
-    <Collapsible label={text.evidence(items.length)}>
-      <Table
-        head={[text.eventTime, text.kind, text.source, text.delay, text.data]}
-        rows={items.map(({ id, at, kind, source, delaySeconds, data }) => ({
-          key: id,
-          cells: [
-            <Time at={at} />,
-            words.kinds[kind],
-            <bdi>{source}</bdi>,
-            text.seconds(delaySeconds),
-            <span className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground max-md:justify-end">
-              {Object.entries(data).map(([name, value]) => (
-                <span key={name}>
-                  {`${say(words.fields, name)}: `}
-                  <bdi className="text-foreground">
-                    <Value name={name} value={value} />
-                  </bdi>
-                </span>
-              ))}
-            </span>,
-          ],
-        }))}
-      />
+    <Collapsible icon={FileSearch} label={text.evidence(items.length)}>
+      <div className="flex flex-col gap-4">
+        <Table
+          head={[text.value, text.observed, text.limit]}
+          rows={values.map(({ label, value, limit }) => ({
+            key: label,
+            cells: [label, <Amount>{value}</Amount>, <Amount>{limit}</Amount>],
+          }))}
+        />
+        <Table
+          head={[text.eventTime, text.kind, text.source, text.delay, text.data]}
+          rows={items.map(({ id, at, kind, source, delaySeconds, data }) => ({
+            key: id,
+            cells: [
+              <Time at={at} exact />,
+              words.kinds[kind],
+              <bdi>{source}</bdi>,
+              text.seconds(delaySeconds),
+              <span className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground max-md:justify-end">
+                {Object.entries(data).map(([name, value]) => (
+                  <span key={name}>
+                    {`${say(words.fields, name)}: `}
+                    <bdi className="text-foreground">
+                      <Value name={name} value={value} />
+                    </bdi>
+                  </span>
+                ))}
+              </span>,
+            ],
+          }))}
+        />
+      </div>
     </Collapsible>
   );
 }
 
-function Commands({
-  items,
-}: {
-  items: Detail['report']['items'][number]['commands'];
-}) {
+function Commands({ items }: { items: Problem['commands'] }) {
   const { incident: text } = useLanguage().words;
   return (
-    <Collapsible label={text.commands}>
+    <Collapsible icon={Terminal} label={text.commands}>
       <div className="flex flex-col gap-4">
-        <CardDescription>{text.commandsNote}</CardDescription>
+        <Note>{text.commandsNote}</Note>
         {items.map(({ about, command }) => (
           <div key={command} className="flex flex-col gap-1.5">
             <p className="text-sm">{about}</p>
@@ -103,61 +151,71 @@ function Commands({
   );
 }
 
-function Problem({
+/** Which values a rule looks at. */
+const DRAWN: Partial<Record<Rule, Trend['kind']>> = {
+  R1: 'db',
+  R2: 'proxy',
+  R4: 'disk',
+  R5: 'proxy',
+};
+
+function ProblemCard({
   item,
+  service,
   finding,
+  trend,
 }: {
-  item: Detail['report']['items'][number];
+  item: Problem;
+  service: string;
   finding: Finding | undefined;
+  trend: Json<Trend> | undefined;
 }) {
   const { words } = useLanguage();
   const text = words.incident;
+  const Icon = RULE_ICON[item.rule];
   return (
-    <Card as="article">
-      <div className="flex flex-col gap-2">
-        <CardTitle className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span>{item.title}</span>
-          <bdi className="font-normal text-muted-foreground text-sm">
-            {item.resource}
-          </bdi>
-          {finding && <Severity of={finding.severity} />}
-        </CardTitle>
-        {finding && (
-          <p className="text-muted-foreground text-xs">
-            {text.windows(
-              say(words.verdicts, finding.verdict),
-              finding.windows,
+    <Card as="article" className="gap-5">
+      <div className="flex items-start gap-3">
+        <Icon aria-hidden className="mt-0.5 size-5 shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="font-heading font-medium text-base leading-snug">
+            {item.title}
+          </h3>
+          <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+            {item.resource !== service && <bdi>{item.resource}</bdi>}
+            {finding && (
+              <span>
+                {text.windows(finding.windows, <Time at={finding.windowEnd} />)}
+              </span>
             )}
-            <Time at={finding.windowEnd} />
           </p>
+        </div>
+        {finding && (
+          <span className="text-sm">
+            <Status
+              status={finding.severity === 'critical' ? 'danger' : 'warning'}
+            >
+              {say(words.severities, finding.severity)}
+            </Status>
+          </span>
         )}
       </div>
       <p className="max-w-prose text-pretty leading-relaxed">{item.observed}</p>
-      <CardDescription className="max-w-prose text-pretty">
-        {item.caution}
-      </CardDescription>
-      <Table
-        head={[text.value, text.observed, text.limit]}
-        rows={item.table.map(({ label, value, limit }) => ({
-          key: label,
-          cells: [
-            label,
-            <span className="font-medium">
-              <Amount>{value}</Amount>
-            </span>,
-            <span className="text-muted-foreground">
-              <Amount>{limit}</Amount>
-            </span>,
-          ],
-        }))}
-      />
-      <div className="rounded-2xl bg-card px-4 py-3 text-sm leading-relaxed">
-        <p className="font-medium">{text.next}</p>
-        <p className="text-pretty">{item.next}</p>
+      {trend && <TrendPlot trend={trend} />}
+      <div className="flex items-start gap-3 rounded-2xl bg-card p-4 text-sm leading-relaxed">
+        <ArrowRight
+          aria-hidden
+          className="mt-1 size-4 shrink-0 rtl:-scale-x-100"
+        />
+        <p className="text-pretty">
+          <strong className="font-medium">{`${text.next}: `}</strong>
+          {item.next}
+        </p>
       </div>
+      <Note>{item.caution}</Note>
       <div className="-mx-3 -mb-3 flex flex-col">
         {item.commands.length > 0 && <Commands items={item.commands} />}
-        {finding && <Evidence items={finding.evidence} />}
+        {finding && <Evidence items={finding.evidence} values={item.table} />}
       </div>
     </Card>
   );
@@ -203,41 +261,41 @@ function What({ it }: { it: Change }) {
   }
 }
 
+const CHANGE_ICON: Record<Change['type'], LucideIcon> = {
+  image: Package,
+  count: Layers,
+  stops: OctagonX,
+  deploy: Rocket,
+};
+
 /** Said beside an incident, never as its cause. */
-function Timeline({ from, to, knownFrom, items, cut }: Changes) {
+function Timeline({ from, knownFrom, items, cut }: Changes) {
   const { changes: text } = useLanguage().words;
   return (
-    <Section
-      title={text.title}
-      note={text.note(<Time at={from} />, <Time at={to} />)}
-    >
-      <Card as="section" data-changes={items.length}>
+    <Section title={text.title} icon={RefreshCw}>
+      <div className="flex flex-col gap-3" data-changes={items.length}>
         {items.length > 0 && (
-          <ol className="flex flex-col">
+          <Items>
             {items.map((item, index) => (
-              <li
+              <Item
                 // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes
                 key={index}
                 data-change={item.type}
-                className="relative flex flex-col gap-0.5 ps-6 pb-5 text-sm leading-relaxed before:absolute before:start-0 before:top-2 before:size-2 before:rounded-full before:bg-foreground after:absolute after:start-[3.5px] after:top-5 after:bottom-0 after:w-px after:bg-border-strong last:pb-0 last:after:hidden"
-              >
-                <span className="text-muted-foreground text-xs">
-                  <When it={item} />
-                </span>
-                <span>
-                  <What it={item} />
-                </span>
-              </li>
+                icon={CHANGE_ICON[item.type]}
+                title={<What it={item} />}
+                end={<When it={item} />}
+              />
             ))}
-          </ol>
+          </Items>
         )}
-        {cut && <CardDescription>{text.cut(items.length)}</CardDescription>}
-        <CardDescription>
+        <Note>
+          {cut && text.cut(items.length)}
+          {items.length > 0 && text.note}
           {!knownFrom.version && !knownFrom.count ? (
             text.nothingKnown
           ) : (
             <>
-              {items.length === 0 && text.nothing}
+              {items.length === 0 && text.nothing(<Time at={from} />)}
               {knownFrom.version
                 ? text.versionFrom(<Time at={knownFrom.version} />)
                 : text.versionUnknown}
@@ -247,8 +305,8 @@ function Timeline({ from, to, knownFrom, items, cut }: Changes) {
               {text.settings}
             </>
           )}
-        </CardDescription>
-      </Card>
+        </Note>
+      </div>
     </Section>
   );
 }
@@ -256,22 +314,22 @@ function Timeline({ from, to, knownFrom, items, cut }: Changes) {
 function LogCodes({ codes }: { codes: Detail['logCodes'] }) {
   const { logs: text } = useLanguage().words;
   return (
-    <Section title={text.title} note={text.note}>
-      <Card>
-        <ul className="flex flex-col gap-2 text-sm">
-          {codes.map(({ code, count, first, last }) => (
-            <li key={code} data-log={code}>
-              {text.line(
-                say(text.codes, code),
-                count,
-                <Time at={first} />,
-                <Time at={last} />,
-              )}
-            </li>
-          ))}
-        </ul>
-        <CardDescription>{text.limits}</CardDescription>
-      </Card>
+    <Section title={text.title} icon={ScrollText}>
+      <Items>
+        {codes.map(({ code, count, first, last }) => (
+          <Item
+            key={code}
+            icon={ScrollText}
+            title={
+              <span data-log={code}>
+                {text.line(say(text.codes, code), count)}
+              </span>
+            }
+            end={text.span(<Time at={first} />, <Time at={last} />)}
+          />
+        ))}
+      </Items>
+      <Note>{text.note}</Note>
     </Section>
   );
 }
@@ -280,18 +338,17 @@ function Suggested({ state, reason, model, items }: Explanation) {
   const { explanation: text } = useLanguage().words;
   if (state !== 'accepted') {
     return (
-      <p
-        data-explanation=""
-        className="px-1 text-muted-foreground text-sm leading-relaxed"
-      >
-        {state === 'fallback'
-          ? text.none(say(text.fallbacks, reason))
-          : text.waiting}
-      </p>
+      <div data-explanation="">
+        <Note icon={ListOrdered}>
+          {state === 'fallback'
+            ? text.none(say(text.fallbacks, reason))
+            : text.waiting}
+        </Note>
+      </div>
     );
   }
   return (
-    <Section title={text.title} note={text.note(<bdi>{model}</bdi>)}>
+    <Section title={text.title} icon={ListOrdered}>
       <Card data-explanation="">
         <ol className="flex list-decimal flex-col gap-3 ps-5 text-sm leading-relaxed marker:text-muted-foreground rtl:[list-style-type:persian]">
           {items.map(({ rule, check, title, text: what }) => (
@@ -302,6 +359,7 @@ function Suggested({ state, reason, model, items }: Explanation) {
           ))}
         </ol>
       </Card>
+      <Note>{text.note(<bdi>{model}</bdi>)}</Note>
     </Section>
   );
 }
@@ -342,17 +400,17 @@ function Actions({ incident, csrf }: { incident: Detail; csrf: string }) {
       </>,
     );
   return (
-    <>
+    <Card className="gap-1 p-2 sm:p-2">
+      {state === 'open' &&
+        form(
+          'ack',
+          <Button className="w-full">
+            <UserCheck aria-hidden className="size-4" />
+            {text.acknowledge}
+          </Button>,
+        )}
       {state !== 'closed' && (
-        <Card>
-          {state === 'open' &&
-            form(
-              'ack',
-              <>
-                <CardDescription>{text.acknowledgeNote}</CardDescription>
-                <Button>{text.acknowledge}</Button>
-              </>,
-            )}
+        <Collapsible icon={CheckCircle2} label={text.close}>
           {form(
             'close',
             <>
@@ -366,18 +424,29 @@ function Actions({ incident, csrf }: { incident: Detail; csrf: string }) {
               <Button variant="outline">{text.close}</Button>
             </>,
           )}
-        </Card>
+        </Collapsible>
       )}
-      <Card>
-        <CardTitle as="h2">{text.feedback}</CardTitle>
-        {opinion('rules')}
-        {report.mode === 'model' && (
-          <div className="border-border border-t pt-5">{opinion('model')}</div>
-        )}
-      </Card>
-    </>
+      <Collapsible icon={MessageSquare} label={text.feedback}>
+        <div className="flex flex-col gap-5">
+          {opinion('rules')}
+          {report.mode === 'model' && (
+            <div className="border-border border-t pt-5">
+              {opinion('model')}
+            </div>
+          )}
+        </div>
+      </Collapsible>
+    </Card>
   );
 }
+
+const ACTION_ICON: Record<string, LucideIcon> = {
+  opened: Siren,
+  revised: RefreshCw,
+  acknowledged: UserCheck,
+  closed: CheckCircle2,
+  feedback: MessageSquare,
+};
 
 function History({ items, cut }: { items: Detail['history']; cut: boolean }) {
   const { words } = useLanguage();
@@ -385,11 +454,11 @@ function History({ items, cut }: { items: Detail['history']; cut: boolean }) {
   return (
     <Section
       title={text.history}
+      icon={HistoryIcon}
       note={cut ? text.historyCut(items.length) : undefined}
     >
-      <Table
-        head={[text.time, text.actor, text.action, text.detail]}
-        rows={items.map(({ at, actor, action, detail }, index) => {
+      <Items>
+        {items.map(({ at, actor, action, detail }, index) => {
           const said = detail.reason ?? detail.note;
           const opinion = [
             detail.about && `${say(words.subjects, detail.about)}: `,
@@ -397,164 +466,192 @@ function History({ items, cut }: { items: Detail['history']; cut: boolean }) {
           ]
             .filter(Boolean)
             .join('');
-          return {
-            key: String(index),
-            cells: [
-              <Time at={at} />,
-              actor === 'system' ? text.system : <bdi>{actor}</bdi>,
-              say(words.actions, action),
-              (opinion || said || Number(detail.superseded) > 0) && (
-                <span className="flex min-w-0 flex-col gap-1">
-                  {opinion && <span>{opinion}</span>}
-                  {said && (
-                    <bdi className="break-words text-muted-foreground">
-                      {String(said)}
-                    </bdi>
-                  )}
-                  {Number(detail.superseded) > 0 && (
-                    <span>{text.superseded(Number(detail.superseded))}</span>
+          const superseded = Number(detail.superseded) || 0;
+          return (
+            <Item
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes
+              key={index}
+              icon={ACTION_ICON[action] ?? HistoryIcon}
+              title={
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  {say(words.actions, action)}
+                  {actor !== 'system' && (
+                    <bdi className="text-muted-foreground text-xs">{actor}</bdi>
                   )}
                 </span>
-              ),
-            ],
-          };
+              }
+              end={<Time at={at} />}
+            >
+              {(opinion || said || superseded > 0) && (
+                <span className="flex min-w-0 flex-col">
+                  {opinion && <span>{opinion}</span>}
+                  {said && <bdi className="break-words">{String(said)}</bdi>}
+                  {superseded > 0 && <span>{text.superseded(superseded)}</span>}
+                </span>
+              )}
+            </Item>
+          );
         })}
-      />
+      </Items>
     </Section>
   );
 }
 
+/** The few dates of an incident, each with its sign. */
+const Fact = ({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: ReactNode;
+}) => (
+  <div className="flex items-center gap-2">
+    <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
 export function Incident({
   incident,
+  trends,
   viewer,
 }: {
   incident: Detail;
+  trends: Json<Trend>[];
   viewer: Viewer;
 }) {
-  const { words, format } = useLanguage();
+  const { words } = useLanguage();
   const text = words.incident;
   const { report, findings, changes, logCodes, disks, lastRelease } = incident;
+  const operator = viewer.user.role === 'operator';
+  // Two rules may look at the same values. One picture of them is enough.
+  const drawn = new Set<Json<Trend>>();
+  const trendOf = ({ rule, resource }: Problem) => {
+    const found = trends.find(
+      (it) =>
+        it.kind === DRAWN[rule] &&
+        (it.mount === null || it.mount === resource) &&
+        !drawn.has(it),
+    );
+    if (found) drawn.add(found);
+    return found;
+  };
   return (
     <>
-      <PageTitle
-        end={
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge>{say(words.states, incident.state)}</Badge>
-          </span>
-        }
-      >
-        <Name of={[incident.env]}>{incident.service}</Name>
-      </PageTitle>
+      <div className="flex flex-col gap-4">
+        <PageTitle
+          end={
+            <span className="flex flex-wrap items-center gap-3 text-sm">
+              {say(words.states, incident.state)}
+              <Severity of={incident.severity} />
+            </span>
+          }
+        >
+          <Name of={[incident.env]}>{incident.service}</Name>
+        </PageTitle>
+        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <Fact icon={CalendarPlus} label={text.opened}>
+            <Time at={incident.openedAt} />
+          </Fact>
+          {incident.lastEvidenceAt && (
+            <Fact icon={Eye} label={words.incidents.last}>
+              <Time at={incident.lastEvidenceAt} />
+            </Fact>
+          )}
+          {incident.lastSampleAt && (
+            <Fact icon={Radio} label={text.lastSample}>
+              <Time at={incident.lastSampleAt} />
+            </Fact>
+          )}
+          {lastRelease && (
+            <Fact icon={Rocket} label={text.lastRelease}>
+              <bdi>{lastRelease.release}</bdi>
+              {words.comma}
+              <Time at={lastRelease.at} />
+            </Fact>
+          )}
+          {incident.closedAt && (
+            <Fact icon={Clock} label={text.closedAt}>
+              <Time at={incident.closedAt} />
+            </Fact>
+          )}
+          {incident.closeReason && (
+            <Fact icon={MessageSquare} label={text.closeReason}>
+              <bdi className="break-words">{incident.closeReason}</bdi>
+            </Fact>
+          )}
+        </dl>
+      </div>
       {incident.suggestsClosing && (
         <Alert variant="success" role="status">
           {text.suggestsClosing}
         </Alert>
       )}
-      <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div
+        className={
+          operator
+            ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]'
+            : undefined
+        }
+      >
         <div className="flex min-w-0 flex-col gap-10">
-          <Section title={text.seen}>
+          <section aria-label={text.seen} className="flex flex-col gap-4">
+            <h2 className="sr-only">{text.seen}</h2>
             {findings.length === 0 && <Empty>{text.corrected}</Empty>}
             {report.items.map((item, index) => (
-              <Problem
+              <ProblemCard
                 key={`${item.rule}/${item.resource}`}
                 item={item}
+                service={incident.service}
                 finding={findings[index]}
+                trend={trendOf(item)}
               />
             ))}
-          </Section>
+            {report.unknown.length > 0 && (
+              <Items>
+                {report.unknown.map(
+                  ({ rule, title, resource, text: what, next }) => (
+                    <Item
+                      key={`${rule}/${resource}`}
+                      icon={RULE_ICON[rule]}
+                      title={
+                        <span className="flex flex-wrap items-baseline gap-x-2">
+                          {title}
+                          {resource !== incident.service && (
+                            <bdi className="text-muted-foreground text-xs">
+                              {resource}
+                            </bdi>
+                          )}
+                        </span>
+                      }
+                      end={<Status status="unknown">{words.unknown}</Status>}
+                    >
+                      {`${what} ${next}`}
+                    </Item>
+                  ),
+                )}
+              </Items>
+            )}
+          </section>
           {report.explanation && <Suggested {...report.explanation} />}
           {changes && <Timeline {...changes} />}
           {logCodes.length > 0 && <LogCodes codes={logCodes} />}
           {disks && (
-            <Section title={text.disk}>
+            <Section title={text.disk} icon={HardDrive}>
               <Disks {...disks} />
             </Section>
           )}
-          {report.unknown.length > 0 && (
-            <Section title={text.unknown}>
-              <Card>
-                <ul className="flex flex-col gap-5 text-sm leading-relaxed">
-                  {report.unknown.map(
-                    ({ rule, title, resource, text: what, next }) => (
-                      <li
-                        key={`${rule}/${resource}`}
-                        className="flex flex-col gap-1"
-                      >
-                        <span className="flex flex-wrap items-baseline gap-2">
-                          <strong className="font-medium">{title}</strong>
-                          <bdi className="text-muted-foreground text-xs">
-                            {resource}
-                          </bdi>
-                        </span>
-                        <span>{what}</span>
-                        <span className="text-muted-foreground">
-                          {`${text.next}: ${next}`}
-                        </span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              </Card>
-            </Section>
-          )}
+          <History items={incident.history} cut={incident.historyCut} />
         </div>
-        <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-10">
-          <Card>
-            <CardTitle as="h2">{text.summary}</CardTitle>
-            <Facts
-              items={[
-                [text.worst, <Severity of={incident.severity} />],
-                [text.opened, <Time at={incident.openedAt} />],
-                [
-                  words.incidents.first,
-                  incident.firstEvidenceAt && (
-                    <Time at={incident.firstEvidenceAt} />
-                  ),
-                ],
-                [
-                  words.incidents.last,
-                  incident.lastEvidenceAt && (
-                    <Time at={incident.lastEvidenceAt} />
-                  ),
-                ],
-                [
-                  text.lastRelease,
-                  lastRelease && (
-                    <>
-                      <bdi>{lastRelease.release}</bdi>
-                      {words.comma}
-                      <Time at={lastRelease.at} />
-                    </>
-                  ),
-                ],
-                [
-                  text.lastSample,
-                  incident.lastSampleAt && <Time at={incident.lastSampleAt} />,
-                ],
-                [
-                  text.evaluated,
-                  incident.evaluatedThrough && (
-                    <Time at={incident.evaluatedThrough} />
-                  ),
-                ],
-                [
-                  text.closedAt,
-                  incident.closedAt && <Time at={incident.closedAt} />,
-                ],
-                [
-                  text.closeReason,
-                  incident.closeReason && <bdi>{incident.closeReason}</bdi>,
-                ],
-                [text.version, format.count(incident.version)],
-              ]}
-            />
-          </Card>
-          {viewer.user.role === 'operator' && (
+        {operator && (
+          <aside className="min-w-0 max-xl:order-first xl:sticky xl:top-10">
             <Actions incident={incident} csrf={viewer.csrf} />
-          )}
-        </aside>
+          </aside>
+        )}
       </div>
-      <History items={incident.history} cut={incident.historyCut} />
     </>
   );
 }
