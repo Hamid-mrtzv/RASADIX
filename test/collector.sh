@@ -268,7 +268,7 @@ statuses() {
       });
       const answer = await fetch(`${base}/v1/status/services`, { headers: { cookie: cookie(session) } });
       for (const { service, state } of (await answer.json()).services) console.log(service, state);
-    })();' "$password"
+    })();' -- "$password"
 }
 shown=$(statuses)
 for line in "crash broken" "memory broken" "unhealthy broken" "stopped off" "old off" \
