@@ -14,7 +14,7 @@ const USAGE = `Usage:
   add <id> --env <env> --service <name>... --kind <kind>...
   rotate <id>
   disable <id>
-  enroll <id> --env <env> --token-file <path>
+  enroll <id> --env <env> --token-file <path> [--kind <kind>...]
 add and rotate print the token once. It cannot be shown again.
 enroll keeps the token in the file, for a collector that finds the services itself.
 With --service '*', add makes such a source for a collector on another host.`;
@@ -45,9 +45,9 @@ async function run(args: string[]) {
   try {
     const { env = '', service: services, kind: kinds } = values;
     const file = values['token-file'];
-    if (command === 'enroll' && file && !services && !kinds) {
+    if (command === 'enroll' && file && !services) {
       const old = existsSync(file) ? readFileSync(file, 'utf8') : '';
-      const token = await enroll(db, id, env, old);
+      const token = await enroll(db, id, env, old, kinds);
       if (token !== old) writeFileSync(file, token, { mode: 0o600 });
       console.log(`Source ${id} is ready`);
       const other = await neighbour(db, id, env);

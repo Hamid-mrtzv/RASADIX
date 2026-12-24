@@ -102,15 +102,17 @@ export async function disableSource(db: PrismaClient, id: string) {
 
 /**
  * Gives a collector its token without a person: keeps one that works, and makes
- * a new one otherwise. A source someone disabled stays disabled.
+ * a new one otherwise. A source someone disabled stays disabled. A collector that
+ * cannot send every kind has to say so, or it looks stale for the ones it never sends.
  */
 export async function enroll(
   db: PrismaClient,
   id: string,
   env: string,
   token: string,
+  kinds = DISCOVERED,
 ): Promise<string> {
-  const scope = { env, services: ['*'], kinds: DISCOVERED };
+  const scope = { env, services: ['*'], kinds };
   const source = await db.source.findUnique({ where: { id } });
   if (!source) return addSource(db, id, scope);
   if (source.disabledAt) throw new Error(`Source ${id} is disabled`);
@@ -118,9 +120,12 @@ export async function enroll(
   if (!discovers(known)) {
     throw new Error(`Source ${id} already exists and names its services`);
   }
-  // An older version may have enrolled it before a kind existed.
-  const complete = DISCOVERED.every((kind) => known.kinds.includes(kind));
-  if (known.env !== env || !complete) {
+  // An older version may have enrolled it with other kinds.
+  const same = String(known.kinds.toSorted()) === String(kinds.toSorted());
+  if (known.env !== env || !same) {
+    if (!kinds.every((kind) => DISCOVERED.includes(kind))) {
+      throw new Error(`Kinds are: ${DISCOVERED.join(', ')}`);
+    }
     if (!NAME.test(env)) throw new Error('The environment is not a valid name');
     if (known.env !== env) await unwatched(db, id, env);
     await db.source.update({ where: { id }, data: { scopes: { ...scope } } });

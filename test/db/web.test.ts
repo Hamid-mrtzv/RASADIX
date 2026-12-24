@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { createApp } from '../../src/app.js';
@@ -10,7 +11,7 @@ import {
   type PrismaClient,
 } from '../../src/generated/prisma/client.js';
 import { Scanner } from '../../src/jobs/scan.js';
-import { addSource } from '../../src/sources/sources.js';
+import { addSource, enroll } from '../../src/sources/sources.js';
 import { addUser, disableUser, resetPassword } from '../../src/web/users.js';
 import { replayEvents, reset, storeEvents } from './support.js';
 
@@ -891,6 +892,41 @@ test('AT51 a discovering source is judged by all it reports', async () => {
   assert.deepEqual(await seen(), ['stale', ['*/disk'], true]);
   await report('disk', 'host');
   assert.deepEqual(await seen(), ['fresh', [], false]);
+});
+
+test('a collector in Kubernetes is not stale for want of a disk', async () => {
+  await replay('C01');
+  const manifest = readFileSync('ops/kubernetes/enroll.yaml', 'utf8');
+  const kinds = [...manifest.matchAll(/--kind=(\w+)/g)].map(
+    ([, it = '']) => it,
+  );
+  // An older version enrolled it with every kind.
+  const token = await enroll(db, 'collector', 'stage', '');
+  assert.equal(await enroll(db, 'collector', 'stage', token, kinds), token);
+  const report = (minute: string) =>
+    storeEvents(
+      db,
+      [
+        {
+          ...{ v: 1, id: minute, kind: 'state', service: 'shop-api' },
+          ...{ env: 'stage', at: `2026-12-01T${minute}:00Z`, data: {} },
+        } as Event,
+      ],
+      { source: 'collector', received: at(`${minute}:10`) },
+    );
+  const seen = async () => {
+    const { text } = await viewer.get('/sources');
+    const { body } = await viewer.json('/v1/incidents');
+    return [
+      /data-source="collector" data-state="([^"]+)"/.exec(text)?.[1],
+      [...text.matchAll(/data-missing="([^"]+)"/g)].map(([, it]) => it),
+      body.items[0].staleSource,
+    ];
+  };
+  await report('10:45');
+  assert.deepEqual(await seen(), ['fresh', [], false]);
+  now = at('10:48:30');
+  assert.deepEqual(await seen(), ['stale', ['*/state'], true]);
 });
 
 test('empty lists and corrected incidents say what they are', async () => {

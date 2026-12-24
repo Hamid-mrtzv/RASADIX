@@ -19,6 +19,13 @@ spec:
             - $(MONITORED_ENV)
             - --token-file
             - /state/token
+            # A cluster has no disk of its own to measure.
+            - --kind=state
+            - --kind=exit
+            - --kind=route
+            - --kind=backup
+            - --kind=log
+            - --kind=db
           env:
             - name: MONITORED_ENV
               valueFrom:

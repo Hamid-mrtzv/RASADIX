@@ -87,6 +87,15 @@ test('AT54 enroll keeps a working token and replaces a lost one', async () => {
   enroll();
   assert.equal(token(), first);
   assert.ok((await findSource(db, first))?.scope.kinds.includes('route'));
+  // A collector in Kubernetes names the kinds it can send.
+  const some = (kind: string) =>
+    cli(
+      ...['enroll', 'cli-e', '--env', 'stage', '--token-file', file],
+      ...['--kind', kind],
+    );
+  assert.equal(some('state').status, 0);
+  assert.deepEqual((await findSource(db, first))?.scope.kinds, ['state']);
+  assert.equal(some('proxy').status, 1);
   assert.equal(enroll('prod').status, 0);
   assert.equal(token(), first);
   assert.equal((await findSource(db, first))?.scope.env, 'prod');
