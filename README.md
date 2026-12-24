@@ -377,8 +377,9 @@ that never arrived, and the three wrong findings are causes that changed on Swar
 promise for a real server.
 
 The pages are React components in `src/web/ui`, drawn on the server and continued in the browser
-([ADR 6](docs/adr/0006-pages-with-react.md)). Their parts come from [beUI](https://beui.dev) under the MIT license, and the
-fonts are Vazirmatn, Inter and Plus Jakarta Sans under the Open Font License. The licenses are served beside them in `/assets`.
+([ADR 6](docs/adr/0006-pages-with-react.md)). Their parts come from [beUI](https://beui.dev) and their charts from
+[EvilCharts](https://evilcharts.com), both under the MIT license, and the fonts are Vazirmatn, Inter
+and Plus Jakarta Sans under the Open Font License. The licenses are served beside them in `/assets`.
 
 ## Working on it
 

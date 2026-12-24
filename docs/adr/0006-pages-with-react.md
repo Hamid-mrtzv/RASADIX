@@ -6,7 +6,8 @@ filters, all in Persian. The maintainer chose the design system and the componen
 a dark theme.
 
 The NestJS process still draws every page, now with React, and the browser continues from the same markup.
-The parts of beUI in use are copied into `src/web/ui/beui`, as beUI intends. Everything the pages need is bundled by
+The parts of beUI in use are copied into `src/web/ui/beui`, as beUI intends, and two charts of
+[EvilCharts](https://evilcharts.com) into `src/web/ui/evilcharts`. Everything the pages need is bundled by
 the build, so the image installs no package for them.
 
 ## Considered options
