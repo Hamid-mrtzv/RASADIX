@@ -17,7 +17,7 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P13. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+**Status:** phase P14. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
 checks their domains, and local senders deliver events from files. The app runs the eleven rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence, what changed around it and a fixed report. It also warns before a
 certificate ends, when a backup fails or stays away, and estimates when a disk is full. An
@@ -29,7 +29,13 @@ outside [notices that RASADIX itself is down](docs/pilot.md#know-when-rasadix-is
 ## See it
 
 [A real failure in 38 seconds](docs/media/wrong-port.mp4): the proxy sends a domain to a wrong port, and RASADIX
-says so 3 minutes and 45 seconds later. Waiting is sped up. The pages are in Persian, the captions in English.
+says so 3 minutes and 45 seconds later. Waiting is sped up. It was filmed before
+the pages got their present look.
+
+The pages come in Persian and English, light and dark. Each reader switches both on the page.
+
+![An incident in English, dark: two minutes of database connections near capacity](docs/media/incident.jpg)
+![The services in Persian, light](docs/media/services-fa.jpg)
 
 With Docker, Node and pnpm, this replays a few problems and prints a login for each role.
 The model in it is a fake.
@@ -350,7 +356,7 @@ You need Node 24.7 or newer and pnpm.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build          # generates the Prisma client and type-checks
+pnpm build          # generates the Prisma client, type-checks and bundles the pages
 pnpm test           # unit and contract tests; build first
 pnpm test:db        # intake, scans, incidents and pages against a throwaway PostgreSQL in Docker
 pnpm lint           # pnpm format fixes most findings
@@ -369,6 +375,10 @@ CI runs the same commands, except the load test and the faults.
 faults. 39 of 42 findings were right, and none of the 23 healthy services had one. The missing fault is a Swarm image
 that never arrived, and the three wrong findings are causes that changed on Swarm. One run on one computer is no
 promise for a real server.
+
+The pages are React components in `src/web/ui`, drawn on the server and continued in the browser
+([ADR 6](docs/adr/0006-pages-with-react.md)). Their parts come from [beUI](https://beui.dev) under the MIT license, and the
+fonts are Vazirmatn, Inter and Plus Jakarta Sans under the Open Font License. The licenses are served beside them in `/assets`.
 
 ## Working on it
 
