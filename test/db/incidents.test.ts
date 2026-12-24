@@ -267,7 +267,7 @@ test('a scan that waited its turn skips windows finished meanwhile', async () =>
   await store([full('10:43'), full('10:44')]);
   await db.scan.create({ data: { ...scope, watermark: at('10:44') } });
   now = due('10:45');
-  let scan: Promise<void> | undefined;
+  let scan: Promise<unknown> | undefined;
   await db.$transaction(async (tx) => {
     // Another scan has done this window and is about to commit.
     await tx.scan.updateMany({ data: { watermark: at('10:45') } });
@@ -283,7 +283,7 @@ test('a close that commits during a scan is respected', async () => {
   await store([full('10:43'), full('10:44'), full('10:45')]);
   await scanAt('10:45');
   now = due('10:46');
-  let scan: Promise<void> | undefined;
+  let scan: Promise<unknown> | undefined;
   await db.$transaction(async (tx) => {
     await tx.incident.updateMany({
       data: { state: 'closed', closedAt: at('10:46'), version: 2 },
@@ -546,6 +546,7 @@ test('the app scans by itself unless detection is off', async () => {
         detection,
         model: { mode: 'off', apiKey: '', perDay: 20 },
         notifyUrl: '',
+        heartbeatUrl: '',
         telegram: null,
         keep: { events: 7, incidents: 30, audits: 90 },
       },

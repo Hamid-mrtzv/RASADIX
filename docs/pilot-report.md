@@ -55,7 +55,8 @@ rows never count.
 - The sender's dropped and refused counts are in its log and state file, not on `/sources`.
 - An outage longer than 30 minutes loses events: they are too old for the server then.
 - Two proxy minutes around each rotation of the Traefik log are unknown.
-- Nobody is told when the host of RASADIX itself is down, unless something outside calls `/ready`.
+- Nobody is told when the host of RASADIX itself is down, unless `HEARTBEAT_URL` is set or something outside
+  calls `/ready`.
 - The load test uses the loopback network, so it says nothing about a real one.
 
 ## Way back

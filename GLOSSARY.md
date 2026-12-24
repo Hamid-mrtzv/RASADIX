@@ -157,6 +157,11 @@ _Avoid_: Alert, page
 The one place that gets **Notifications**: a webhook or a Telegram chat.
 _Avoid_: Channel, integration
 
+**Heartbeat**:
+The empty request that tells a service outside the host, after each complete scan, that RASADIX works. Its
+absence is the news. It says nothing about the watched services.
+_Avoid_: Ping, health check
+
 **Operator**:
 A person who can acknowledge, close and give feedback on an **Incident**. A viewer can only read.
 _Avoid_: User, admin

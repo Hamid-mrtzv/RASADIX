@@ -26,6 +26,7 @@ import { IncidentReader } from './incidents/read.js';
 import { Cleaner, CleanSchedule } from './jobs/clean.js';
 import { telegram, webhook } from './jobs/destination.js';
 import { Explainer, ExplainSchedule } from './jobs/explain.js';
+import { Heartbeat } from './jobs/heartbeat.js';
 import { Notifier, NotifySchedule } from './jobs/notify.js';
 import { Scanner, ScanSchedule } from './jobs/scan.js';
 import { Watcher, WatchSchedule } from './jobs/silence.js';
@@ -119,7 +120,7 @@ export async function createApp(
     new Logger('Explain').warn('ANTHROPIC_API_KEY is empty: the model is off');
   }
   const modelState = { mode, perDay, name: model?.name ?? null };
-  const { notifyUrl, keep } = config;
+  const { notifyUrl, heartbeatUrl, keep } = config;
   const destination = config.telegram
     ? telegram(config.telegram)
     : notifyUrl
@@ -176,6 +177,7 @@ export async function createApp(
                 provide: ScanSchedule,
                 useValue: new ScanSchedule(
                   new Scanner(db, clock, model !== null, notifies),
+                  heartbeatUrl ? new Heartbeat(heartbeatUrl) : undefined,
                 ),
               },
               {

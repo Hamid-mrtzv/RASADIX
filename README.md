@@ -17,12 +17,13 @@ evidence behind it, what is still unknown, and the next check to make.
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P11. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+**Status:** phase P12. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
 checks their domains, and local senders deliver events from files. The app runs the eleven rules every minute, shows which services are
 broken, unknown, off or healthy, and gives each incident its evidence, what changed around it and a fixed report. It also warns before a
 certificate ends, when a backup fails or stays away, and estimates when a disk is full. An
 optional model can suggest the order of the next checks, and Telegram or a webhook can announce
-incidents and a silent collector; both are off by default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
+incidents and a silent collector; both are off by default. So is a heartbeat, with which a service
+outside [notices that RASADIX itself is down](docs/pilot.md#know-when-rasadix-is-down). It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
 [still open](docs/pilot-report.md).
 
 ## See it

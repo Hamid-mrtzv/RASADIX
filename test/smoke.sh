@@ -7,6 +7,8 @@ export POSTGRES_PASSWORD="canary$(openssl rand -hex 16)"
 export RASADIX_PORT="${RASADIX_PORT:-3199}"
 # Asked for, but without a key: everything below must work with the model off.
 export MODEL_MODE=claude ANTHROPIC_API_KEY=
+# Nobody listens there at first. The path stands for the secret in such an address.
+export HEARTBEAT_URL=http://outside:8080/canary-heartbeat
 # The collector would add events of this host. test/collector.sh covers it.
 export COMPOSE_PROFILES=
 url="http://127.0.0.1:$RASADIX_PORT"
@@ -23,7 +25,7 @@ expect() {
   done
   fail "$1 returned $status, expected $2"
 }
-trap '[ $? = 0 ] || echo "FAIL smoke test stopped early" >&2; [ -z "${sender:-}" ] || docker rm -f "$sender" >/dev/null 2>&1; rm -rf "${work:-/nonexistent}"; compose down -v --remove-orphans >/dev/null 2>&1' EXIT
+trap '[ $? = 0 ] || echo "FAIL smoke test stopped early" >&2; for it in ${sender:-} ${outside:-}; do docker rm -f "$it" >/dev/null 2>&1; done; rm -rf "${work:-/nonexistent}"; compose down -v --remove-orphans >/dev/null 2>&1' EXIT
 compose down -v --remove-orphans >/dev/null 2>&1
 
 compose up -d --build --wait || fail "stack did not start"
@@ -97,13 +99,22 @@ done
 [ "$(sql "SELECT count(*) FROM event")" = 1 ] || fail "data was lost"
 pass "app never restarted and data survived"
 
+outside=$(docker run -d --network rasadix-smoke_public --network-alias outside \
+  "$(docker inspect -f '{{.Image}}' "$container")" node -e \
+  "require('http').createServer((q, r) => { console.log(q.method, q.url); r.end() }).listen(8080)")
 expect /ready 200 # leaves an idle connection open, which a frozen database never closes
 compose pause db >/dev/null 2>&1
 compose stop -t 10 app >/dev/null 2>&1
 exit_code=$(docker inspect -f '{{.State.ExitCode}}' "$container")
-compose unpause db >/dev/null 2>&1
 [ "$exit_code" != 137 ] || fail "app had to be killed while the database was frozen"
+beats() { docker logs "$outside" 2>&1 | wc -l | tr -d ' '; }
+before=$(beats)
 docker start "$container" >/dev/null
+expect /ready 503
+sleep 5 # The first scan starts at once and gives up after 2.5 seconds.
+[ "$(beats)" = "$before" ] || fail "a heartbeat was sent without the database"
+compose unpause db >/dev/null 2>&1
+docker restart "$container" >/dev/null
 expect /ready 200
 pass "app stops promptly while the database is frozen"
 
@@ -116,6 +127,15 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ "$scanned" = 1 ] || fail "the app did not scan the stored event"
 pass "detection runs in the production image"
+
+beats=
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  beats=$(docker logs "$outside" 2>&1 | sort -u)
+  [ -n "$beats" ] && break
+  sleep 1
+done
+[ "$beats" = "GET /canary-heartbeat" ] || fail "no heartbeat arrived: $beats"
+pass "a heartbeat follows the scan, and none while the database is frozen"
 
 # The local sender runs from the same image, beside a service.
 sender_token=$(source_cli add host --env stage --service orders --kind disk --kind exit)
@@ -206,6 +226,7 @@ visible=$(compose logs 2>&1 && docker image inspect "$image" && docker history -
 case $visible in
   *"$POSTGRES_PASSWORD"*) fail "password found in the logs or the image" ;;
   *"$token"* | *"$old_token"* | *"$sender_token"*) fail "source token found in the logs" ;;
+  *canary-heartbeat*) fail "heartbeat address found in the logs" ;;
   *"$login_password"* | *"${session#*=}"*) fail "login secret found in the logs" ;;
   *"Database check failed"*) ;;
   *) fail "app logs do not explain why it was not ready" ;;

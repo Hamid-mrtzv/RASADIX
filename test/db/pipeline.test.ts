@@ -53,6 +53,7 @@ test('AT31 AT32 files from proxy, host and database become one announced inciden
       detection: false,
       model: { mode: 'off', apiKey: '', perDay: 20 },
       notifyUrl: '',
+      heartbeatUrl: '',
       telegram: null,
       keep: { events: 7, incidents: 30, audits: 90 },
     },

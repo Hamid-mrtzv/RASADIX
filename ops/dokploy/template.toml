@@ -15,6 +15,7 @@ env = [
   "DATABASES=",
   "TELEGRAM_BOT_TOKEN=",
   "TELEGRAM_CHAT_ID=",
+  "HEARTBEAT_URL=",
 ]
 
 [[config.domains]]

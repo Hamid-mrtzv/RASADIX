@@ -9,6 +9,8 @@ export interface Config {
   model: { mode: 'off' | 'fake' | 'claude'; apiKey: string; perDay: number };
   /** Where new incidents are announced. Empty means off. May hold a secret. */
   notifyUrl: string;
+  /** Asked after every complete scan. Empty means off. May hold a secret. */
+  heartbeatUrl: string;
   /** Announces to one chat instead. The token is a secret. Without one it is off. */
   telegram: { token: string; chat: string } | null;
   /** Days until records are deleted. */
@@ -56,19 +58,24 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error('ANTHROPIC_API_KEY must not contain spaces or line breaks');
   }
 
-  const notifyUrl = env.NOTIFY_URL ?? '';
-  const target = URL.parse(notifyUrl);
-  if (
-    notifyUrl &&
-    (!target ||
-      !['http:', 'https:'].includes(target.protocol) ||
-      target.username ||
-      target.password)
-  ) {
-    throw new Error(
-      'NOTIFY_URL must be an http or https address without a user or password',
-    );
-  }
+  const address = (name: string) => {
+    const value = env[name] ?? '';
+    const target = URL.parse(value);
+    if (
+      value &&
+      (!target ||
+        !['http:', 'https:'].includes(target.protocol) ||
+        target.username ||
+        target.password)
+    ) {
+      throw new Error(
+        `${name} must be an http or https address without a user or password`,
+      );
+    }
+    return value;
+  };
+  const notifyUrl = address('NOTIFY_URL');
+  const heartbeatUrl = address('HEARTBEAT_URL');
 
   const token = env.TELEGRAM_BOT_TOKEN ?? '';
   const chat = env.TELEGRAM_CHAT_ID ?? '';
@@ -102,6 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     detection: detection === 'on',
     model: { mode, apiKey, perDay },
     notifyUrl,
+    heartbeatUrl,
     telegram: token ? { token, chat } : null,
     keep,
   };

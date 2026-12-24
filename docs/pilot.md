@@ -133,7 +133,26 @@ when a service in its scope has sent no proxy, database or disk sample for three
 it only the services and kinds it really sends. Deploys and exits have no rhythm: their silence
 means nothing, and their arrival does not hide a missing sample.
 
-RASADIX cannot report that its own host is down. Have something outside it call `/ready`.
+### Know when RASADIX is down
+
+A host that is down sends no message, so a service outside it has to notice. Set `HEARTBEAT_URL` to an
+address it gives you, for example a check at healthchecks.io or a push monitor of an Uptime Kuma on
+another machine. After every complete scan, once a minute, the app sends it one `GET` with no body, no
+name and no number. The service still sees the address of your server and the time.
+
+1. Make a check there that expects a request every minute, and that waits 5 minutes before it raises
+   the alarm. An update or a restart stays within that.
+2. Put its address in `.env` as `HEARTBEAT_URL`, then `docker compose up -d`. Whoever has the address can
+   fake the heartbeat, so treat it as a secret.
+3. **See the first request arrive there.** Many services raise no alarm for a check that never heard anything.
+4. Try it: `docker compose stop app`, wait for the alarm, then `docker compose start app`.
+
+The heartbeat stops when the host, its network, the app or the database is down, when a scan hangs or
+fails for even one service, and with `DETECTION=off`. It does not say that your services are fine, that
+a collector reports, or that your domains can be reached from outside. When the service outside is away,
+detection goes on, and the log of the app says once that the heartbeat did not arrive.
+
+Something outside that can reach the page may call `/ready` as well. That checks the database, not detection.
 
 ## Retention, backup and restore
 
@@ -177,11 +196,12 @@ Never restore over the live database without a plan for the data it has received
 | R11 returns for a backup nobody needs | Send one event for it with `"status":"retired"` |
 | There are no log codes | `LOG_CODES` is off by default, and only services in trouble are read. `docker compose logs collector` says when the gate answered 403 |
 | Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
+| The heartbeat stopped | Is the host up, does `/ready` answer 200, and what does `docker compose logs app` say about `Scan` and `Heartbeat`? |
 | `/ready` answers 503 | Restore the database. Senders keep their events and repeat them. Compare their dropped count |
 | The model does not answer | `MODEL_MODE=off`. The fixed report stays |
-| Data has leaked | Empty `NOTIFY_URL` and `TELEGRAM_BOT_TOKEN`, `MODEL_MODE=off`, disable the source, find the path. Start again after the redaction tests pass |
+| Data has leaked | Empty `NOTIFY_URL`, `TELEGRAM_BOT_TOKEN` and `HEARTBEAT_URL`, `MODEL_MODE=off`, disable the source, find the path. Start again after the redaction tests pass |
 
-To stop everything that leaves the app: empty `NOTIFY_URL` and `TELEGRAM_BOT_TOKEN`, set
+To stop everything that leaves the app: empty `NOTIFY_URL`, `TELEGRAM_BOT_TOKEN` and `HEARTBEAT_URL`, set
 `MODEL_MODE=off` and `DETECTION=off`, then `docker compose up -d`. `disable <id>` revokes a source. Nothing here
 changes the monitored services.
 

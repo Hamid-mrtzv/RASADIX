@@ -21,6 +21,7 @@ import {
   merge,
   type Recorded,
 } from '../incidents/merge.js';
+import type { Heartbeat } from './heartbeat.js';
 import { Schedule } from './schedule.js';
 
 const SECOND = 1000;
@@ -56,8 +57,12 @@ export class Scanner {
     private readonly notifies = false,
   ) {}
 
-  /** One failing service does not hold back the others; its next scan retries. */
-  async scan(): Promise<void> {
+  /**
+   * One failing service does not hold back the others; its next scan retries.
+   * True when every service was checked up to now.
+   */
+  async scan(): Promise<boolean> {
+    let complete = true;
     const target = lastWindowEnd(this.clock());
     const since = new Date(minutesFrom(target, -CATCH_UP).getTime() - LOOKBACK);
     const scopes = await this.db.event.groupBy({
@@ -69,15 +74,17 @@ export class Scanner {
       orderBy: [{ env: 'asc' }, { service: 'asc' }],
     });
     for (const { env, service } of scopes) {
-      if (this.stopping) return;
+      if (this.stopping) return false;
       try {
-        await this.scanScope({ env, service }, target);
+        if (!(await this.scanScope({ env, service }, target))) complete = false;
       } catch (error) {
+        complete = false;
         this.logger.error(
           `Scan of ${env}/${service} failed: ${causeOf(error)}`,
         );
       }
     }
+    return complete && !this.stopping;
   }
 
   /** Lets the current window finish and starts no other. */
@@ -85,7 +92,8 @@ export class Scanner {
     this.stopping = true;
   }
 
-  private async scanScope(scope: Scope, target: Date) {
+  /** False when the clock went back: nothing is checked until it catches up. */
+  private async scanScope(scope: Scope, target: Date): Promise<boolean> {
     const row = await this.db.scan.findUnique({
       where: { env_service: scope },
     });
@@ -115,6 +123,7 @@ export class Scanner {
       done = minutesFrom(done, 1);
       await this.evaluateWindow(scope, done);
     }
+    return done <= target;
   }
 
   private async hasLateData(
@@ -401,11 +410,17 @@ async function readActive(
 
 /** Runs the scanner 30 seconds after every minute, and never twice at once. */
 export class ScanSchedule extends Schedule {
-  constructor(scanner: Scanner) {
+  constructor(scanner: Scanner, heartbeat?: Heartbeat) {
     super(
       'Scan',
-      () => scanner.scan(),
-      () => scanner.stop(),
+      async () => {
+        // Not awaited: the next scan never waits for the network.
+        if (await scanner.scan()) void heartbeat?.beat();
+      },
+      () => {
+        scanner.stop();
+        heartbeat?.stop();
+      },
       () => MINUTE - ((Date.now() - SETTLE) % MINUTE),
     );
   }
