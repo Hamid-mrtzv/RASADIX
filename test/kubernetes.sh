@@ -119,6 +119,23 @@ case $inside in *"$secret"*) fail "the collector knows the password of the datab
 case $inside in *PLATFORM=kubernetes*) ;; *) fail "the settings of the collector are not shown" ;; esac
 pass "AT67 the collector may list nine kinds of objects and nothing else"
 
+# What the page of the sources says about the collector.
+judged() {
+  $own exec deployment/app -c app -- node --input-type=module -e '
+    import { createDatabase } from "/app/dist/src/database.js";
+    import { IncidentReader } from "/app/dist/src/incidents/read.js";
+    const db = createDatabase(process.env.DATABASE_URL);
+    const rows = await new IncidentReader(db, () => new Date()).sources();
+    const { status, missing } = rows.find(({ id }) => id === "collector");
+    console.log(status, ...missing.map(({ kind }) => kind));
+    await db.$disconnect();'
+}
+is_judged() { [ "$(judged)" = "$1" ]; }
+until_true 90 "the collector counts as fresh" is_judged fresh
+# An older version registered it for a disk too. The next rollout, just below, corrects that.
+sql "UPDATE source SET scopes = jsonb_set(scopes::jsonb, '{kinds}', scopes::jsonb->'kinds' || '[\"disk\"]') WHERE id = 'collector'" >/dev/null
+is_judged "stale disk" || fail "a collector that owes a disk is judged: $(judged)"
+
 # The logs need a second permission, which a person adds by name.
 sed -i.bak 's/^LOG_CODES=.*/LOG_CODES=on/' "$work/install/collector/collector.env"
 sed -i.bak 's/collector.yaml\]/collector.yaml, logs.yaml]/' "$work/install/collector/kustomization.yaml"
@@ -129,6 +146,9 @@ until_true 20 "the permission to read logs" logs_open
 for what in "create pods/exec" "get secrets" "list configmaps" "delete pods"; do
   [ "$(may $what)" = no ] || fail "with the logs, the collector may $what"
 done
+
+until_true 180 "the collector counts as fresh after the rollout" is_judged fresh
+pass "a collector in a cluster is not stale for want of a disk"
 
 domains() { sql "SELECT DISTINCT ON (payload_json->>'route') service || ' ' || concat_ws(' ', payload_json->>'route', payload_json->>'status', payload_json->>'backend', payload_json->>'port')
   FROM event WHERE kind = 'route' ORDER BY payload_json->>'route', at DESC"; }
