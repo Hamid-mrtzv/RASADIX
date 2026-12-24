@@ -5,6 +5,7 @@ import {
   completeness,
   evaluate,
   type Rule,
+  type Settled,
   THRESHOLDS,
   verdict,
 } from '../src/detection/evaluate.js';
@@ -27,8 +28,8 @@ const load = (name: string) => {
   return structuredClone(found);
 };
 const end = new Date('2026-12-01T10:45:00Z');
-const run = (events: Event[], since?: Date) =>
-  evaluate(events, end, THRESHOLDS, since);
+const run = (events: Event[], since?: Date, settled?: Settled[]) =>
+  evaluate(events, end, THRESHOLDS, since, settled);
 const rules = (events: Event[], since?: Date) =>
   run(events, since).map(({ rule }) => rule);
 const judge = (rule: Rule, resource: string, events: Event[]) =>
@@ -511,4 +512,159 @@ test('AT58 one exit that Docker reports as out of memory is enough', () => {
   );
   // Silence after it does not prove that memory is enough now.
   assert.equal(judge('R8', 'orders-1', load('C31').events), 'unknown');
+});
+
+const cert = (
+  minute: number,
+  certTo: string,
+  certFrom = '2026-09-01T00:00:00Z',
+) =>
+  make('route', minute, {
+    ...{ route: 'a.example.com', tls: true, status: 200, failure: 'none' },
+    ...{ backend: 'open', port: 80, cert: 'valid', certFrom, certTo },
+  });
+
+test('AT76 a certificate is told from 14 days before its end', () => {
+  const [found] = run(load('C68').events);
+  assert.deepEqual(
+    [found?.resource, found?.verdict, found?.severity, found?.facts],
+    [
+      'shop.example.com',
+      'strong',
+      'warning',
+      {
+        observed: { daysLeft: 9, until: '2026-12-11T10:00:00Z' },
+        limits: { days: 14 },
+      },
+    ],
+  );
+  const three = (to: string, from?: string) =>
+    rules([42, 43, 44].map((minute) => cert(minute, to, from)));
+  assert.deepEqual(three('2026-12-15T10:42:00Z'), []);
+  assert.deepEqual(three('2026-12-15T10:41:59Z'), ['R10']);
+  // One of six days is renewed when two are left. That alone is no problem.
+  assert.deepEqual(three('2026-12-03T10:00:00Z', '2026-11-27T10:00:00Z'), []);
+  assert.deepEqual(three('2026-12-02T09:00:00Z', '2026-11-26T09:00:00Z'), [
+    'R10',
+  ]);
+  const last = [43, 44].map((it) => cert(it, '2026-12-02T10:00:00Z'));
+  assert.deepEqual(rules(last), []);
+  assert.equal(judge('R10', 'a.example.com', last), 'unknown');
+});
+
+test('AT76 a certificate an operator knows about is not reported again', () => {
+  const to = '2026-12-10T10:00:00Z';
+  const events = [42, 43, 44].map((minute) => cert(minute, to));
+  const closed = (until: string) => [
+    {
+      ...{ rule: 'R10', resource: 'a.example.com', closedAt: new Date(0) },
+      facts: { observed: { until }, limits: {} },
+    },
+  ];
+  assert.deepEqual(run(events, undefined, closed(to)), []);
+  // Another certificate that ends soon is another problem.
+  const other = closed('2026-12-01T09:00:00Z');
+  assert.equal(run(events, undefined, other).length, 1);
+});
+
+const backup = (
+  at: string,
+  status: string,
+  { dueHours = 24, ...rest }: { dueHours?: number; endedAt?: string } = {},
+) =>
+  ({
+    ...make('backup', 0, { backup: 'main', status, dueHours, ...rest }),
+    at,
+  }) as Event;
+const told = (events: Event[], closed?: Date) =>
+  run(
+    events,
+    closed,
+    closed && [
+      {
+        ...{ rule: 'R11', resource: 'main', closedAt: closed },
+        facts: { observed: {}, limits: {} },
+      },
+    ],
+  ).map(({ facts }) => facts.observed);
+
+test('AT77 a failed backup and a missing one are told apart', () => {
+  const good = backup('2026-12-01T01:00:00Z', 'success');
+  const bad = backup('2026-12-01T09:00:00Z', 'failed');
+  assert.deepEqual(told([good]), []);
+  assert.deepEqual(told([good, bad]), [
+    {
+      status: 'failed',
+      hours: 9,
+      succeeded: 1,
+      failed: 1,
+      lastSuccess: '2026-12-01T01:00:00Z',
+    },
+  ]);
+  // The end counts, not when it was reported.
+  const old = backup('2026-12-01T10:00:00Z', 'success', {
+    endedAt: '2026-11-30T10:45:00Z',
+  });
+  assert.deepEqual(told([old]), [
+    {
+      status: 'late',
+      hours: 24,
+      succeeded: 1,
+      failed: 0,
+      lastSuccess: '2026-11-30T10:45:00Z',
+    },
+  ]);
+  const minuteLess = { endedAt: '2026-11-30T10:46:00Z' };
+  assert.deepEqual(
+    told([backup('2026-12-01T10:00:00Z', 'success', minuteLess)]),
+    [],
+  );
+  // Both at once: the last success is too long ago, and the last run failed.
+  const [both] = told([backup('2026-11-29T01:00:00Z', 'success'), bad]);
+  assert.deepEqual([both?.status, both?.failed, both?.hours], ['late', 1, 57]);
+  // It never succeeded.
+  assert.deepEqual(told([bad]), [
+    { status: 'failed', hours: 1, succeeded: 0, failed: 1, lastSuccess: '' },
+  ]);
+  assert.equal(judge('R11', 'main', [good]), 'clear');
+  assert.equal(judge('R11', 'main', [bad]), 'strong');
+  assert.equal(judge('R11', 'main', []), 'unknown');
+});
+
+test('AT77 a backup nobody expects any more is not missed', () => {
+  const old = backup('2026-11-20T01:00:00Z', 'success');
+  const retired = backup('2026-11-25T01:00:00Z', 'retired');
+  assert.deepEqual(told([old]).length, 1);
+  assert.deepEqual(told([old, retired]), []);
+  assert.equal(judge('R11', 'main', [old, retired]), 'clear');
+  // Expected again. What was before does not count.
+  const [again] = told([
+    old,
+    retired,
+    backup('2026-12-01T09:00:00Z', 'failed'),
+  ]);
+  assert.deepEqual([again?.status, again?.succeeded], ['failed', 0]);
+});
+
+test('AT77 a closed incident comes back with the next missed or failed run', () => {
+  const closed = new Date('2026-12-01T09:30:00Z');
+  const missed = (at: string) => told([backup(at, 'success')], closed).length;
+  // Due at 09:00, before the closing, and again at 10:00 the day after.
+  assert.equal(missed('2026-11-30T09:00:00Z'), 0);
+  assert.equal(missed('2026-11-30T10:00:00Z'), 1);
+  assert.equal(missed('2026-11-29T10:00:00Z'), 1);
+  const failed = (at: string) =>
+    told(
+      [backup('2026-12-01T01:00:00Z', 'success'), backup(at, 'failed')],
+      closed,
+    ).length;
+  assert.equal(failed('2026-12-01T09:29:00Z'), 0);
+  assert.equal(failed('2026-12-01T09:31:00Z'), 1);
+  // Told again later, for example by a collector that lost its memory.
+  const again = backup('2026-12-01T10:00:00Z', 'failed', {
+    endedAt: '2026-12-01T09:00:00Z',
+  });
+  assert.deepEqual(told([again], closed), []);
+  // Another problem was closed, and nobody has heard of this one.
+  assert.equal(run([again], closed).length, 1);
 });

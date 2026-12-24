@@ -40,3 +40,13 @@ test('equal numbers from other evidence or rules are another result', () => {
     });
   }
 });
+
+test('a real problem is announced although a notice is open', () => {
+  const notice = { ...finding, rule: 'R10', resource: 'a.example.com' };
+  const known = [notice, { ...notice, rule: 'R11' }];
+  assert.equal(merge({ known, window: [] }, [finding], 1).alert, true);
+  const other = { ...notice, rule: 'R11', resource: 'dump' } as Finding;
+  assert.equal(merge({ known, window: [] }, [other], 1).alert, false);
+  const both = { known: [...known, finding], window: [] };
+  assert.equal(merge(both, [finding], 1).alert, false);
+});

@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync, statfsSync } from 'node:fs';
-import { type Event, isEvent } from '../src/events/event.js';
+import { fails } from '../src/detection/rules.js';
+import { type Event, isEvent, type LogCode } from '../src/events/event.js';
 import { MAX_SERVICES } from '../src/sources/sources.js';
-import type { Snapshot } from './docker.js';
+import type { Snapshot, Storage } from './docker.js';
 import type { Memory as Cluster } from './kubernetes.js';
 import type { Memory } from './lifecycle.js';
+import { codesIn } from './logs.js';
 import type { Domains, Remembered as Routes } from './routes.js';
 import type { Sender } from './sender.js';
 import { nameOf, stableId } from './target.js';
@@ -11,6 +13,20 @@ import { nameOf, stableId } from './target.js';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const RETRY = 15 * SECOND;
+/** Docker has to measure every volume for it, so it is not asked every minute. */
+const STORAGE_EVERY = 60 * MINUTE;
+const STORAGE_RETRY = 10 * MINUTE;
+/** When everything is broken at once, the logs of a few are enough. */
+const LOG_SERVICES = 10;
+const LOGS_EACH = 3;
+
+export interface Platform {
+  read(): Promise<Snapshot>;
+  /** Absent where nothing measures it. */
+  storage?(): Promise<Storage>;
+  /** Absent unless reading logs was switched on. */
+  log?(path: string, from: number, to: number): Promise<string>;
+}
 
 export interface Settings {
   env: string;
@@ -27,6 +43,8 @@ export interface Remembered {
   docker: Memory;
   routes: Routes;
   cluster: Cluster;
+  /** When to ask next what fills the disk. */
+  storage?: number;
 }
 
 export function remembered(sender: Sender): Remembered {
@@ -41,11 +59,14 @@ export function remembered(sender: Sender): Remembered {
 /** Samples a platform once a minute and hands the events to the sender. */
 export class Collector {
   private nextTry = 0;
-  private checking = false;
+  /** What is still running since an earlier minute. */
+  private readonly busy = new Set<string>();
+  /** Services with a domain that did not answer in the last check. */
+  private failing = new Set<string>();
 
   constructor(
     private readonly settings: Settings,
-    private readonly platform: { read(): Promise<Snapshot> },
+    private readonly platform: Platform,
     private readonly sender: Sender,
     private readonly clock: () => number = Date.now,
     private readonly domains?: Pick<Domains, 'samples'>,
@@ -62,7 +83,10 @@ export class Collector {
         this.sender.push(this.events(snapshot, minute));
         memory.minute = minute;
         this.sender.report('platform', '');
-        void this.check(snapshot, minute);
+        // Each may take many seconds, and nothing else should wait for it.
+        void this.alone('domain checks', () => this.check(snapshot, minute));
+        void this.alone('disk usage', () => this.measure(minute));
+        void this.alone('logs', () => this.readLogs(snapshot, minute));
       } catch (error) {
         // Nothing is sent for this minute, so nothing looks healthy or gone.
         this.nextTry = this.clock() + RETRY;
@@ -73,47 +97,118 @@ export class Collector {
     await this.sender.run();
   }
 
-  /** A silent domain takes many seconds, and nothing else should wait for it. */
-  private async check(snapshot: Snapshot, minute: number) {
-    // Slower than a minute: this one stays without a sample.
-    if (!this.domains || this.checking) return;
-    this.checking = true;
+  /** Slower than a minute: the next one stays without a sample. */
+  private async alone(name: string, work: () => Promise<void>) {
+    if (this.busy.has(name)) return;
+    this.busy.add(name);
     try {
-      const { env } = this.settings;
-      const at = iso(minute);
-      const samples = await this.domains.samples(snapshot);
-      const allowed = this.allowed(snapshot);
-      const lost = samples.filter(({ service }) => !allowed.has(service));
-      this.sender.report(
-        'domain services',
-        lost.length
-          ? `${lost.length} domains name a service that is not here`
-          : '',
-      );
-      this.sender.push(
-        this.valid(
-          'domains left out',
-          samples
-            .filter(({ service }) => allowed.has(service))
-            .map(({ service, data }) => ({
-              ...{ v: 1, kind: 'route', service, env, at },
-              id: stableId('rt', env, service, data.route, at),
-              data,
-            })),
-        ),
-      );
-      this.sender.report('domain checks', '');
+      await work();
+      this.sender.report(name, '');
     } catch (error) {
       const { code, message } = Object(error);
-      this.sender.report('domain checks', String(code ?? message));
+      this.sender.report(name, String(code ?? message));
     } finally {
-      this.checking = false;
+      this.busy.delete(name);
     }
   }
 
+  private async check(snapshot: Snapshot, minute: number) {
+    if (!this.domains) return;
+    const { env } = this.settings;
+    const at = iso(minute);
+    const samples = await this.domains.samples(snapshot);
+    this.failing = new Set(samples.filter(fails).map(({ service }) => service));
+    const allowed = this.allowed(snapshot);
+    const lost = samples.filter(({ service }) => !allowed.has(service));
+    this.sender.report(
+      'domain services',
+      lost.length
+        ? `${lost.length} domains name a service that is not here`
+        : '',
+    );
+    this.sender.push(
+      this.valid(
+        'domains left out',
+        samples
+          .filter(({ service }) => allowed.has(service))
+          .map(({ service, data }) => ({
+            ...{ v: 1, kind: 'route', service, env, at },
+            id: stableId('rt', env, service, data.route, at),
+            data,
+          })),
+      ),
+    );
+  }
+
+  private async measure(minute: number) {
+    const memory = remembered(this.sender);
+    if (!this.platform.storage || minute < (memory.storage ?? 0)) return;
+    memory.storage = minute + STORAGE_RETRY;
+    const { env, host: service } = this.settings;
+    const at = iso(minute);
+    const data = await this.platform.storage();
+    this.sender.push(
+      this.valid('disk usage left out', [
+        {
+          ...{ v: 1, kind: 'storage', service, env, at, data },
+          id: stableId('du', env, service, at),
+        },
+      ]),
+    );
+    memory.storage = minute + STORAGE_EVERY;
+  }
+
+  /** The minute that just ended, and only of services that have a problem. */
+  private async readLogs(snapshot: Snapshot, minute: number) {
+    const { platform, failing } = this;
+    if (!platform.log) return;
+    const { env } = this.settings;
+    const from = minute - MINUTE;
+    const troubled = new Set([
+      ...snapshot.exits
+        .filter(({ planned }) => planned !== true)
+        .map(({ service }) => service),
+      ...snapshot.services
+        .filter(({ state }) => state.ready < (state.desired ?? 0))
+        .map(({ service }) => service),
+      ...failing,
+    ]);
+    const allowed = this.allowed(snapshot);
+    const problems: unknown[] = [];
+    const found = await Promise.all(
+      [...troubled]
+        .filter((service) => allowed.has(service))
+        .slice(0, LOG_SERVICES)
+        .map(async (service) => {
+          const counts: Partial<Record<LogCode, number>> = {};
+          const paths = snapshot.logs?.get(service) ?? [];
+          for (const path of paths.slice(0, LOGS_EACH)) {
+            try {
+              const text = await platform.log?.(path, from, minute);
+              const codes = codesIn(text ?? '', from, minute);
+              for (const [code, count] of Object.entries(codes)) {
+                counts[code as LogCode] =
+                  (counts[code as LogCode] ?? 0) + count;
+              }
+            } catch (error) {
+              problems.push(error);
+            }
+          }
+          const at = iso(from);
+          return Object.entries(counts).map(([code, count]) => ({
+            ...{ v: 1, kind: 'log', service, env, at },
+            id: stableId('lg', env, service, code, at),
+            data: { code, count },
+          }));
+        }),
+    );
+    this.sender.push(this.valid('log codes left out', found.flat()));
+    if (problems.length) throw problems[0];
+  }
+
   /** The server takes a limited number of services, and one place is for the host. */
-  private allowed({ services, exits }: Snapshot) {
-    const all = [...services, ...exits].map(({ service }) => service);
+  private allowed({ services, exits, backups = [] }: Snapshot) {
+    const all = [...services, ...exits, ...backups].map((it) => it.service);
     const names = [...new Set(all)].sort();
     this.sender.report(
       'services',
@@ -125,9 +220,10 @@ export class Collector {
   }
 
   private events(snapshot: Snapshot, minute: number): Event[] {
-    const { services, exits } = snapshot;
+    const { services, exits, backups = [] } = snapshot;
     const { env } = this.settings;
     const at = iso(minute);
+    const now = iso(this.clock());
     const allowed = this.allowed(snapshot);
     return this.valid('events left out', [
       ...services
@@ -143,6 +239,13 @@ export class Collector {
           ...{ v: 1, kind: 'exit', service, env },
           at: iso(time * SECOND),
           id: stableId('ex', ...id),
+          data,
+        })),
+      ...backups
+        .filter(({ service }) => allowed.has(service))
+        .map(({ service, id, data }) => ({
+          ...{ v: 1, kind: 'backup', service, env, at: now },
+          id: stableId('bk', env, service, ...id, now),
           data,
         })),
       ...this.disks(at),

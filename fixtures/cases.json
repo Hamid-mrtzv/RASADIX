@@ -6634,5 +6634,842 @@
         }
       }
     ]
+  },
+  {
+    "case": "C68",
+    "description": "A certificate ends in ten days",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R10"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-11T10:00:00Z"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-11T10:00:00Z"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-11T10:00:00Z"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C69",
+    "description": "A certificate ends in twenty days",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-21T10:00:00Z"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-21T10:00:00Z"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": 200,
+          "failure": "none",
+          "backend": "open",
+          "port": 3000,
+          "cert": "valid",
+          "certFrom": "2026-09-12T10:00:00Z",
+          "certTo": "2026-12-21T10:00:00Z"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C70",
+    "description": "A certificate ended",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "cert_expired",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "expired"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "expired"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "expired"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C71",
+    "description": "A certificate is for another name",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "cert_name",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "name"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "name"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "name"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C72",
+    "description": "Nobody known signed the certificate",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R9"
+    ],
+    "expectedCause": "cert_chain",
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-42",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "chain"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-43",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "chain"
+        }
+      },
+      {
+        "v": 1,
+        "id": "route-shop-44",
+        "kind": "route",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "route": "shop.example.com",
+          "tls": true,
+          "status": null,
+          "failure": "tls",
+          "backend": "open",
+          "port": 3000,
+          "cert": "chain"
+        }
+      }
+    ]
+  },
+  {
+    "case": "C73",
+    "description": "The last backup succeeded in time",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-1",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-11-30T14:45:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "success",
+          "dueHours": 26
+        }
+      }
+    ]
+  },
+  {
+    "case": "C74",
+    "description": "No backup succeeded in time",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R11"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-1",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-11-30T07:45:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "success",
+          "dueHours": 26
+        }
+      }
+    ]
+  },
+  {
+    "case": "C75",
+    "description": "The last backup failed",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [
+      "R11"
+    ],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-1",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-11-30T14:45:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "success",
+          "dueHours": 26
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-2",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "failed",
+          "dueHours": 26
+        }
+      }
+    ]
+  },
+  {
+    "case": "C76",
+    "description": "A backup failed and then succeeded",
+    "windowEnd": "2026-12-01T10:45:00Z",
+    "expectedActive": [],
+    "events": [
+      {
+        "v": 1,
+        "id": "state-42",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:42:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-43",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:43:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "state-44",
+        "kind": "state",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:44:00Z",
+        "data": {
+          "desired": 1,
+          "running": 1,
+          "ready": 1,
+          "reason": "none",
+          "app": "other"
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-1",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T09:30:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "failed",
+          "dueHours": 26
+        }
+      },
+      {
+        "v": 1,
+        "id": "bk-2",
+        "kind": "backup",
+        "service": "orders",
+        "env": "stage",
+        "at": "2026-12-01T10:30:00Z",
+        "data": {
+          "backup": "orders-db",
+          "status": "success",
+          "dueHours": 26
+        }
+      }
+    ]
   }
 ]

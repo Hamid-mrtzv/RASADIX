@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import type { Event, Kind } from '../src/events/event.js';
 import { isEvent } from '../src/events/event.js';
-import { mapDokployBuild } from './dokploy.js';
+import {
+  type BackupTarget,
+  mapDokployBackup,
+  mapDokployBuild,
+} from './dokploy.js';
 import { stableId, type Target } from './target.js';
 import { summarizeTraefik } from './traefik.js';
 
@@ -16,7 +20,12 @@ const HEAD = 1024;
 /** One file the sender may read, and what it means. Nothing else is opened. */
 export type Input =
   | { type: 'traefik'; file: string; routers: Record<string, Target> }
-  | { type: 'dokploy'; file: string; apps: Record<string, Target> }
+  | {
+      type: 'dokploy';
+      file: string;
+      apps?: Record<string, Target>;
+      backups?: Record<string, BackupTarget>;
+    }
   | ({ type: 'db' | 'disk' | 'exit'; file: string } & Target);
 
 /** How far a file was read. The hash of its start tells a rotated file apart. */
@@ -193,7 +202,12 @@ function toEvent(
   line: any,
   offset: string,
 ): Event | null {
-  if (input.type === 'dokploy') return mapDokployBuild(line, input.apps);
+  if (input.type === 'dokploy') {
+    return (
+      mapDokployBuild(line, input.apps ?? {}) ??
+      mapDokployBackup(line, input.backups ?? {})
+    );
+  }
   const { service, env } = input;
   const { at } = line;
   const event = (id: string, kind: Kind, data: object) =>

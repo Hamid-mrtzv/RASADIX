@@ -9,11 +9,11 @@ const ajv = new Ajv2020({ formats: { 'date-time': true } });
 const isEvent = ajv.compile(read('contracts/event.schema.json'));
 const isExplanation = ajv.compile(read('contracts/explanation.schema.json'));
 
-test('every event in the 67 replay cases matches the event schema', () => {
+test('every event in the 76 replay cases matches the event schema', () => {
   const cases: { case: string; events: { id: string }[] }[] = read(
     'fixtures/cases.json',
   );
-  assert.equal(cases.length, 67);
+  assert.equal(cases.length, 76);
   for (const { case: name, events } of cases) {
     for (const event of events) {
       assert.ok(isEvent(event), `${name} ${event.id}`);

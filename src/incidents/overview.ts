@@ -1,12 +1,15 @@
 import { type Rule, THRESHOLDS } from '../detection/evaluate.js';
+import { backupsOf, view } from '../detection/rules.js';
 import {
   type ServiceStatus,
   STATES,
   serviceStatus,
 } from '../detection/status.js';
-import { lastWindowEnd, toEvent } from '../events/history.js';
+import type { Event } from '../events/event.js';
+import { lastBackups, lastWindowEnd, toEvent } from '../events/history.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { collectors } from '../sources/sources.js';
+import { disksOf } from './disks.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,6 +23,8 @@ interface Row {
   reason: ServiceStatus['reason'] | 'source_silent' | 'removed';
   /** Why it is broken. */
   rules: Rule[];
+  /** What needs attention although the service works. */
+  notices: Rule[];
   incidentId: string | null;
   ready: number | null;
   desired: number | null;
@@ -60,20 +65,26 @@ export async function overview(db: PrismaClient, now: Date) {
     gte: new Date(windowEnd.getTime() - span),
     lt: windowEnd,
   });
-  const [sources, known, reporting, recent, incidents] = await Promise.all([
-    collectors(db, now),
-    lastStates(db, windowEnd),
-    db.event.groupBy({ by: ['env', 'service'], where: { at: since(HOUR) } }),
-    // The rules that make a service broken look back six minutes at most.
-    db.event.findMany({
-      where: { at: since(6 * MINUTE) },
-      orderBy: { at: 'asc' },
-    }),
-    db.incident.findMany({
-      where: { state: { not: 'closed' } },
-      select: { id: true, env: true, service: true },
-    }),
-  ]);
+  const [sources, known, reporting, recent, incidents, runs, disks] =
+    await Promise.all([
+      collectors(db, now),
+      lastStates(db, windowEnd),
+      db.event.groupBy({
+        by: ['env', 'service'],
+        where: { at: since(HOUR), kind: { not: 'backup' } },
+      }),
+      // The rules that make a service broken look back six minutes at most.
+      db.event.findMany({
+        where: { at: since(6 * MINUTE) },
+        orderBy: { at: 'asc' },
+      }),
+      db.incident.findMany({
+        where: { state: { not: 'closed' } },
+        select: { id: true, env: true, service: true },
+      }),
+      lastBackups(db, windowEnd),
+      disksOf(db, now),
+    ]);
 
   const seen = new Map(sources.map(({ id, lastSeenAt }) => [id, lastSeenAt]));
   const reports = new Set(
@@ -89,6 +100,7 @@ export async function overview(db: PrismaClient, now: Date) {
   });
   const last = new Map(states.map((it) => [keyOf(it), it]));
   const events = Map.groupBy(recent, keyOf);
+  const backups = Map.groupBy(runs, keyOf);
   const active = new Map(incidents.map((it) => [keyOf(it), it.id]));
 
   const services: Row[] = [];
@@ -98,8 +110,9 @@ export async function overview(db: PrismaClient, now: Date) {
   );
   for (const [key, { env, service }] of scopes) {
     const own = (events.get(key) ?? []).map(toEvent);
-    const { state, reason, findings } = serviceStatus(
-      own,
+    const { state, reason, findings, notices } = serviceStatus(
+      // Those of the last minutes are in both, and count once.
+      [...own, ...(backups.get(key) ?? []).map(toEvent)],
       windowEnd,
       THRESHOLDS,
     );
@@ -117,6 +130,7 @@ export async function overview(db: PrismaClient, now: Date) {
       state,
       reason: reason === 'no_samples' ? silence : reason,
       rules: [...new Set(findings.map(({ rule }) => rule))],
+      notices: [...new Set(notices.map(({ rule }) => rule))],
       incidentId: active.get(key) ?? null,
       ready: counts?.ready ?? null,
       desired: counts?.desired ?? null,
@@ -126,7 +140,37 @@ export async function overview(db: PrismaClient, now: Date) {
   const order = (row: Row) => `${STATES.indexOf(row.state)}/${keyOf(row)}`;
   services.sort((a, b) => (order(a) < order(b) ? -1 : 1));
   unwatched.sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
-  return { at: now, windowEnd, collectors: sources, services, unwatched };
+  return {
+    ...{ at: now, windowEnd, collectors: sources, services, unwatched, disks },
+    certificates: certificatesOf(recent.map(toEvent)),
+    backups: [...backups.values()]
+      .flatMap((rows) =>
+        backupsOf(view(rows.map(toEvent), windowEnd, THRESHOLDS)).map(
+          ({ backup, state, lastSuccessAt, lastFailureAt, dueAt }) => ({
+            ...{ env: rows[0]?.env ?? '', service: rows[0]?.service ?? '' },
+            ...{ backup, state, lastSuccessAt, lastFailureAt, dueAt },
+          }),
+        ),
+      )
+      .filter(({ state }) => state !== 'retired')
+      .sort((a, b) => (a.dueAt < b.dueAt ? -1 : 1)),
+  };
+}
+
+/** What the last check of each domain said about its certificate, the next end first. */
+function certificatesOf(events: Event[]) {
+  const last = new Map(
+    events.flatMap((event) =>
+      event.kind === 'route' && event.data.cert
+        ? [[`${keyOf(event)}/${event.data.route}`, event] as const]
+        : [],
+    ),
+  );
+  return [...last.values()]
+    .map(({ env, service, at, data: { route, cert, certTo = null } }) => ({
+      ...{ env, service, at, route, cert, until: certTo },
+    }))
+    .sort((a, b) => ((a.until ?? '') < (b.until ?? '') ? -1 : 1));
 }
 
 export type Overview = Awaited<ReturnType<typeof overview>>;

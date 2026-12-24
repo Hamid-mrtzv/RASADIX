@@ -1349,3 +1349,170 @@ test('AT55 the names on the status page are escaped', async () => {
   assert.doesNotMatch(text, /<b>x/);
   assert.match(text, /&lt;b&gt;x/);
 });
+
+const say = (kind: string, clock: string, data: object, service = 'orders') =>
+  ({
+    ...{ v: 1, id: `say-${kind}-${clock}-${JSON.stringify(data).length}` },
+    ...{ kind, service, env: 'stage', at: `2026-12-01T${clock}Z`, data },
+  }) as Event;
+
+test('AT73 an incident shows what changed around it, and calls nothing the cause', async () => {
+  const state = (
+    clock: string,
+    desired: number | null,
+    image: string,
+    tag: string,
+  ) =>
+    say('state', clock, {
+      ...{ desired, running: 2, ready: 2, reason: 'none' },
+      ...{ app: 'other', image: image.repeat(12), tag },
+    });
+  const stop = (clock: string) =>
+    say('exit', clock, { workload: 'orders-1', exitCode: 1, planned: false });
+  await storeEvents(db, [
+    state('09:30:00', 1, 'a', '1.3'),
+    // Long before the incident, and so of no interest.
+    state('09:31:00', 1, 'b', '1.4'),
+    state('10:20:00', 1, 'b', '1.4'),
+    state('10:21:00', 2, 'b', '1.4'),
+    state('10:22:00', 2, 'c', '1.4'),
+    state('10:23:00', 2, 'd', '<b>1.5'),
+    // Nothing was sent for a while, and then the number is not known.
+    state('10:35:00', null, 'e', '1.6'),
+    stop('10:41:05'),
+    stop('10:42:05'),
+    stop('10:43:05'),
+  ]);
+  now = at('10:45:30');
+  await new Scanner(db, () => now).scan();
+  const { id } = await db.incident.findFirstOrThrow();
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.deepEqual(
+    body.changes.items.map(({ type, at }: { type: string; at: string }) => [
+      type,
+      at.slice(11, 16),
+    ]),
+    [
+      ['count', '10:21'],
+      ['image', '10:22'],
+      ['image', '10:23'],
+      ['image', '10:35'],
+      ['stops', '10:41'],
+    ],
+  );
+  assert.equal(body.changes.items[4].count, 3);
+  const { text } = await viewer.get(`/incidents/${id}`);
+  for (const part of [
+    'نزدیکی زمانی نشان نمی‌دهد که یکی از این‌ها علت بوده است',
+    'تعداد نمونهٔ لازم از ۱ به ۲ رسید',
+    // One name for two builds: only the image tells them apart.
+    '<bdi>1.4 (bbbbbbbbbbbb)</bdi> به <bdi>1.4 (cccccccccccc)</bdi>',
+    '<bdi>1.4</bdi> به <bdi>&lt;b&gt;1.5</bdi>',
+    '۳ بار تا',
+    'بین <time datetime="2026-12-01T10:23:00.000Z"',
+    'نسخه از <time datetime="2026-12-01T10:20:00.000Z"',
+    'تعداد نمونهٔ لازم از <time datetime="2026-12-01T10:20:00.000Z"',
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+
+  // The samples are deleted long before the incident is.
+  await db.event.deleteMany();
+  const later = await viewer.get(`/incidents/${id}`);
+  assert.match(later.text, /data-changes="0"/);
+  assert.match(
+    later.text,
+    /نسخه و تعداد نمونهٔ این سرویس در این بازه معلوم نیست/,
+  );
+});
+
+test('AT78 known errors of the log stand on the incident as code and count', async () => {
+  await storeEvents(db, [
+    say('log', '10:43:00', { code: 'dns', count: 2 }),
+    say('log', '10:44:00', { code: 'dns', count: 3 }),
+    say('log', '10:44:00', { code: 'timeout', count: 1 }),
+  ]);
+  const { id } = await replay('C01');
+  const { body } = await viewer.json(`/v1/incidents/${id}`);
+  assert.deepEqual(
+    body.logCodes.map(({ code, count }: Record<string, unknown>) => [
+      code,
+      count,
+    ]),
+    [
+      ['dns', 5],
+      ['timeout', 1],
+    ],
+  );
+  const { text } = await viewer.get(`/incidents/${id}`);
+  assert.match(text, /data-log="dns">نام مقصد پیدا نشد: ۵ بار/);
+  assert.match(text, /نه متن لاگ/);
+});
+
+test('AT77 an incident about a backup shows its dates and no changes', async () => {
+  const run = (day: string, status: string): Event => ({
+    ...say('backup', '02:00:00', { backup: 'dump', status, dueHours: 26 }),
+    ...{ id: day, at: `${day}T02:00:00Z` },
+  });
+  await storeEvents(db, [
+    run('2026-11-29', 'success'),
+    run('2026-11-30', 'failed'),
+  ]);
+  now = at('10:45:30');
+  await new Scanner(db, () => now).scan();
+  const { id } = await db.incident.findFirstOrThrow();
+  const { text } = await viewer.get(`/incidents/${id}`);
+  assert.match(text, /آخرین بکاپ موفق dump/);
+  assert.match(text, /آخرین اجرا هم شکست خورده است/);
+  assert.doesNotMatch(text, /چه چیزی عوض شده/);
+});
+
+test('AT74 AT76 AT77 the status page shows disks, backups and certificates', async () => {
+  const empty = await viewer.get('/status');
+  for (const part of ['دادهٔ دیسک نرسیده است', 'هیچ بکاپی خبر خود را']) {
+    assert.ok(empty.text.includes(part), part);
+  }
+  const domain = {
+    ...{ route: 'shop.example.com', tls: true, status: 200, failure: 'none' },
+    ...{ backend: 'open', port: 3000, cert: 'valid' },
+    certFrom: '2026-09-10T00:00:00Z',
+    certTo: '2026-12-09T00:00:00Z',
+  };
+  const up = {
+    ...{ desired: 1, running: 1, ready: 1, reason: 'none', app: 'other' },
+  };
+  await storeEvents(db, [
+    ...['10:42:00', '10:43:00', '10:44:00'].flatMap((clock) => [
+      say('route', clock, domain, 'web'),
+      say('state', clock, up, 'web'),
+    ]),
+    say('disk', '10:44:00', { mount: 'docker', freePct: 60 }, 'host'),
+    say(
+      'storage',
+      '10:44:00',
+      {
+        ...{ images: 50305776094, containers: 2290868224 },
+        ...{ volumes: 8849837098, buildCache: 76308923634 },
+      },
+      'host',
+    ),
+    say('backup', '02:00:00', {
+      backup: 'pg',
+      status: 'success',
+      dueHours: 26,
+    }),
+  ]);
+  const { text } = await viewer.get('/status');
+  for (const part of [
+    'data-service="web" data-state="healthy"',
+    'data-disk="docker" data-full="unknown"',
+    'هنوز شش ساعت دادهٔ پیوسته نیست',
+    '۵۰٫۳۱ گیگابایت',
+    '۷۶٫۳۱ گیگابایت',
+    'لاگ کانتینرها در هیچ‌کدام نیست',
+    'data-backup="pg" data-state="succeeded"',
+    'data-cert="valid"',
+  ]) {
+    assert.ok(text.includes(part), part);
+  }
+});

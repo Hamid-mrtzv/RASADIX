@@ -39,7 +39,31 @@ export class Cleaner {
     const events = await this.repeat(
       () => db.$executeRaw`
         DELETE FROM event WHERE received_at < ${event} AND pk IN
-          (SELECT pk FROM event ORDER BY pk LIMIT ${batch})`,
+          (SELECT pk FROM event WHERE kind <> 'backup'
+            ORDER BY pk LIMIT ${batch})`,
+    );
+    // One of these may be months apart from the next. The last success and what came
+    // after it stay, and so does an end while something older is left.
+    const backups = await this.repeat(
+      () => db.$executeRaw`
+        DELETE FROM event WHERE pk IN
+          (SELECT old.pk FROM event old
+            WHERE old.kind = 'backup' AND old.received_at < ${event}
+              AND CASE WHEN old.payload_json->>'status' = 'retired'
+                THEN NOT EXISTS (SELECT FROM event other
+                  WHERE other.kind = 'backup' AND other.env = old.env
+                    AND other.service = old.service AND (other.at < old.at
+                      OR other.at = old.at AND other.payload_json->>'status' <> 'retired')
+                    AND other.payload_json->>'backup' = old.payload_json->>'backup')
+                ELSE EXISTS (SELECT FROM event other
+                  WHERE other.kind = 'backup' AND other.env = old.env
+                    AND other.service = old.service
+                    AND other.payload_json->>'backup' = old.payload_json->>'backup'
+                    AND (other.at > old.at
+                        AND other.payload_json->>'status' IN ('success', 'retired')
+                      OR other.at = old.at AND other.payload_json->>'status' = 'retired'))
+                END
+            LIMIT ${batch})`,
     );
     // First, because one incident can hold thousands of these.
     const findings = await this.repeat(
@@ -66,9 +90,9 @@ export class Cleaner {
     await db.session.deleteMany({
       where: { expiresAt: { lte: this.clock() } },
     });
-    if (events + findings + incidents + audits > 0) {
+    if (events + backups + findings + incidents + audits > 0) {
       this.logger.log(
-        `Deleted ${events} events, ${incidents} incidents with ${findings} findings, ${audits} audit rows`,
+        `Deleted ${events + backups} events, ${incidents} incidents with ${findings} findings, ${audits} audit rows`,
       );
     }
   }

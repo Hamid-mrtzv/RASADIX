@@ -20,6 +20,7 @@ const {
   TRAEFIK_URL: traefik = '',
   DOMAINS: domains = '',
   DOMAINS_SKIP: skip = '',
+  LOG_CODES: logs = 'off',
 } = process.env;
 
 function apiAddress() {
@@ -34,6 +35,9 @@ function apiAddress() {
 try {
   if (name !== 'docker' && name !== 'kubernetes') {
     throw new Error('PLATFORM must be docker or kubernetes');
+  }
+  if (logs !== 'on' && logs !== 'off') {
+    throw new Error('LOG_CODES must be on or off');
   }
   if (!NAME.test(env)) throw new Error('MONITORED_ENV is not a valid name');
   if (!/^https?:$/.test(URL.parse(url)?.protocol ?? '')) {
@@ -77,7 +81,13 @@ try {
     );
   const collector = new Collector(
     { env, host, disks: inCluster ? {} : findDisks(folder, '/disks') },
-    platform,
+    {
+      read: () => platform.read(),
+      ...(watched && { storage: () => watched.storage() }),
+      ...(logs === 'on' && {
+        log: (path, from, to) => platform.log(path, from, to),
+      }),
+    },
     sender,
     Date.now,
     new Domains(

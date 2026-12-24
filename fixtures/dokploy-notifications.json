@@ -24,5 +24,45 @@
     "errorMessage": "TEST_CANARY_NEVER_STORE",
     "status": "error",
     "type": "build"
+  },
+  "databaseBackup": {
+    "title": "Database Backup Successful",
+    "message": "Database backup completed successfully",
+    "projectName": "Shop",
+    "applicationName": "orders-db",
+    "databaseType": "postgres",
+    "databaseName": "orders",
+    "type": "success",
+    "errorMessage": "",
+    "timestamp": "2026-12-01T10:40:12.345Z",
+    "date": "12/1/2026, 10:40:12 AM",
+    "status": "success"
+  },
+  "databaseBackupError": {
+    "title": "Database Backup Failed",
+    "message": "Database backup failed",
+    "projectName": "Shop",
+    "applicationName": "orders-db",
+    "databaseType": "postgres",
+    "databaseName": "orders",
+    "type": "error",
+    "errorMessage": "TEST_CANARY_NEVER_STORE",
+    "timestamp": "2026-12-01T10:40:12.345Z",
+    "date": "12/1/2026, 10:40:12 AM",
+    "status": "error"
+  },
+  "volumeBackup": {
+    "title": "Volume Backup Successful",
+    "message": "Volume backup completed successfully",
+    "projectName": "Shop",
+    "applicationName": "orders-api",
+    "volumeName": "orders_uploads",
+    "serviceType": "application",
+    "type": "success",
+    "errorMessage": "",
+    "backupSize": "TEST_CANARY_NEVER_STORE",
+    "timestamp": "2026-12-01T10:40:12.345Z",
+    "date": "12/1/2026, 10:40:12 AM",
+    "status": "success"
   }
 }

@@ -94,7 +94,7 @@ app stopped 0 "" "$serve"
 site stopped 8080
 app skipped 1 "" "$serve"
 site skipped 8080
-app crash 1 "" "console.log(process.env.SECRET); setTimeout(() => process.exit(3), 2000)"
+app crash 1 "" "console.log(process.env.SECRET, \"connect ECONNREFUSED\"); setTimeout(() => process.exit(3), 2000)"
 app memory 1 "resources: { limits: { memory: 64Mi } }" "const all = []; setInterval(() => all.push(Buffer.alloc(2e7, 1)), 50)"
 image=localhost:1/none:1
 app pull 1 "" "$serve"
@@ -111,6 +111,37 @@ metadata: { name: once, namespace: shop }
 spec:
   template:
     spec: { restartPolicy: Never, containers: [{ name: main, image: "postgres:18.7-alpine", command: ["true"] }] }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: dump, namespace: shop, annotations: { rasadix.io/backup-hours: "2", note: $secret } }
+spec:
+  schedule: "* * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec: { restartPolicy: Never, containers: [{ name: main, image: "postgres:18.7-alpine", command: ["true"], env: [{ name: SECRET, value: $secret }] }] }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: broken, namespace: shop, annotations: { rasadix.io/backup-hours: "2" } }
+spec:
+  schedule: "* * * * *"
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec: { restartPolicy: Never, containers: [{ name: main, image: "postgres:18.7-alpine", command: ["false"] }] }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: unmarked, namespace: shop }
+spec:
+  schedule: "* * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec: { restartPolicy: Never, containers: [{ name: main, image: "postgres:18.7-alpine", command: ["true"] }] }
 ---
 apiVersion: v1
 kind: Pod
@@ -163,20 +194,27 @@ until_true 180 "the app and the collector" $own wait --for=condition=Available d
 pass "AT72 one kubectl apply installs the app, the database and the collector"
 
 # F67: what the account of the collector may do, asked of the cluster itself.
-may() { kubectl auth can-i "$@" --as=system:serviceaccount:rasadix:collector -A 2>/dev/null || true; }
+# may <verb> <resource[/part]>: kubectl itself would take the part for the name of an object.
+may() {
+  part=
+  case $2 in */*) part=--subresource=${2#*/} ;; esac
+  kubectl auth can-i "$1" "${2%/*}" $part --as=system:serviceaccount:rasadix:collector -A 2>/dev/null || true
+}
 for what in pods services deployments.apps statefulsets.apps daemonsets.apps replicasets.apps \
-  endpointslices.discovery.k8s.io ingresses.networking.k8s.io; do
+  endpointslices.discovery.k8s.io ingresses.networking.k8s.io cronjobs.batch; do
   [ "$(may list "$what")" = yes ] || fail "the collector may not list $what"
   for verb in create update patch delete deletecollection; do
     [ "$(may $verb "$what")" = no ] || fail "the collector may $verb $what"
   done
 done
 for what in "get secrets" "list secrets" "list configmaps" "get pods/log" "create pods/exec" "get pods/exec" \
-  "create pods/attach" "create pods/portforward" "get nodes/proxy" "list nodes" "list events" \
+  "create pods/attach" "create pods/portforward" "get nodes/proxy" "list nodes" "list events" "list jobs.batch" \
   "create serviceaccounts/token" "impersonate users"; do
   [ "$(may $what)" = no ] || fail "the collector may $what"
 done
 [ "$(may '*' '*')" = no ] || fail "the collector may do everything"
+# The question itself has to work, or every "no" above means nothing.
+[ "$(kubectl auth can-i get pods --subresource=log -A)" = yes ] || fail "the question about logs is not understood"
 for container in enroll:collector app:app migrate:app; do
   $own get deployment "${container#*:}" -o json | node -e '
     const { spec } = JSON.parse(require("fs").readFileSync(0)).spec.template;
@@ -188,7 +226,18 @@ done
 inside=$($own exec deployment/collector -c collector -- env)
 case $inside in *"$secret"*) fail "the collector knows the password of the database" ;; esac
 case $inside in *PLATFORM=kubernetes*) ;; *) fail "the settings of the collector are not shown" ;; esac
-pass "AT67 the collector may list eight kinds of objects and nothing else"
+pass "AT67 the collector may list nine kinds of objects and nothing else"
+
+# The logs need a second permission, which a person adds by name.
+sed -i.bak 's/^LOG_CODES=.*/LOG_CODES=on/' "$work/install/collector/collector.env"
+sed -i.bak 's/collector.yaml\]/collector.yaml, logs.yaml]/' "$work/install/collector/kustomization.yaml"
+kubectl apply -k "$work/install" >/dev/null || fail "the logs cannot be switched on"
+# The cluster takes a moment to know a new role.
+logs_open() { [ "$(may get pods/log)" = yes ]; }
+until_true 20 "the permission to read logs" logs_open
+for what in "create pods/exec" "get secrets" "list configmaps" "delete pods"; do
+  [ "$(may $what)" = no ] || fail "with the logs, the collector may $what"
+done
 
 domains() { sql "SELECT DISTINCT ON (payload_json->>'route') service || ' ' || concat_ws(' ', payload_json->>'route', payload_json->>'status', payload_json->>'backend', payload_json->>'port')
   FROM event WHERE kind = 'route' ORDER BY payload_json->>'route', at DESC"; }
@@ -243,8 +292,27 @@ done
 [ "$(told shop-wrongport R9 cause)" = refused ] || fail "the wrong port was explained by: $(told shop-wrongport R9 cause)"
 [ "$(told shop-sick R9 cause)" = not_ready ] || fail "the unready service was explained by: $(told shop-sick R9 cause)"
 until_true 300 "an unready service is reported" found shop-sick "R7 warning"
+coded() { [ "$(sql "SELECT string_agg(DISTINCT payload_json->>'code', ' ') FROM event WHERE kind = 'log' AND service = 'shop-crash'")" = connection_refused ]; }
+until_true 120 "the known error of the log" coded
+[ "$(sql "SELECT count(*) FROM event WHERE kind = 'log' AND service = 'shop-good'")" = 0 ] || fail "the log of a service without a problem was read"
+pass "AT78 a known error arrives as a code and a count"
+backed() { sql "SELECT DISTINCT service || ' ' || (payload_json->>'backup') || ' ' || (payload_json->>'status') FROM event WHERE kind = 'backup'"; }
+ended() { backed | grep -qx "$1"; }
+until_true 120 "a finished backup" ended "shop-dump dump success"
+until_true 120 "a failed backup" ended "shop-broken broken failed"
+until_true 120 "a failed backup is reported" found shop-broken "R11 warning"
+case $(backed) in *unmarked*) fail "a CronJob nobody marked is a backup" ;; esac
+kubectl -n shop delete cronjob dump >/dev/null
+until_true 120 "a removed backup" ended "shop-dump dump retired"
+pass "AT77 a marked CronJob tells success, failure and its end"
+[ "$(sql "SELECT count(DISTINCT payload_json->>'image') FROM event WHERE kind = 'state' AND service = 'shop-good'")" = 1 ] || fail "shop-good has another number of versions than one"
+kubectl -n shop scale deployment/good --replicas 3 >/dev/null
+kubectl -n shop set image deployment/good main=rasadix-migrate:local >/dev/null
+moved() { [ "$(sql "SELECT count(DISTINCT payload_json->>'image') || ' ' || max(payload_json->>'desired') FROM event WHERE kind = 'state' AND service = 'shop-good'")" = "2 3" ]; }
+until_true 120 "another version and number of instances" moved
+pass "AT73 another image and another number of instances are seen"
 others=$(sql "SELECT string_agg(DISTINCT service, ' ') FROM incident WHERE service NOT IN
-  ('shop-pull', 'shop-config', 'shop-start', 'shop-room', 'shop-crash', 'shop-memory', 'shop-wrongport', 'shop-sick')")
+  ('shop-pull', 'shop-config', 'shop-start', 'shop-room', 'shop-crash', 'shop-memory', 'shop-wrongport', 'shop-sick', 'shop-broken')")
 [ -z "$others" ] || fail "unexpected incidents: $others"
 pass "AT71 the same problems give the same rules and causes as on Docker, and nothing else"
 
@@ -256,7 +324,9 @@ node --input-type=module -e '
   const facts = { observed: { cause: "refused", tls: 0 }, limits: {} };
   for (const rule of ["R3", "R6", "R7", "R8", "R9"])
     for (const { command } of commandsFor({ rule, resource: "good.test", facts }, "shop-crash", "shop/deployment/crash"))
-      if (/^kubectl/.test(command) && !/ top /.test(command)) console.log(command);' | sort -u >"$work/commands"
+      if (/^kubectl/.test(command) && !/ top /.test(command)) console.log(command);
+  for (const { command } of commandsFor({ rule: "R11", resource: "broken", facts }, "shop-broken", "shop/cronjob/broken"))
+    console.log(command);' | sort -u >"$work/commands"
 [ "$(wc -l <"$work/commands")" -ge 5 ] || fail "too few commands: $(cat "$work/commands")"
 while read -r command; do
   sh -c "$command" >"$work/output" 2>&1 </dev/null || fail "$command: $(cat "$work/output")"

@@ -3,8 +3,9 @@
 To find services by itself, RASADIX has to read the state of Docker. Whoever can open the
 Docker socket controls the host, even when it is mounted read-only. So neither the app nor
 the collector gets it. A separate container, the Docker gate, holds the socket and passes on
-exactly `GET /containers/json` and `GET /events`; every other method, path or spelling gets
-403. Only the collector shares a network with it.
+exactly `GET /containers/json`, `GET /events` and `GET /system/df`; every other method, path or spelling gets
+403. Only the collector shares a network with it. A switch adds the logs of a container
+([ADR 4](0004-codes-from-logs.md)).
 
 ## Considered options
 
@@ -23,6 +24,8 @@ exactly `GET /containers/json` and `GET /events`; every other method, path or sp
 - The gate runs as root, without capabilities and with a read-only file system, because the
   socket belongs to root. A flaw in HAProxy itself remains a risk to the host. The collector is
   optional for that reason.
+- `/system/df` says what fills the disk, but it also names every image and volume. The collector
+  adds up the sizes and keeps nothing else.
 - The list of containers also carries their command lines and labels, where people sometimes
   put secrets. The collector picks fields by name, and `test/collector.sh` checks that nothing
   else is kept.

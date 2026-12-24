@@ -11,7 +11,10 @@ export interface Scope {
 }
 
 /** What a source of every service may send. These hold no traffic and no deploys. */
-const DISCOVERED = ['state', 'exit', 'disk', 'route'];
+export const DISCOVERED = [
+  ...['state', 'exit', 'disk', 'route'],
+  ...['storage', 'backup', 'log'],
+];
 /** What a collector in Kubernetes files the domains of nobody under. */
 export const CLUSTER = 'cluster';
 /** How many services one such source may report within an hour. */

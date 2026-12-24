@@ -124,9 +124,32 @@ test('AT64 a broken domain is told with its cause, and with what stays unknown',
   const cautions = cases
     .flatMap(({ case: name }) => told(name) ?? [])
     .map(({ caution }) => caution);
-  // Thirteen causes, and "refused" twice, each with its own port.
-  assert.equal(new Set(cautions).size, 14);
+  // Sixteen causes, and "refused" twice, each with its own port.
+  assert.equal(new Set(cautions).size, 17);
   for (const name of ['C43', 'C44', 'C45', 'C46', 'C48', 'C49', 'C50', 'C52']) {
     assert.match(told(name)?.caution ?? '', /معلوم نیست/, name);
   }
+});
+
+test('AT76 the certificate errors are told apart', () => {
+  const told = (name: string) =>
+    report(name).find(({ rule }) => rule === 'R9')?.caution ?? '';
+  assert.match(told('C70'), /زمان گواهی .* تمام شده/);
+  assert.match(told('C71'), /برای نام دیگری/);
+  assert.match(told('C72'), /امضاکننده.* شناخته‌شده نیست/);
+  const [soon] = report('C68');
+  assert.match(soon?.observed ?? '', /۹ روز از آن مانده/);
+  assert.match(soon?.caution ?? '', /هنوز کار می‌کند.*معلوم نیست/);
+});
+
+test('AT77 a late backup and a failed one are told apart', () => {
+  const [late] = report('C74');
+  assert.match(
+    late?.observed ?? '',
+    /آخرین بکاپ موفق orders-db .*خبری از آن نرسیده/,
+  );
+  assert.match(late?.caution ?? '', /خبر آن نرسیده باشد.*معلوم نیست/);
+  const [failed] = report('C75');
+  assert.match(failed?.observed ?? '', /آخرین اجرا شکست خورده است/);
+  assert.doesNotMatch(failed?.observed ?? '', /موعد/);
 });

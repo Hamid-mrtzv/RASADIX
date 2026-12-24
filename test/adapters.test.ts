@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { mapDokployBuild } from '../adapters/dokploy.js';
+import { mapDokployBackup, mapDokployBuild } from '../adapters/dokploy.js';
 import { summarizeTraefik } from '../adapters/traefik.js';
 import { checkMeaning, isEvent } from '../src/events/event.js';
 
@@ -150,4 +150,34 @@ test('adapters drop paths, addresses, links and error text', () => {
     mapDokployBuild(builds.error, apps),
   ]);
   assert.doesNotMatch(output, /CANARY|192\.0\.2|invalid|token/);
+});
+
+test('AT77 a Dokploy backup is told with its end, and a build is none', () => {
+  const backups = {
+    'Shop/orders-db/orders': { ...orders, dueHours: 26 },
+    'Shop/orders-api/orders_uploads': { ...orders, dueHours: 170 },
+  };
+  const of = (name: string) => mapDokployBackup(builds[name], backups);
+  const event = of('databaseBackup');
+  assert.ok(isEvent(event));
+  assert.equal(checkMeaning(event, now), null);
+  assert.deepEqual(
+    [event.service, event.at, event.data],
+    [
+      'orders',
+      '2026-12-01T10:40:12Z',
+      { backup: 'orders', status: 'success', dueHours: 26 },
+    ],
+  );
+  assert.deepEqual(of('databaseBackupError')?.data, {
+    ...{ backup: 'orders', status: 'failed', dueHours: 26 },
+  });
+  assert.deepEqual(of('volumeBackup')?.data, {
+    ...{ backup: 'orders_uploads', status: 'success', dueHours: 170 },
+  });
+  assert.equal(of('success'), null);
+  assert.equal(mapDokployBackup(builds.databaseBackup, {}), null);
+  assert.equal(mapDokployBuild(builds.databaseBackup, apps), null);
+  const all = Object.keys(builds).map(of);
+  assert.doesNotMatch(JSON.stringify(all), /CANARY/);
 });

@@ -44,8 +44,12 @@ For a RASADIX that runs elsewhere, add a source there. It prints the token once:
 
 ```sh
 docker compose exec app node dist/src/sources/cli.js add shop-cluster --env production \
-  --service '*' --kind state --kind exit --kind route
+  --service '*' --kind state --kind exit --kind route --kind backup --kind log
 ```
+
+The kinds of a source cannot be changed. One that was added before P10 has no `backup` and `log`: add
+another one and replace the token.
+
 
 Set the image in `ops/kubernetes/collector/kustomization.yaml` with the same `images:` lines as in
 the folder above. Set `RASADIX_URL`, an HTTPS address, and the same `MONITORED_ENV` in
@@ -59,9 +63,9 @@ kubectl apply -k ops/kubernetes/collector
 
 ## What it may read
 
-The account may `list` eight kinds of objects: pods, services, Deployments, StatefulSets,
-DaemonSets, ReplicaSets, EndpointSlices and Ingresses. It has no access to Secrets, ConfigMaps,
-logs or exec, and it can change nothing ([why](adr/0003-kubernetes-access.md)). Ask the cluster:
+The account may `list` nine kinds of objects: pods, services, Deployments, StatefulSets,
+DaemonSets, ReplicaSets, EndpointSlices, Ingresses and CronJobs. It has no access to Secrets, ConfigMaps
+or exec, none to logs [unless you add it](#logs), and it can change nothing ([why](adr/0003-kubernetes-access.md)). Ask the cluster:
 
 ```sh
 kubectl auth can-i --list --as=system:serviceaccount:rasadix:collector
@@ -69,6 +73,31 @@ kubectl auth can-i --list --as=system:serviceaccount:rasadix:collector
 
 A pod also carries the variables written directly into it. The collector drops them when it reads
 the list, and they reach no queue, log or event.
+
+### Logs
+
+To [count known errors](../README.md#logs), set `LOG_CODES=on` in `collector.env`, add `logs.yaml` to the
+resources in `ops/kubernetes/collector/kustomization.yaml`, and apply again. The account may then
+read the log of every pod. Only codes and counts leave the collector ([why](adr/0004-codes-from-logs.md)).
+
+## Backups
+
+Mark a CronJob that makes a backup, with the hours within which the next success has to come:
+
+```sh
+kubectl -n shop annotate cronjob dump rasadix.io/backup-hours=26
+```
+
+- Its last success and failure come from the status of the CronJob. A run that ends is reported within
+  a minute. A script that ends with 0 after a failure counts as a success.
+- With the default `concurrencyPolicy: Allow`, a run may fail while an older one still works, and then
+  look like a success. Set `Forbid` for a backup.
+- The time shown for a failure is when the run was due: the CronJob does not say when it ended.
+- A marked CronJob is known from its first run that ended on. Until then nothing is expected of it.
+- Without the annotation, or when the CronJob is deleted, the backup is retired. The collector has
+  to have seen it before: its memory is gone when its pod is replaced. If R11 then keeps coming back,
+  send one `"status":"retired"` yourself, with the service `<namespace>-<name>` and the name of the
+  CronJob as the backup.
 
 ## What it tells apart
 

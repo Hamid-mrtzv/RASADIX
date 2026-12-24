@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import type { Input } from '../adapters/files.js';
 import { readSettings, Sender } from '../adapters/sender.js';
+import { type Event, isEvent } from '../src/events/event.js';
 
 const orders = { service: 'orders', env: 'stage' };
 let dir: string;
@@ -224,6 +225,33 @@ test('AT35 nothing is lost while the server is away, also over a restart', async
     received.map(({ at }) => at),
     ['2026-12-01T10:40:01Z', '2026-12-01T10:40:02Z'],
   );
+});
+
+test('AT77 a backup is still reported after a longer outage', async () => {
+  answer = () => 0;
+  const event = (kind: string, data: object) =>
+    ({
+      ...{ v: 1, id: kind, kind, ...orders, at: '2026-12-01T10:40:20Z', data },
+    }) as Event;
+  const run = { backup: 'dump', status: 'failed', dueHours: 26 };
+  const sender = start(exitInput());
+  sender.push([
+    event('disk', { mount: 'main', freePct: 50 }),
+    event('backup', run),
+  ]);
+  await sender.run();
+  now += 40 * 60_000;
+  answer = () => 202;
+  await sender.run();
+  const [{ id, ...sent } = {}, ...rest] = received;
+  assert.deepEqual([rest, sender.state.dropped], [[], 1]);
+  assert.notEqual(id, 'backup');
+  assert.deepEqual(sent, {
+    ...{ v: 1, kind: 'backup', ...orders, at: '2026-12-01T11:20:30Z' },
+    // When it really ended.
+    data: { ...run, endedAt: '2026-12-01T10:40:20Z' },
+  });
+  assert.ok(isEvent(received[0]));
 });
 
 test('the wait between attempts grows to a minute', async () => {

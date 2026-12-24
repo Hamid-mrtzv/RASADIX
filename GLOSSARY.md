@@ -26,7 +26,7 @@ The program that discovers the services of one platform, a Docker host or a Kube
 _Avoid_: Agent, discovery
 
 **Docker gate**:
-The only part that can reach Docker. It lets two read-only questions through and refuses the rest.
+The only part that can reach Docker. It lets a few read-only questions through and refuses the rest.
 _Avoid_: Proxy, socket proxy
 
 **Service**:
@@ -44,8 +44,18 @@ _Avoid_: Upstream, target
 
 **Event**:
 One sanitized fact from a **Source**: a proxy or database summary for one minute, the state of a **Service** for one minute,
-the answer of a **Domain** for one minute, a disk sample, an exit, or a deploy.
+the answer of a **Domain** for one minute, a disk sample, the disk usage of Docker, an exit, a deploy,
+how a **Backup** ended, or how often a **Log code** was seen.
 _Avoid_: Log, message, metric
+
+**Backup**:
+Something that somebody saves regularly and tells RASADIX about, with the time by which the next success is due.
+It succeeded, failed, is late, or is retired when nobody expects it any more.
+_Avoid_: Dump, snapshot, job
+
+**Log code**:
+The name of one known error that was in the log of a **Service** in trouble. The text of the log never leaves the **Collector**.
+_Avoid_: Log, log line, message
 
 **Window**:
 The complete minutes a **Rule** evaluates, including the start and excluding the end.
@@ -61,7 +71,7 @@ _Avoid_: Cursor, offset
 ## Detection
 
 **Rule**:
-A deterministic check, R1 to R9, over the **Events** in a **Window**.
+A deterministic check, R1 to R11, over the **Events** in a **Window**.
 _Avoid_: Detector, alert, heuristic
 
 **Finding**:
@@ -94,6 +104,15 @@ _Avoid_: Health, state (that is what a **Collector** reports)
 A time in which a **Collector** sent nothing for three minutes or more, although the app could receive it.
 Everything it watches is unknown.
 _Avoid_: Outage, downtime
+
+**Notice**:
+A **Finding** about what will become a problem while the **Service** works: a certificate that ends (R10) or a **Backup** (R11).
+It opens an **Incident**, and does not make the **Status** broken.
+_Avoid_: Warning (that is a **Severity**), alert
+
+**Change**:
+A new version, another number of instances, a stop or a deploy shortly before or during an **Incident**. It is context, never a **Cause**.
+_Avoid_: Root cause, trigger
 
 **Cause**:
 What the **Events** show about why a **Domain** gives no answer, or that they do not show it. It says no more than was seen.

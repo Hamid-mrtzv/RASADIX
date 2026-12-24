@@ -3,6 +3,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import { BlockList, connect, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
+import type { TLSSocket } from 'node:tls';
 import type { Event } from '../src/events/event.js';
 import { NAME } from '../src/sources/sources.js';
 import type { Snapshot } from './docker.js';
@@ -168,7 +169,7 @@ export function parseDomains(text: string) {
   return domains;
 }
 
-type Answer = Pick<Sample, 'status' | 'failure'>;
+type Answer = Omit<Sample, 'route' | 'tls' | 'backend' | 'port'>;
 
 /** One `GET /`. The body is not read and a redirect is not followed. */
 function ask(
@@ -199,17 +200,42 @@ function ask(
       resolve(
         secured
           ? { status: null, failure: 'unknown' }
-          : { status, failure: 'none' },
+          : {
+              ...{ status, failure: 'none' },
+              ...(tls && accepted(response.socket as TLSSocket)),
+            },
       );
       response.destroy();
     });
     request.on('error', (error) =>
-      resolve({ status: null, failure: failureOf(error) }),
+      resolve({ status: null, failure: failureOf(error), ...refused(error) }),
     );
   });
 }
 
+/** Node checked it, so only its time is left to tell. */
+function accepted(socket: TLSSocket): Partial<Answer> {
+  const { valid_from, valid_to } = socket.getPeerCertificate();
+  const [from, to] = [valid_from, valid_to].map((it) => Date.parse(it ?? ''));
+  if (!from || !to) return {};
+  return { cert: 'valid', certFrom: iso(from), certTo: iso(to) };
+}
+
+const iso = (time: number) => `${new Date(time).toISOString().slice(0, 19)}Z`;
+
+/** Why the certificate was not accepted, when that is what went wrong. */
+function refused(error: Error): Partial<Answer> {
+  const code = String(Object(error).code);
+  if (code === 'CERT_HAS_EXPIRED') return { cert: 'expired' };
+  if (code === 'CERT_NOT_YET_VALID') return { cert: 'early' };
+  if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') return { cert: 'name' };
+  return UNTRUSTED.test(code) ? { cert: 'chain' } : {};
+}
+const UNTRUSTED =
+  /^(DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_|CERT_(UNTRUSTED|REJECTED|SIGNATURE_FAILURE|CHAIN_TOO_LONG)|INVALID_CA|INVALID_PURPOSE)/;
+
 function failureOf(error: Error): Sample['failure'] {
+  if (refused(error).cert) return 'tls';
   const { code, cause } = Object(error);
   const reason = String(code ?? cause?.code);
   if (error.name === 'AbortError' || error.name === 'TimeoutError') {

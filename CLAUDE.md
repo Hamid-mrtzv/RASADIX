@@ -23,10 +23,13 @@ PostgreSQL. Deterministic rules find the problem; an optional model only ranks n
 A change that crosses one of these needs a new design approved by the user first.
 
 - The product only reads. It has no shell execution or remediation path.
-- Only the gate container has the Docker socket, and it passes on two GET requests
-  ([ADR 1](docs/adr/0001-docker-gate.md)). The app and the collector never get it.
+- Only the gate container has the Docker socket, and it passes on three GET requests, and
+  logs only while `LOG_CODES` is on ([ADR 1](docs/adr/0001-docker-gate.md)). The app and the
+  collector never get it.
 - One NestJS process and one PostgreSQL database. The monitored database is a separate one.
 - `evaluate()` and the rules are pure: no I/O, no real clock, no Prisma, no model imports.
+- The text of a log never leaves the collector, only a known code and a count
+  ([ADR 4](docs/adr/0004-codes-from-logs.md)).
 - The model receives rule codes and approved numbers only. The report works with it off.
 - Missing data yields `unknown`, never `healthy`. Closeness in time is context, not cause.
 - Secrets, tokens and customer data stay out of git, logs, fixtures and prompts.

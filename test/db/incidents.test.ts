@@ -125,7 +125,7 @@ test('AT18 a finding opens one incident with its evidence', async () => {
   });
   assert.deepEqual(
     [finding?.incidentId, finding?.ruleVersion, finding?.checkId],
-    [id, 4, 'DB_CAPACITY'],
+    [id, 5, 'DB_CAPACITY'],
   );
 
   // The snapshot outlives the event it came from.
@@ -692,4 +692,112 @@ test('AT56 a service that was removed gets no hint and no endless outage', async
   // The last window with a finding is the last one with data.
   assert.deepEqual(incident.seenAt, at('10:45'));
   assert.equal(await incidents.suggestsClosing(incident.id), false);
+});
+
+const ran = (time: string, status: string, day = '01'): Event => ({
+  ...make('backup', time, { backup: 'dump', status, dueHours: 26 }),
+  at: `2026-${day.includes('-') ? day : `12-${day}`}T${time}:00Z`,
+});
+const recorded = async () =>
+  (await db.finding.findMany({ distinct: ['incidentId', 'rule'] }))
+    .map(({ rule }) => rule)
+    .sort();
+const close = async (id: string) => {
+  await db.incident.update({
+    where: { id },
+    data: { state: 'closed', closedAt: now },
+  });
+};
+
+test('AT77 a correction does not lose the success it knew', async () => {
+  await store(
+    [ran('02:00', 'failed', '11-28'), ran('10:00', 'success', '11-30')],
+    at('09:00'),
+  );
+  await store([healthy('09:58')], at('09:59'));
+  await scanAt('10:00');
+  assert.equal(await db.incident.count(), 0);
+  // Too late for the window that ended at 10:00, unlike the other one.
+  await store(
+    [ran('09:57', 'success')],
+    new Date(at('10:00').getTime() + 45e3),
+  );
+  await store([healthy('09:59')], new Date(at('10:00').getTime() + 50e3));
+  await scanAt('10:01');
+  assert.equal(await db.incident.count(), 0);
+});
+
+test('AT77 a failure nobody saw is reported after another incident was closed', async () => {
+  await store([full('09:58'), full('09:59'), full('10:00')]);
+  await scanAt('10:01');
+  now = at('10:10');
+  await close((await only()).id);
+  await store([ran('10:05', 'failed')], at('10:12'));
+  await scanAt('10:13');
+  assert.deepEqual(await recorded(), ['R1', 'R11']);
+  // Now it is known, and stays quiet until something else happens.
+  const open = await db.incident.findFirstOrThrow({
+    where: { state: { not: 'closed' } },
+  });
+  await close(open.id);
+  await scanAt('10:16');
+  assert.equal(await db.incident.count(), 2);
+});
+
+test('AT76 a notice does not keep an incident open whose problem is over', async () => {
+  const ends = (time: string) =>
+    make('route', time, {
+      ...{ route: 'a.test', tls: true, status: 200, failure: 'none' },
+      ...{ backend: 'open', port: 80, cert: 'valid' },
+      certFrom: '2026-09-15T00:00:00Z',
+      certTo: '2026-12-10T00:00:00Z',
+    });
+  const state = (time: string, ready: number) =>
+    make('state', time, {
+      ...{ desired: 1, running: ready, ready, reason: 'none', app: 'other' },
+    });
+  for (let minute = 0; minute < 12; minute++) {
+    const time = `10:${String(minute).padStart(2, '0')}`;
+    await store([ends(time), state(time, minute < 4 ? 0 : 1)]);
+  }
+  await scanAt('10:04');
+  assert.deepEqual(await recorded(), ['R10', 'R6']);
+  await scanAt('10:12');
+  const { id } = await only();
+  assert.equal(await incidents.suggestsClosing(id), true);
+  await close(id);
+  for (const time of ['10:13', '10:14', '10:15', '10:16']) {
+    await store([ends(time), state(time, 1)]);
+  }
+  await scanAt('10:17');
+  assert.equal(await db.incident.count(), 1);
+});
+
+test('AT77 a backup that stays away is found although nothing arrives', async () => {
+  const run = (day: number, status: string): Event => ({
+    ...make('backup', '02:00', { backup: 'dump', status, dueHours: 26 }, 'pg'),
+    at: `2026-12-0${day}T02:00:00Z`,
+  });
+  const scanOn = async (time: string) => {
+    now = new Date(`2026-12-0${time}:30Z`);
+    await scanner.scan();
+  };
+  await store([run(1, 'success')]);
+  await scanOn('2T03:59');
+  assert.equal(await db.incident.count(), 0);
+  await scanOn('2T04:01');
+  const incident = await only();
+  assert.deepEqual(
+    (await live()).map(({ rule, resource }) => [rule, resource]),
+    [
+      ['R11', 'dump'],
+      ['R11', 'dump'],
+    ],
+  );
+  assert.equal(incident.service, 'pg');
+  // The next success is all it takes. This service has no state to judge.
+  assert.equal(await incidents.suggestsClosing(incident.id), false);
+  await store([{ ...run(2, 'success'), at: '2026-12-02T04:10:00Z' }]);
+  await scanOn('2T04:14');
+  assert.equal(await incidents.suggestsClosing(incident.id), true);
 });

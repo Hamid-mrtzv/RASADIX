@@ -8,6 +8,7 @@ import {
   Collector,
   findDisks,
   freeSpace,
+  type Platform,
   type Settings,
 } from '../adapters/collector.js';
 import type { Snapshot } from '../adapters/docker.js';
@@ -41,6 +42,7 @@ const service = (name: string): Snapshot['services'][number] => ({
 const start = (
   disks: Settings['disks'] = {},
   domains?: Pick<Domains, 'samples'>,
+  platform: Partial<Platform> = {},
 ) => {
   const accept = (async (_: string, init: RequestInit) => {
     received.push(JSON.parse(String(init.body)));
@@ -55,7 +57,7 @@ const start = (
   );
   return new Collector(
     { env: 'stage', host: 'host', disks },
-    { read: () => read() },
+    { read: () => read(), ...platform },
     sender,
     () => now,
     domains,
@@ -243,4 +245,148 @@ test('AT62 a domain check that fails does not stop the rest', async () => {
   await collector.run();
   assert.equal(received.length, 2);
   assert.deepEqual(logs, ['domain checks: broken']);
+});
+
+const idle = () => new Promise(setImmediate);
+
+test('AT74 asks once an hour what fills the disk, and sooner after a failure', async () => {
+  const usage = { images: 5, containers: 4, volumes: 3, buildCache: 2 };
+  const asked: number[] = [];
+  let broken = true;
+  const platform = {
+    storage: async () => {
+      asked.push(now);
+      if (broken) throw { code: 'answered 403' };
+      return usage;
+    },
+  };
+  const minutes = async (count: number) => {
+    const from = asked.length;
+    for (let i = 0; i < count; i++) {
+      await start(undefined, undefined, platform).run();
+      await idle();
+      now += 60_000;
+    }
+    return asked.length - from;
+  };
+  assert.equal(await minutes(10), 1);
+  assert.ok(logs.includes('disk usage: answered 403'));
+  broken = false;
+  assert.equal(await minutes(60), 1);
+  assert.equal(await minutes(1), 1);
+  await start(undefined, undefined, platform).run();
+  const samples = received.filter(({ kind }) => kind === 'storage');
+  assert.equal(samples.length, 2);
+  assert.deepEqual([samples[0]?.service, samples[0]?.data], ['host', usage]);
+});
+
+test('AT78 reads the log only of what has a problem, and sends no text', async () => {
+  const sick = service('sick');
+  sick.state.ready = 0;
+  read = async () => ({
+    services: [service('fine'), sick, service('site')],
+    exits: [ended('crash')],
+    owners: new Map(),
+    logs: new Map(
+      ['fine', 'sick', 'site', 'crash'].map((name) => [
+        name,
+        [1, 2, 3, 4].map((i) => `/${name}/${i}`),
+      ]),
+    ),
+  });
+  const asked: string[] = [];
+  const text = '2026-12-01T10:43:07Z canary-text ECONNREFUSED canary-text';
+  const collector = start(
+    undefined,
+    {
+      samples: async () => [
+        {
+          ...answer('a.example.com', 'site'),
+          data: { ...answer('a.example.com').data, status: 503 },
+        },
+      ],
+    },
+    {
+      log: async (path, from, to) => {
+        assert.deepEqual(
+          [from, to].map((it) => new Date(it).toISOString().slice(14, 19)),
+          [`${now === base ? 43 : 44}:00`, `${now === base ? 44 : 45}:00`],
+        );
+        asked.push(path);
+        if (path === '/sick/2') throw { code: 'answered 409' };
+        return text;
+      },
+    },
+  );
+  const base = now;
+  await collector.run();
+  await idle();
+  assert.deepEqual(asked.sort(), [
+    ...['/crash/1', '/crash/2', '/crash/3'],
+    ...['/sick/1', '/sick/2', '/sick/3'],
+  ]);
+  asked.length = 0;
+  now += 60_000;
+  await collector.run();
+  await idle();
+  await collector.run();
+  // The domain failed in the check of the minute before.
+  assert.ok(asked.includes('/site/1') && !asked.includes('/fine/1'));
+  assert.deepEqual(
+    received
+      .filter(({ kind }) => kind === 'log')
+      .map(({ service, at, data }) => [service, at, data])
+      .sort(),
+    [
+      ...[
+        [
+          'crash',
+          '2026-12-01T10:43:00Z',
+          { code: 'connection_refused', count: 3 },
+        ],
+        [
+          'sick',
+          '2026-12-01T10:43:00Z',
+          { code: 'connection_refused', count: 2 },
+        ],
+      ],
+    ],
+  );
+  const state = readFileSync(join(dir, 'state'), 'utf8');
+  assert.doesNotMatch(JSON.stringify(received) + state + logs, /canary-text/);
+  assert.ok(logs.includes('logs: answered 409'));
+});
+
+test('AT78 without the setting no log is asked for', async () => {
+  read = async () => ({
+    ...{ services: [], exits: [ended('crash')], owners: new Map() },
+    logs: new Map([['crash', ['/crash/1']]]),
+  });
+  await start().run();
+  await idle();
+  assert.deepEqual(logs, []);
+});
+
+test('AT77 news about a backup is sent at once, with its own time', async () => {
+  read = async () => ({
+    services: [],
+    exits: [],
+    owners: new Map(),
+    backups: [
+      {
+        service: 'shop-dump',
+        id: ['uid', '1'],
+        data: {
+          ...{ backup: 'dump', status: 'success', dueHours: 26 },
+          endedAt: '2026-12-01T02:00:09Z',
+        },
+      },
+    ],
+  });
+  await start().run();
+  assert.ok(isEvent(received[0]));
+  assert.deepEqual(
+    [received[0]?.service, received[0]?.at],
+    ['shop-dump', '2026-12-01T10:44:20Z'],
+  );
 });

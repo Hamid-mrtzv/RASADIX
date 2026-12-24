@@ -34,5 +34,13 @@
   "R9": [
     "ROUTE_HEALTH",
     "BACKEND_READINESS"
+  ],
+  "R10": [
+    "CERT_RENEWAL",
+    "ROUTE_HEALTH"
+  ],
+  "R11": [
+    "BACKUP_RUN",
+    "BACKUP_SCHEDULE"
   ]
 }

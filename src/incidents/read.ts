@@ -1,6 +1,8 @@
 import {
   completeness,
   type Facts,
+  inOrder,
+  isNotice,
   type Rule,
   THRESHOLDS,
   verdict,
@@ -22,6 +24,8 @@ import {
   STALE_AFTER,
   sourcesOf,
 } from '../sources/sources.js';
+import { changesOf, logCodesOf } from './around.js';
+import { disksOf } from './disks.js';
 import { checkId, Incidents } from './incidents.js';
 import { overview } from './overview.js';
 
@@ -36,6 +40,8 @@ const REGULAR: string[] = ['proxy', 'db', 'disk', 'state'] satisfies Kind[];
 /** These describe a whole minute. */
 const SAMPLES: string[] = [...REGULAR, 'route' satisfies Kind];
 const HISTORY = 200;
+/** Changes this long before an incident are shown beside it. */
+const BEFORE = 60 * MINUTE;
 const WAITING = { state: { in: ['queued', 'running'] } };
 
 interface Snapshot {
@@ -141,7 +147,7 @@ export async function latestFindings(
     include: { evidence: { orderBy: { id: 'asc' } } },
   });
   const byId = new Map(problems.map((problem) => [problem.id, problem]));
-  return rows.map((row) => ({
+  return rows.sort(inOrder).map((row) => ({
     rule: row.rule as Rule,
     resource: row.resource,
     verdict: row.verdict,
@@ -360,9 +366,11 @@ export class IncidentReader {
       orderBy: { at: 'desc' },
     });
     const object = await this.object(env, service, findings);
+    const beside = await this.beside(incident, findings);
     const explanation = await this.explanation(id, incident.revision);
     return {
       ...incident,
+      ...beside,
       ...summary((await this.totals([id])).get(id)),
       lastRelease: deploy && {
         release: String(Object(deploy.payload).release),
@@ -394,6 +402,27 @@ export class IncidentReader {
           action,
           detail: detail as Record<string, string | number | string[]>,
         })),
+    };
+  }
+
+  /**
+   * What an operator wants to know next to the findings. It is context: no rule uses it
+   * and no model gets it.
+   */
+  private async beside(
+    incident: { env: string; service: string; openedAt: Date; seenAt: Date },
+    findings: { rule: Rule }[],
+  ) {
+    const { env, service, openedAt, seenAt } = incident;
+    const span = [new Date(openedAt.getTime() - BEFORE), seenAt] as const;
+    const scope = { env, service };
+    const broken = findings.some((it) => !isNotice(it));
+    return {
+      changes: broken ? await changesOf(this.db, scope, ...span) : null,
+      logCodes: broken ? await logCodesOf(this.db, scope, ...span) : [],
+      disks: findings.some(({ rule }) => rule === 'R4')
+        ? await disksOf(this.db, this.clock(), scope)
+        : null,
     };
   }
 
@@ -595,6 +624,8 @@ export class IncidentReader {
       R7: watched ? [scope.service] : reported('R7'),
       R8: reported('R8'),
       R9: [...new Set([...domains, ...reported('R9')])].sort(),
+      R10: reported('R10'),
+      R11: reported('R11'),
     };
     return (Object.keys(questions) as Rule[]).flatMap((rule) =>
       questions[rule].flatMap((resource) => {

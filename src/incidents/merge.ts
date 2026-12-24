@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Finding } from '../detection/evaluate.js';
+import { type Finding, isNotice } from '../detection/evaluate.js';
 
 /** The parts of a stored finding that make it the same result or another one. */
 export type Recorded = Pick<
@@ -22,7 +22,10 @@ export interface EpisodeDecision {
   news: boolean;
   /** A new problem or a worse one. Only this is worth asking a model about. */
   fresh: boolean;
-  /** A new incident, or one that just became critical. Only this notifies. */
+  /**
+   * A new incident, or one that just became critical or more than a notice. Only this
+   * notifies. A certificate that runs out must not hide what breaks meanwhile.
+   */
   alert: boolean;
 }
 
@@ -70,8 +73,9 @@ export function merge(
     news: supersede.length > 0 || fresh,
     fresh,
     alert:
-      add.some(({ severity }) => severity === 'critical') &&
-      !active.known.some(({ severity }) => severity === 'critical'),
+      (add.some(({ severity }) => severity === 'critical') &&
+        !active.known.some(({ severity }) => severity === 'critical')) ||
+      (add.some((it) => !isNotice(it)) && active.known.every(isNotice)),
   };
 }
 

@@ -3,7 +3,12 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, test } from 'node:test';
-import { type Container, Docker, summarize } from '../adapters/docker.js';
+import {
+  type Container,
+  Docker,
+  storageOf,
+  summarize,
+} from '../adapters/docker.js';
 import {
   type DockerEvent,
   Lifecycle,
@@ -418,4 +423,70 @@ test('AT51 an old Swarm task that still serves counts during an update', () => {
   const [web] = only(task('new', starting), task('old', {}));
   assert.equal(web?.state.ready, 1);
   assert.equal(web?.state.running, 1);
+});
+
+test('AT73 the version is that of the container started last, also when it fails', () => {
+  const id = (digit: string) => `sha256:${digit.repeat(64)}`;
+  const version = (...all: Partial<Container>[]) => {
+    const [first] = only(
+      ...all.map((it, i) =>
+        container(`x${i}`, { Labels: compose('shop', 'web'), ...it }),
+      ),
+    );
+    return [first?.state.image, first?.state.tag];
+  };
+  const old = { Image: 'reg:5000/shop/web:1.4', ImageID: id('a'), Created: 1 };
+  assert.deepEqual(version(old), ['aaaaaaaaaaaa', '1.4']);
+  const failed = {
+    ...{ Image: 'reg:5000/shop/web:1.5@sha256:77', ImageID: id('b') },
+    ...{ Created: 2, State: 'created', Status: 'Created' },
+  };
+  assert.deepEqual(version(failed, old), ['bbbbbbbbbbbb', '1.5']);
+  assert.deepEqual(version({ Image: 'reg:5000/web', ImageID: id('c') }), [
+    'cccccccccccc',
+    undefined,
+  ]);
+  assert.deepEqual(version({ Image: id('d'), ImageID: id('d') })[1], undefined);
+  assert.deepEqual(version({ Image: 'web:1' }), [undefined, undefined]);
+});
+
+test('AT74 reads the sums of Docker, of new versions and of old ones', () => {
+  const total = (TotalSize?: number) => (TotalSize ? { TotalSize } : {});
+  assert.deepEqual(
+    storageOf({
+      ...{ ImageUsage: total(50), ContainerUsage: total(20) },
+      ...{ VolumeUsage: total(), BuildCacheUsage: total(7), LayersSize: 1 },
+    }),
+    { images: 50, containers: 20, volumes: 0, buildCache: 7 },
+  );
+  assert.deepEqual(
+    storageOf({
+      LayersSize: 50,
+      Containers: [{ SizeRw: 4 }, {}],
+      Volumes: [{ UsageData: { Size: 9 } }, { UsageData: { Size: -1 } }, {}],
+      BuildCache: [
+        { Size: 3, Shared: false },
+        { Size: 8, Shared: true },
+      ],
+    }),
+    { images: 50, containers: 4, volumes: 9, buildCache: 3 },
+  );
+  assert.throws(() => storageOf({}));
+});
+
+test('AT78 the logs of a service: what is not ready first, then the newest', () => {
+  const Labels = compose('shop', 'web');
+  const { logs } = summarize(
+    [
+      container('a', { Labels, Created: 3 }),
+      container('b', { Labels, Created: 1, Status: 'Up (unhealthy)' }),
+      container('c', { Labels, Created: 4 }),
+    ],
+    new Lifecycle(memory()),
+  );
+  assert.deepEqual(logs?.get('shop-web'), [
+    '/containers/id-b/logs',
+    '/containers/id-c/logs',
+    '/containers/id-a/logs',
+  ]);
 });

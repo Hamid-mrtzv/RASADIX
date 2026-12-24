@@ -35,6 +35,11 @@ const domain = (resource: string, tls: boolean) => ({
   command: `curl -sS -o /dev/null -m 10 -w '%{http_code}\\n' ${tls ? 'https' : 'http'}://${resource}/`,
 });
 
+const certificate = (resource: string) => ({
+  about: 'گواهی دامنه: نام، امضاکننده و زمان پایان آن',
+  command: `curl -sS -o /dev/null -m 10 -v https://${resource}/`,
+});
+
 const connections = {
   about: 'اتصال‌های بانک به تفکیک وضعیت، در psql همان بانک',
   command: 'SELECT state, count(*) FROM pg_stat_activity GROUP BY state;',
@@ -84,6 +89,10 @@ const COMMANDS: Record<
     switch (observed.cause) {
       case 'dns':
       case 'tls':
+      case 'cert_expired':
+      case 'cert_early':
+      case 'cert_name':
+      case 'cert_chain':
       case 'proxy':
         return [ask];
       case 'not_ready':
@@ -92,11 +101,14 @@ const COMMANDS: Record<
         return [ask, list(service), logs(service)];
     }
   },
+  R10: (_, resource) => [certificate(resource)],
+  // Whatever runs the backup is not known. The service it belongs to is.
+  R11: (service) => [list(service), logs(service)],
 };
 
 /** What the state of a service in Kubernetes calls it: "shop/deployment/web". */
 const OBJECT =
-  /^([a-z0-9][a-z0-9-]*)\/(deployment|statefulset|daemonset|pod)\/([a-z0-9][a-z0-9.-]*)$/;
+  /^([a-z0-9][a-z0-9-]*)\/(deployment|statefulset|daemonset|pod|cronjob)\/([a-z0-9][a-z0-9.-]*)$/;
 
 function clusterCommands(
   { rule, resource, facts: { observed } }: Finding,
@@ -119,6 +131,19 @@ function clusterCommands(
       about: 'آخرین لاگ سرویس',
       command: `${kubectl} logs ${kind}/${name}${kind === 'pod' ? '' : ' --all-pods'} --tail 50`,
     };
+    if (kind === 'cronjob') {
+      return [
+        {
+          about: 'زمان‌بندی بکاپ، آخرین اجرا و اینکه متوقف شده است یا نه',
+          command: `${kubectl} get cronjob ${name}`,
+        },
+        {
+          about: 'اجراهای همین namespace و نتیجهٔ هر کدام',
+          command: `${kubectl} get jobs --sort-by .metadata.creationTimestamp`,
+        },
+        events,
+      ];
+    }
     const template = kind === 'pod' ? '.spec' : '.spec.template.spec';
     switch (rule) {
       case 'R4':
@@ -148,6 +173,7 @@ function clusterCommands(
     }
   };
   if (rule === 'R1') return [connections];
+  if (rule === 'R10') return [certificate(resource)];
   return rule === 'R9'
     ? [domain(resource, Number(observed.tls) === 1), ...own()]
     : own();
@@ -166,7 +192,11 @@ export function commandsFor(
   object?: string | null,
 ): Command[] {
   const { rule, resource, facts } = finding;
-  if (!NAME.test(service) || (rule === 'R9' && !HOST.test(resource))) return [];
+  if (
+    !NAME.test(service) ||
+    ((rule === 'R9' || rule === 'R10') && !HOST.test(resource))
+  )
+    return [];
   if (object !== undefined) return clusterCommands(finding, object);
   return COMMANDS[rule](service, resource, facts);
 }

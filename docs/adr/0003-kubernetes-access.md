@@ -1,8 +1,8 @@
-# In Kubernetes the collector lists eight kinds of objects
+# In Kubernetes the collector lists nine kinds of objects
 
 The collector runs in the cluster under its own account. That account may `list` pods, services,
-Deployments, StatefulSets, DaemonSets, ReplicaSets, EndpointSlices and Ingresses, and nothing
-else. There is no gate as on Docker, because the API server itself refuses everything that a role
+Deployments, StatefulSets, DaemonSets, ReplicaSets, EndpointSlices, Ingresses and CronJobs, and
+nothing else. Reading logs needs a second role that a person adds ([ADR 4](0004-codes-from-logs.md)). There is no gate as on Docker, because the API server itself refuses everything that a role
 does not name.
 
 ## Considered options
@@ -18,6 +18,8 @@ does not name.
 - A pod carries the variables written directly into it, and Kubernetes cannot leave them out of a
   list. The collector reads named fields and drops the rest of each page before it keeps
   anything. A value in a Secret is never read, only one that was written into the pod itself.
+- A CronJob holds the same variables as the pods it starts, and is treated the same way. Only its
+  name, one annotation and its times are used, and only when it is marked as a backup.
 - Nodes are not on the list. Free disk space is unknown in a cluster, because reading it needs
   `nodes/proxy`, which also runs commands in containers.
 - The collector asks once a minute. Kubernetes shows only the last end of a container, so quick

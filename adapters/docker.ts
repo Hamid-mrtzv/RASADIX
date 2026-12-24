@@ -3,16 +3,19 @@ import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Event } from '../src/events/event.js';
 import { type DockerEvent, Lifecycle, type Memory } from './lifecycle.js';
+import { limited } from './logs.js';
 import type { Listed } from './routes.js';
 import { nameOf } from './target.js';
 
 export type State = Extract<Event, { kind: 'state' }>['data'];
+export type Storage = Extract<Event, { kind: 'storage' }>['data'];
 
 /** The fields used from one entry of GET /containers/json. It holds no variables. */
 export interface Container {
   Id: string;
   Names: string[];
   Image: string;
+  ImageID?: string;
   Created: number;
   Labels: Record<string, string> | null;
   State: string;
@@ -37,9 +40,19 @@ export interface Snapshot {
     planned: boolean | null;
     oom: boolean;
   }[];
+  /** Where the logs of a service are, what is not ready first. */
+  logs?: Map<string, string[]>;
+  /** What is newly known about the backups, when the platform runs them. */
+  backups?: {
+    service: string;
+    id: string[];
+    data: Extract<Event, { kind: 'backup' }>['data'];
+  }[];
 }
 
 const DEADLINE = 10_000;
+/** Docker measures every volume to answer. */
+const SLOW = 120_000;
 /** Docker repeats its recent events at once. */
 const REPLAY = 1000;
 const HALF_HOUR = 1800;
@@ -89,6 +102,14 @@ export function appOf(image: string): State['app'] {
   const name = image.split('@')[0]?.split('/').at(-1) ?? '';
   return APPS.find(([pattern]) => pattern.test(name))?.[1] ?? 'other';
 }
+
+/** The version its owner wrote: "registry:5000/shop/web:1.4" gives "1.4". */
+export const tagOf = (image: string) => {
+  // What cannot be a tag is left out: such an image is never pulled.
+  const tag = /:(\w[\w.-]{0,127})$/.exec(image.split('@')[0] ?? '')?.[1];
+  // Without a name, Docker shows the hash of the image.
+  return image.startsWith('sha256:') || !tag ? {} : { tag };
+};
 
 type Instance = Omit<State, 'app'>;
 
@@ -163,14 +184,13 @@ export function summarize(
   containers: Container[],
   lifecycle: Lifecycle,
 ): Snapshot {
-  const services = new Map<
-    string,
-    {
-      parts: string[];
-      swarm: boolean;
-      current: Map<string, { container: Container; state: Instance }>;
-    }
-  >();
+  interface Listing {
+    parts: string[];
+    swarm: boolean;
+    all: { container: Container; ready: number }[];
+    current: Map<string, { container: Container; state: Instance }>;
+  }
+  const services = new Map<string, Listing>();
   const claims: [address: string, parts: string[]][] = [];
   for (const container of containers) {
     const { Id, Names, Image, Created, Labels, State, Status } = container;
@@ -184,7 +204,12 @@ export function summarize(
     if (!identity) continue;
     const { parts, instance, swarm } = identity;
     const key = JSON.stringify(parts);
-    const service = services.get(key) ?? { parts, swarm, current: new Map() };
+    const service =
+      services.get(key) ??
+      ({
+        ...{ parts, swarm },
+        ...{ all: [], current: new Map() },
+      } as Listing);
     services.set(key, service);
     // On its networks a container answers to these. Compose uses the last part.
     const { Networks } = container.NetworkSettings ?? {};
@@ -193,6 +218,7 @@ export function summarize(
       if (address) claims.push([address, parts]);
     }
     const state = judge(container, swarm, lifecycle);
+    service.all.push({ container, ready: state.ready });
     const other = service.current.get(instance);
     // An update may start the new container while the old one still serves.
     if (
@@ -214,15 +240,27 @@ export function summarize(
     // Two services with one name: a guess could blame the wrong one.
     if (only && names.size === 1) owners.set(address, only);
   }
+  const byAge = [...services.values()].map(({ parts, all }) => ({
+    service: serviceName(parts),
+    all: all.sort((a, b) => b.container.Created - a.container.Created),
+  }));
   return {
     owners,
-    services: [...services.values()].map(({ parts, swarm, current }) => {
+    logs: new Map(
+      byAge.map(({ service, all }) => [
+        service,
+        all
+          .toSorted((a, b) => a.ready - b.ready)
+          .map(({ container }) => `/containers/${container.Id}/logs`),
+      ]),
+    ),
+    services: [...services.values()].map(({ parts, swarm, current, all }) => {
       const [first] = current.values();
       const instances = [...current.values()].map(({ state }) => state);
       const app = appOf(first?.container.Image ?? '');
       return {
         service: serviceName(parts),
-        state: { ...combine(instances, swarm), app },
+        state: { ...combine(instances, swarm), app, ...versionOf(all) },
       };
     }),
     exits: lifecycle.takeExits().flatMap((exit) => {
@@ -242,7 +280,52 @@ export function summarize(
   };
 }
 
+/** What was started last, also when it does not run: an update may have failed. */
+function versionOf(all: { container: Container }[]) {
+  const { Image = '', ImageID } = all[0]?.container ?? {};
+  const [, image] = /^sha256:([0-9a-f]{12})/.exec(ImageID ?? '') ?? [];
+  return image ? { image, ...tagOf(Image) } : {};
+}
+
 const isText = (value: unknown) => typeof value === 'string' && value !== '';
+
+type Usage = { TotalSize?: number };
+interface DiskUsage {
+  ImageUsage?: Usage;
+  ContainerUsage?: Usage;
+  VolumeUsage?: Usage;
+  BuildCacheUsage?: Usage;
+  /** Older versions leave the sums to their client. */
+  LayersSize?: number;
+  Containers?: { SizeRw?: number }[] | null;
+  Volumes?: { UsageData?: { Size: number } | null }[] | null;
+  BuildCache?: { Size: number; Shared?: boolean }[] | null;
+}
+
+export function storageOf(usage: DiskUsage): Storage {
+  const { ImageUsage, ContainerUsage, VolumeUsage, BuildCacheUsage } = usage;
+  const { LayersSize, Containers, Volumes, BuildCache } = usage;
+  if (ImageUsage === undefined && LayersSize === undefined) {
+    throw new Error('Docker returned an unexpected disk usage');
+  }
+  // It leaves out a total of zero, and -1 stands for "not measured".
+  const sum = (sizes: (number | undefined)[]) =>
+    sizes.reduce<number>((all, size) => all + Math.max(0, size ?? 0), 0);
+  if (ImageUsage) {
+    const [images, containers, volumes, buildCache] = [
+      ...[ImageUsage, ContainerUsage, VolumeUsage, BuildCacheUsage],
+    ].map((it) => sum([it?.TotalSize])) as [number, number, number, number];
+    return { images, containers, volumes, buildCache };
+  }
+  return {
+    images: sum([LayersSize]),
+    containers: sum((Containers ?? []).map(({ SizeRw }) => SizeRw)),
+    volumes: sum((Volumes ?? []).map(({ UsageData }) => UsageData?.Size)),
+    buildCache: sum(
+      (BuildCache ?? []).map(({ Size, Shared }) => (Shared ? 0 : Size)),
+    ),
+  };
+}
 
 /** Reads one Docker host through the gate. */
 export class Docker {
@@ -302,15 +385,34 @@ export class Docker {
     this.stopping.abort();
   }
 
-  private async list(): Promise<Container[]> {
-    const signal = AbortSignal.any([
-      this.stopping.signal,
-      AbortSignal.timeout(DEADLINE),
-    ]);
-    const response = await this.open('/containers/json?all=1', signal);
+  /** What `docker system df` counts. The names in the answer are not kept. */
+  async storage(): Promise<Storage> {
+    return storageOf(await this.json('/system/df', SLOW));
+  }
+
+  /** The last lines of one log, from `from` until `to`, each with its time. */
+  async log(path: string, from: number, to: number): Promise<string> {
+    const query = `stdout=1&stderr=1&timestamps=1&tail=500&since=${from / 1000}&until=${to / 1000}`;
+    return limited(await this.open(`${path}?${query}`, this.within(DEADLINE)));
+  }
+
+  private within = (time: number) =>
+    AbortSignal.any([this.stopping.signal, AbortSignal.timeout(time)]);
+
+  private async json(path: string, time: number) {
+    const response = await this.open(path, this.within(time));
     let text = '';
     for await (const part of response.setEncoding('utf8')) text += part;
-    const list = JSON.parse(text);
+    try {
+      return JSON.parse(text);
+    } catch {
+      // The error itself would quote what was read.
+      throw new Error('Docker returned an unreadable answer');
+    }
+  }
+
+  private async list(): Promise<Container[]> {
+    const list = await this.json('/containers/json?all=1', DEADLINE);
     if (!Array.isArray(list)) throw new Error('Docker returned no list');
     return list;
   }

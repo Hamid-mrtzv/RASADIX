@@ -5,21 +5,22 @@
 RASADIX (from Persian _rasad_, رصد: to observe) helps a small on-call team answer one
 question after an alert: did the app fail, did the proxy never reach it, or did the
 database run out of connections? It collects summarized signals from Docker, Dokploy,
-Kubernetes, Traefik and PostgreSQL, runs nine deterministic rules, and shows the likely cause, the
+Kubernetes, Traefik and PostgreSQL, runs eleven deterministic rules, and shows the likely cause, the
 evidence behind it, what is still unknown, and the next check to make.
 
 - **Rules decide, the model only assists.** An optional LLM may rank the next checks.
   Every report still works with the model switched off.
 - **Read-only by design.** No command execution, no auto-remediation. Only a small gate sees the
-  Docker socket, and it lets two read-only questions through. In Kubernetes the collector may only
-  list eight kinds of objects.
+  Docker socket, and it lets three read-only questions through. In Kubernetes the collector may only
+  list nine kinds of objects. Reading logs is a separate switch, off by default.
 - **Missing data is reported as missing**, never as "healthy".
 
 ![RASADIX architecture](docs/architecture.svg)
 
-**Status:** phase P9. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
-checks their domains, and local senders deliver events from files. The app runs the nine rules every minute, shows which services are
-broken, unknown, off or healthy, and gives each incident its evidence and a fixed report. An
+**Status:** phase P10. A collector finds the services of a Docker host or a Kubernetes cluster by itself and
+checks their domains, and local senders deliver events from files. The app runs the eleven rules every minute, shows which services are
+broken, unknown, off or healthy, and gives each incident its evidence, what changed around it and a fixed report. It also warns before a
+certificate ends, when a backup fails or stays away, and estimates when a disk is full. An
 optional model can suggest the order of the next checks, and Telegram or a webhook can announce
 incidents and a silent collector; both are off by default. It is ready for a pilot, but **no pilot has run yet**: whether it helps real teams is
 [still open](docs/pilot-report.md).
@@ -61,19 +62,61 @@ reports every exit, and the free space of the partition Docker uses.
 | Running but failing its health check | The state Docker shows |
 | Not known | It ended while nobody watched, Swarm replaced it, or the collector was away for longer than Docker remembers |
 
-R3, R4 and R6 to R9 [report problems](#detection), and `/status` shows every service. A service
+R3, R4 and R6 to R10 [report problems](#detection), and `/status` shows every service. A service
 that was removed becomes unknown, not broken, and leaves the page after a day of reports without
 it. When the collector itself is silent for three minutes, everything it watched becomes unknown,
 and one message says so.
 
 The collector never sees the socket. The `gate` container does, and answers exactly
-`GET /containers/json` and `GET /events` ([why](docs/adr/0001-docker-gate.md)). Command lines,
-labels, variables and logs are not sent. To leave all of this out, empty `COMPOSE_PROFILES` in
+`GET /containers/json`, `GET /events` and `GET /system/df` ([why](docs/adr/0001-docker-gate.md)). Command lines,
+labels, variables and logs are not sent. Of an image, a short hash and the tag are. To leave all of this out, empty `COMPOSE_PROFILES` in
 `.env`. To watch another partition, mount an empty folder of it, read-only, under `/disks/<name>`
 of the collector.
 
 A source may report 200 services. With 200, the database grows by about 210 MB a day, or
 1.5 GB with the usual 7 days. With 100 domains as well, it is about 280 MB and 2 GB.
+
+## See what changed, and what comes next
+
+- **What changed.** An incident lists the new versions, the new numbers of instances, the stops and
+  the releases from an hour before it. The list never calls one of them the cause. Changed settings
+  are not seen, and nothing older than the kept events (`EVENT_TTL_DAYS`) is known.
+- **What fills the disk.** Once an hour the collector asks Docker for the size of its images,
+  containers, volumes and build cache, the numbers of `docker system df`. Logs of containers are in
+  none of them, and the page says so.
+- **When it is full.** `/status` names a time only after six hours of samples without a gap that
+  fall steadily. Otherwise it says why there is none.
+
+### Backups
+
+RASADIX does not make or test backups. It is told how each run ended, and reports a failure (R11), and
+a success that did not come in time. That it never heard of a backup is all it can say about the others.
+There are three ways to tell it:
+
+- **One request** at the end of any script. `dueHours` is by when the next success has to come, 1 to
+  840 hours. Leave some room: 26 for a daily one.
+
+```sh
+docker compose exec app node dist/src/sources/cli.js add backups --env production --service orders --kind backup
+curl http://127.0.0.1:3100/v1/events -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"v":1,"id":"backup-'"$(date +%s)"'","kind":"backup","service":"orders","env":"production","at":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","data":{"backup":"orders-db","status":"success","dueHours":26}}'
+```
+
+- **Dokploy** notifications of database and volume backups: see [the pilot guide](docs/pilot.md).
+- **A CronJob** in Kubernetes with an annotation: see [docs/kubernetes.md](docs/kubernetes.md).
+
+`"status":"failed"` reports a failure. `"status":"retired"` says that nobody expects this backup any
+more; without it, R11 returns after every missed period.
+
+### Logs
+
+`LOG_CODES=on` in `.env` lets the collector look for ten known errors, such as a refused connection or
+a full disk, in the logs of services in trouble. It reads up to 500 lines for each minute of a
+problem, of at most 10 services and 3 containers each. **Only a code and a count leave the collector, never the text.** They
+stand beside the incident as context. No code does not mean that the log is clean.
+
+While it is on, the gate also answers `GET /containers/<id>/logs`, for every container.
 
 ## Watch domains
 
@@ -91,7 +134,7 @@ Set these in `.env` and run `docker compose up -d`:
 | `DOMAINS_SKIP` | Domains to leave alone, with commas between them. `*` turns all checks off |
 
 Once a minute, each domain gets one `GET /` with the user agent `rasadix-check`. Only the status
-code is kept. Redirects are not followed and the body is not read. The request goes to Traefik
+code and, with HTTPS, the dates of the certificate or what is wrong with it are kept. Redirects are not followed and the body is not read. The request goes to Traefik
 directly. If that connection fails, it goes where a visitor would go. One more connection, without
 a request, shows whether the address behind the domain is open.
 
@@ -160,7 +203,12 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 | R6 | A service that should run, with nothing running for three minutes. Critical |
 | R7 | Fewer ready instances than there should be for five minutes, or a restart loop, an image that does not arrive or broken settings for three. Not shown while R6 is |
 | R8 | An exit for lack of memory, as Docker reports it. Exit code 137 alone is not enough |
-| R9 | A domain without an answer from the app for three minutes: 502, 503, 504, no connection, or 404 when the proxy has no address for it. Critical. Not for a service that was stopped on purpose |
+| R9 | A domain without an answer from the app for three minutes: 502, 503, 504, no connection, a certificate that ended, is for another name or that nobody can trust, or 404 when the proxy has no address for it. Critical. Not for a service that was stopped on purpose |
+| R10 | A certificate that ends in less than 14 days, or in the last sixth of a shorter life than 84 days |
+| R11 | A backup that failed, or did not succeed in time |
+
+R10 and R11 are notices: they open an incident, but do not make a service broken on `/status`. Once
+you close it, the same certificate stays quiet there, and a backup until the next run that fails or is missed.
 
 R6 to R9 read what the collector saw once a minute. Three minutes are three samples in a row, so
 R6 can also report an outage that ended after a little more than two. R7 needs six samples, so
@@ -185,9 +233,9 @@ put an HTTPS proxy in front: browsers do not keep the session cookie over plain 
 
 | Path | Shows |
 |---|---|
-| `/status` | Every service a collector reports: broken, unknown, off on purpose or healthy, and what that covers |
+| `/status` | Every service a collector reports: broken, unknown, off on purpose or healthy, with disks, backups and certificates, and what that covers |
 | `/` | Incidents, newest first, by state and service |
-| `/incidents/<id>` | The report, evidence, what is unknown, commands to run yourself, and the history |
+| `/incidents/<id>` | The report, evidence, what changed around it, what is unknown, commands to run yourself, and the history |
 | `/sources` | When each source last reported, refused events, the latest silences of a collector, how far detection has come, notifications, and the state of the model |
 
 The commands on an incident only read, and RASADIX runs none of them.

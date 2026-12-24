@@ -1,3 +1,7 @@
+import type { Filling } from '../detection/disk.js';
+import type { LogCode } from '../events/event.js';
+import type { Change } from '../incidents/around.js';
+import type { Disks, Storage } from '../incidents/disks.js';
 import type { Overview } from '../incidents/overview.js';
 import type {
   IncidentDetail,
@@ -68,6 +72,9 @@ const KINDS: Record<string, string> = {
   deploy: 'انتشار',
   state: 'وضعیت',
   route: 'دامنه',
+  storage: 'مصرف Docker',
+  backup: 'بکاپ',
+  log: 'کد خطای لاگ',
 };
 const SOURCE_STATES: Record<string, string> = {
   fresh: 'تازه',
@@ -142,6 +149,14 @@ const FIELDS: Record<string, string> = {
   failure: 'علت بی‌پاسخی',
   backend: 'مقصد',
   port: 'پورت',
+  image: 'اثر image',
+  tag: 'نسخه',
+  cert: 'گواهی',
+  certFrom: 'آغاز اعتبار گواهی',
+  certTo: 'پایان اعتبار گواهی',
+  backup: 'بکاپ',
+  dueHours: 'مهلت بکاپ بعدی به ساعت',
+  endedAt: 'زمان پایان',
 };
 const VALUES: Record<string, string> = {
   true: 'بله',
@@ -164,6 +179,35 @@ const VALUES: Record<string, string> = {
   tls: 'ارتباط امن برقرار نشد',
   open: 'اتصال برقرار شد',
   no_address: 'بدون مقصد',
+  retired: 'کنار گذاشته شد',
+  valid: 'معتبر',
+  expired: 'منقضی‌شده',
+  early: 'هنوز آغاز نشده',
+  name: 'برای نام دیگری صادر شده',
+  chain: 'زنجیرهٔ نامعتبر',
+};
+/** Known errors in a log. The log itself never leaves its server. */
+const LOG_CODES: Record<LogCode, string> = {
+  connection_refused: 'اتصال رد شد',
+  too_many_connections: 'اتصال‌ها بیش از ظرفیت بود',
+  auth_failed: 'ورود به بانک یا سرویس دیگر پذیرفته نشد',
+  disk_full: 'فضای دیسک تمام شد',
+  out_of_memory: 'حافظه کم آمد',
+  port_in_use: 'پورت از پیش اشغال بود',
+  dns: 'نام مقصد پیدا نشد',
+  timeout: 'مهلت پاسخ تمام شد',
+  permission_denied: 'اجازهٔ دسترسی نبود',
+  module_missing: 'ماژول یا کتابخانه‌ای پیدا نشد',
+};
+const BACKUP_STATES: Record<string, string> = {
+  succeeded: 'موفق',
+  failed: 'آخرین اجرا ناموفق',
+  late: 'از موعد گذشته',
+};
+const NO_ESTIMATE: Record<string, string> = {
+  old: 'نامعلوم؛ نمونهٔ تازه‌ای نرسیده است',
+  short: 'نامعلوم؛ هنوز شش ساعت دادهٔ پیوسته نیست',
+  unstable: 'نامعلوم؛ روند ثابتی ندارد',
 };
 
 const tag = (kind: string, words: Record<string, string>) =>
@@ -246,6 +290,9 @@ ${incident.suggestsClosing && html`<p class="card" role="status">مشکل‌ها
 <h2>آنچه دیده شده</h2>
 ${findings.length === 0 && html`<p class="card">دادهٔ دیررس، یافته‌های این رخداد را اصلاح کرد و هیچ‌کدام دیگر برقرار نیست.</p>`}
 ${report.items.map((item, index) => problem(item, findings[index]))}
+${incident.changes && timeline(incident.changes)}
+${incident.logCodes.length > 0 && logCodes(incident.logCodes)}
+${incident.disks && html`<h2>وضع دیسک</h2>${disks(incident.disks)}`}
 ${
   report.unknown.length > 0 &&
   html`<h2>آنچه معلوم نیست</h2><ul class="card">${report.unknown.map(
@@ -267,8 +314,116 @@ ${incident.historyCut && html`<p>فقط ${number(incident.history.length)} مو�
   );
 }
 
+/** Said beside an incident, never as its cause. */
+const timeline = ({
+  from,
+  to,
+  knownFrom,
+  items,
+  cut,
+}: NonNullable<IncidentDetail['changes']>) => html`<h2>چه چیزی عوض شده؟</h2>
+<section class="card" data-changes="${items.length}">
+<p>از ${time(from)} تا ${time(to)}. نزدیکی زمانی نشان نمی‌دهد که یکی از این‌ها علت بوده است.</p>
+${items.length > 0 && html`<ul>${items.map((item) => html`<li data-change="${item.type}">${when(item)}: ${change(item)}</li>`)}</ul>`}
+${cut && html`<p>فقط ${number(items.length)} مورد اول نشان داده شده است.</p>`}
+<p class="muted">${
+  !knownFrom.version && !knownFrom.count
+    ? 'نسخه و تعداد نمونهٔ این سرویس در این بازه معلوم نیست. نمونه‌ها فقط چند روز نگه داشته می‌شوند.'
+    : html`${items.length === 0 && 'چیزی پیدا نشد. '}${known('نسخه', knownFrom.version)} ${known('تعداد نمونهٔ لازم', knownFrom.count)} تغییر تنظیم‌ها دیده نمی‌شود.`
+}</p></section>`;
+
+const known = (what: string, from: Date | null) =>
+  from
+    ? html`${what} از ${time(from)} معلوم است.`
+    : html`${what} در این بازه معلوم نیست.`;
+
+/** Samples come every minute. After a longer silence nobody knows when it changed. */
+const when = (it: Change) =>
+  'before' in it && it.at.getTime() - it.before.getTime() > 2 * 60_000
+    ? html`بین ${time(it.before)} و ${time(it.at)}`
+    : time(it.at);
+
+const change = (it: Change) => {
+  switch (it.type) {
+    case 'image': {
+      // One tag may name two builds. Only then the image itself has to be shown.
+      const same = it.from.tag === it.to.tag;
+      const name = ({ tag, image }: typeof it.from) =>
+        html`<bdi>${tag && !same ? tag : tag ? `${tag} (${image})` : image}</bdi>`;
+      return html`نسخه از ${name(it.from)} به ${name(it.to)} رسید.`;
+    }
+    case 'count':
+      return html`تعداد نمونهٔ لازم از ${number(it.from)} به ${number(it.to)} رسید.`;
+    case 'stops':
+      return html`<bdi>${it.workload}</bdi> با کد <bdi>${it.exitCode}</bdi> متوقف شد${it.count > 1 && html`، ${number(it.count)} بار تا ${time(it.last)}`}. ${it.planned === null ? 'معلوم نیست کسی آن را خواسته باشد.' : it.planned && 'کسی آن را خواسته بود.'}`;
+    case 'deploy':
+      return html`انتشار <bdi>${it.release}</bdi> ${it.success ? 'موفق' : 'ناموفق'} بود.`;
+  }
+};
+
+const logCodes = (
+  codes: IncidentDetail['logCodes'],
+) => html`<h2>خطاهای آشنا در لاگ</h2>
+<section class="card"><p>فقط کد و تعداد خطا از سرور بیرون آمده است، نه متن لاگ. این‌ها زمینه‌اند و علت را ثابت نمی‌کنند.</p>
+<ul>${codes.map(
+  ({ code, count, first, last }) =>
+    html`<li data-log="${code}">${LOG_CODES[code] ?? code}: ${number(count)} بار، از ${time(first)} تا ${time(last)}</li>`,
+)}</ul>
+<p class="muted">فقط چند خطای آشنا شمرده می‌شوند، آن هم در پانصد خط آخر هر دقیقه‌ای که سرویس مشکل داشته است.</p></section>`;
+
+const GB = 1_000_000_000;
+const size = (bytes: number) =>
+  bytes >= GB || bytes === 0
+    ? `${number(bytes / GB)} گیگابایت`
+    : `${number(bytes / 1_000_000)} مگابایت`;
+const STORAGE: Record<keyof Storage, string> = {
+  images: 'همهٔ imageها',
+  containers: 'لایهٔ نوشتنی کانتینرها',
+  volumes: 'فضاهای ماندگار',
+  buildCache: 'حافظهٔ ساخت',
+};
+
+const full = (it: Filling) => {
+  switch (it.state) {
+    case 'filling':
+      return html`با همین روند، حدود ${time(it.at)}`;
+    case 'far':
+      return 'با همین روند، بیش از سی روز دیگر';
+    case 'full':
+      return 'پر شده است';
+    case 'steady':
+      return 'در ساعت‌های اخیر تغییر محسوسی به سوی پر شدن نداشته است';
+    case 'unknown':
+      return NO_ESTIMATE[it.reason];
+  }
+};
+
+const disks = ({ mounts, storage }: Disks) => html`${
+  mounts.length > 0 &&
+  html`<div class="scroll"><table>
+<thead><tr><th scope="col">پارتیشن</th><th scope="col">فضای آزاد</th><th scope="col">چه وقت پر می‌شود؟</th><th scope="col">آخرین نمونه</th></tr></thead>
+<tbody>${mounts.map(
+    ({ service: name, mount, freePct, at, full: when }) =>
+      html`<tr data-disk="${mount}" data-full="${when.state}"><th scope="row"><bdi>${mount}</bdi> <span class="muted"><bdi>${name}</bdi></span></th><td>${number(freePct)}٪</td><td>${full(when)}</td><td>${time(at)}</td></tr>`,
+  )}</tbody></table></div>`
+}
+${storage.map(
+  (it) => html`<section class="card" data-storage="${it.service}">
+<h3>سهم Docker از دیسک <bdi>${it.service}</bdi></h3>
+<dl class="facts">${(Object.keys(STORAGE) as (keyof Storage)[]).map((part) => fact(STORAGE[part], size(it[part])))}${fact('زمان اندازه‌گیری', time(it.at))}</dl>
+<p class="muted">این عددها را خود Docker می‌دهد. لاگ کانتینرها در هیچ‌کدام نیست و جدا دیسک می‌گیرد.</p></section>`,
+)}`;
+
 export function statusPage(
-  { services, collectors, unwatched, windowEnd }: Overview,
+  {
+    services,
+    collectors,
+    unwatched,
+    windowEnd,
+    disks: space,
+    certificates,
+    backups,
+  }: Overview,
   viewer: Viewer,
 ): string {
   const count = (state: string) =>
@@ -294,13 +449,38 @@ ${fact('بررسی‌شده تا', time(windowEnd))}</dl>
     : html`<p class="card">هیچ سرویسی وضعیت خود را نفرستاده است. این به معنی سالم بودن نیست؛ <a href="/sources">منابع</a> را ببینید.</p>`
 }
 ${unwatched.length > 0 && html`<p class="muted">از این‌ها دادهٔ دیگری می‌رسد، ولی وضعیت اجرایشان گزارش نمی‌شود: ${unwatched.map(({ env, service: name }) => html`<bdi>${name}</bdi> <span class="muted"><bdi>${env}</bdi></span> `)}</p>`}
+<h2>دیسک</h2>
+${space.mounts.length + space.storage.length ? disks(space) : html`<p class="card">در دوازده ساعت اخیر دادهٔ دیسک نرسیده است؛ پس وضع آن نامعلوم است.</p>`}
+<h2>بکاپ</h2>
+${
+  backups.length
+    ? html`<div class="scroll"><table>
+<thead><tr><th scope="col">بکاپ</th><th scope="col">وضعیت</th><th scope="col">آخرین موفق</th><th scope="col">آخرین ناموفق</th><th scope="col">موعد موفق بعدی</th></tr></thead>
+<tbody>${backups.map(
+        (it) =>
+          html`<tr data-backup="${it.backup}" data-state="${it.state}"><th scope="row"><bdi>${it.backup}</bdi> <span class="muted"><bdi>${it.service}</bdi></span></th><td>${tag(it.state, BACKUP_STATES)}</td><td>${it.lastSuccessAt ? time(it.lastSuccessAt) : 'گزارش نشده'}</td><td>${it.lastFailureAt ? time(it.lastFailureAt) : 'گزارش نشده'}</td><td>${time(it.dueAt)}</td></tr>`,
+      )}</tbody></table></div>`
+    : html`<p class="card">هیچ بکاپی خبر خود را نفرستاده است. این یعنی معلوم نیست بکاپی گرفته می‌شود یا نه.</p>`
+}
+${
+  certificates.length > 0 &&
+  html`<h2>گواهی دامنه‌ها</h2><div class="scroll"><table>
+<thead><tr><th scope="col">دامنه</th><th scope="col">گواهی</th><th scope="col">پایان اعتبار</th></tr></thead>
+<tbody>${certificates.map(
+    ({ route, cert, until }) =>
+      html`<tr data-cert="${cert}"><th scope="row"><bdi>${route}</bdi></th><td>${VALUES[String(cert)]}</td><td>${until ? time(until) : 'نامعلوم'}</td></tr>`,
+  )}</tbody></table></div>`
+}
 <h2>چه چیزی بررسی می‌شود؟</h2>
 <ul class="card">
 <li><strong>سالم</strong> یعنی در سه دقیقهٔ کامل اخیر، همهٔ نمونه‌های لازم اجرا می‌شدند و بررسی سلامت آن‌ها، اگر تعریف شده باشد، ناموفق نبوده است. اگر دامنه‌ای از سرویس شناخته شده باشد، در هر سه دقیقه پاسخ داده است.</li>
 <li><strong>خراب</strong> یعنی یکی از قاعده‌ها شاهد قوی دارد: خاموشی، آماده نبودن، توقف پیاپی، کمبود حافظه یا دیسک، فشار اتصال بانک، خطای دروازه یا پاسخ ندادن دامنه.</li>
 <li><strong>خاموش عمدی</strong> یعنی کسی آن را متوقف کرده یا کارش تمام شده است.</li>
 <li>از هر دامنهٔ شناخته‌شده هر دقیقه یک بار صفحهٔ اول خواسته می‌شود، آن هم از روی همین سرور. دامنه‌ای که جمع‌کننده نمی‌شناسد بررسی نمی‌شود، و کنار سرویسش هم چیزی دربارهٔ آن نوشته نمی‌شود.</li>
-<li>تاریخ انقضای گواهی و درستی محتوای پاسخ بررسی نمی‌شود. پاسخ ۴۰۴ یا ۵۰۰ خود برنامه، خرابی دامنه حساب نمی‌شود.</li>
+<li>گواهی هر دامنهٔ رمزنگاری‌شده همان‌جا دیده می‌شود. از چهارده روز مانده به انقضا هشدار داده می‌شود و برای گواهی‌های کوتاه‌عمر دیرتر. اگر رخدادش را ببندید، برای همان گواهی رخداد تازه‌ای باز نمی‌شود. این هشدار و هشدار بکاپ، سرویس را خراب نشان نمی‌دهند.</li>
+<li>فقط بکاپی شناخته می‌شود که دست‌کم یک بار خبر داده باشد. سالم بودن فایل آن بررسی نمی‌شود.</li>
+<li>زمان پر شدن دیسک فقط با دست‌کم شش ساعت دادهٔ پیوسته و روند ثابت گفته می‌شود.</li>
+<li>درستی محتوای پاسخ بررسی نمی‌شود. پاسخ ۴۰۴ یا ۵۰۰ خود برنامه، خرابی دامنه حساب نمی‌شود.</li>
 </ul>`,
     viewer,
   );
@@ -312,7 +492,7 @@ const service = (row: Overview['services'][number]) => {
     : UNKNOWN[String(row.reason)];
   return html`<tr data-service="${row.service}" data-state="${row.state}"><th scope="row"><bdi>${row.service}</bdi> <span class="muted"><bdi>${row.env}</bdi></span></th>
 <td>${tag(row.state, SERVICE_STATES)}</td>
-<td class="why">${row.incidentId ? html`${why} <a href="/incidents/${row.incidentId}">رخداد باز</a>` : why}</td>
+<td class="why">${why}${row.incidentId && html` <a href="/incidents/${row.incidentId}">رخداد باز</a>`}${row.notices.length > 0 && html`<br><span class="tag warning">${row.notices.map(titleOf).join('، ')}</span>`}</td>
 <td>${row.ready !== null && html`${number(row.ready)} از ${row.desired === null ? 'نامعلوم' : number(row.desired)}`}</td>
 <td>${row.lastSampleAt && time(row.lastSampleAt)}</td></tr>`;
 };
@@ -359,6 +539,9 @@ const explanation = ({
           : 'مدل هنوز ترتیبی پیشنهاد نداده است.'
       } گزارش بالا کامل است و به مدل نیاز ندارد.</p>`;
 
+const TIMES = ['certFrom', 'certTo', 'endedAt'];
+/** Names somebody gave. They may look like a word of ours. */
+const OWN = ['tag', 'backup', 'workload', 'release', 'mount', 'route'];
 const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
   html`<details><summary>${number(items.length)} مدرک</summary>
 <div class="scroll"><table><thead><tr><th scope="col">زمان رویداد</th><th scope="col">نوع</th><th scope="col">منبع</th><th scope="col">تأخیر ورود</th><th scope="col">داده</th></tr></thead>
@@ -367,7 +550,7 @@ const evidence = (items: IncidentDetail['findings'][number]['evidence']) =>
       html`<tr><td>${time(at)}</td><td>${KINDS[kind]}</td><td><bdi>${source}</bdi></td><td>${number(delaySeconds)} ثانیه</td>
 <td>${Object.entries(data).map(
         ([name, value]) =>
-          html`<span>${FIELDS[name] ?? name}: <bdi>${typeof value === 'number' && !['port', 'status'].includes(name) ? number(value) : (VALUES[String(value)] ?? String(value))}</bdi></span> `,
+          html`<span>${FIELDS[name] ?? name}: <bdi>${typeof value === 'number' && !['port', 'status'].includes(name) ? number(value) : TIMES.includes(name) ? time(String(value)) : ((!OWN.includes(name) && VALUES[String(value)]) || String(value))}</bdi></span> `,
       )}</td></tr>`,
   )}</tbody></table></div></details>`;
 

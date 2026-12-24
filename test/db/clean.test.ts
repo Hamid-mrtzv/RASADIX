@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { Logger } from '@nestjs/common';
 import { createDatabase } from '../../src/database.js';
+import type { Event } from '../../src/events/event.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Cleaner } from '../../src/jobs/clean.js';
 import { Scanner } from '../../src/jobs/scan.js';
@@ -139,4 +140,39 @@ test('expired sessions go, others stay', async () => {
     ['clean-2'],
   );
   await db.user.delete({ where: { id: user.id } });
+});
+
+test('AT77 the last runs of a backup stay, and a retired one leaves', async () => {
+  await db.event.deleteMany();
+  const run = async (backup: string, day: number, status: string) => {
+    const at = new Date(opened.getTime() + day * DAY);
+    const id = `${backup}-${day}${status === 'retired' ? '-end' : ''}`;
+    await storeEvents(
+      db,
+      [
+        {
+          ...{ v: 1, id, kind: 'backup', service: 'pg', env: 'stage' },
+          at: at.toISOString(),
+          data: { backup, status, dueHours: 800 },
+        } as Event,
+      ],
+      { received: at },
+    );
+  };
+  const left = async () =>
+    (await db.event.findMany({ orderBy: { externalId: 'asc' } })).map(
+      ({ externalId }) => externalId,
+    );
+  await run('dump', 0, 'success');
+  await run('dump', 1, 'success');
+  await run('dump', 2, 'failed');
+  await run('gone', 0, 'success');
+  await run('gone', 1, 'retired');
+  // Both in the same second.
+  await run('once', 1, 'success');
+  await run('once', 1, 'retired');
+  await clean(5);
+  assert.equal((await left()).length, 7);
+  await clean(60, 1);
+  assert.deepEqual(await left(), ['dump-1', 'dump-2']);
 });

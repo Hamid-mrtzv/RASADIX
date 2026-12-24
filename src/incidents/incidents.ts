@@ -1,4 +1,5 @@
 import {
+  isNotice,
   type Rule,
   servesRequests,
   THRESHOLDS,
@@ -50,7 +51,8 @@ export class Incidents {
   /**
    * True when the last three windows are complete and clear for everything this
    * incident reported, requests succeed if a proxy reports them, and the service is ready
-   * or off on purpose if a collector reports its state. Only an operator closes it.
+   * or off on purpose if a collector reports its state. The last two do not count for
+   * an incident that only holds notices. Only an operator closes it.
    */
   async suggestsClosing(id: string): Promise<boolean> {
     const incident = await this.db.incident.findUnique({ where: { id } });
@@ -77,6 +79,12 @@ export class Incidents {
       by: ['rule', 'resource'],
       where: { incidentId: id },
     });
+    // Nothing was broken, so how the service runs does not decide.
+    const onlyNotices = problems.every(isNotice);
+    // A certificate may run out for days after the outage is over.
+    const decisive = onlyNotices
+      ? problems
+      : problems.filter((it) => !isNotice(it));
     const end = scan.watermark.getTime();
     const { events } = await readEvents(
       this.db,
@@ -88,9 +96,10 @@ export class Incidents {
       const windowEnd = new Date(end - back * MINUTE);
       const { state } = serviceStatus(events, windowEnd, THRESHOLDS);
       return (
-        (!stateEvent || state === 'healthy' || state === 'off') &&
-        (!hasProxy || servesRequests(events, windowEnd, THRESHOLDS)) &&
-        problems.every(
+        (onlyNotices ||
+          ((!stateEvent || state === 'healthy' || state === 'off') &&
+            (!hasProxy || servesRequests(events, windowEnd, THRESHOLDS)))) &&
+        decisive.every(
           ({ rule, resource }) =>
             verdict(rule as Rule, resource, events, windowEnd, THRESHOLDS) ===
             'clear',

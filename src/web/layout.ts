@@ -75,7 +75,7 @@ h3 { font-size: 1.05rem; margin: 0 0 .5rem; }
   padding: 1rem 1.25rem; margin-bottom: 1rem; }
 .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; }
-.card + .scroll { margin-top: .75rem; }
+.card + .scroll, .scroll + .card { margin-top: .75rem; }
 .why { min-width: 14rem; }
 pre { overflow-x: auto; background: var(--bg); padding: .5rem .75rem; border-radius: 6px; }
 .steps { list-style: persian; }
@@ -87,8 +87,8 @@ th { font-weight: 600; } thead th { color: var(--muted); font-size: .9rem; white
 time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .tag { font-weight: 700; white-space: nowrap; }
-.critical, .stale, .failed, .broken { color: var(--critical); } .warning, .unknown { color: var(--warning); }
-.fresh, .healthy { color: var(--ok); } .disabled, .irregular, .off { color: var(--muted); }
+.critical, .stale, .failed, .late, .broken { color: var(--critical); } .warning, .unknown { color: var(--warning); }
+.fresh, .healthy, .succeeded { color: var(--ok); } .disabled, .irregular, .off { color: var(--muted); }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: 0; }
 .facts div { display: flex; gap: .5rem; } .facts dt { color: var(--muted); } .facts dd { margin: 0; }
 form.stack { display: grid; align-content: start; gap: .75rem; max-width: 32rem; }

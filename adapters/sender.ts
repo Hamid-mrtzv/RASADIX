@@ -1,7 +1,9 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Event } from '../src/events/event.js';
 import { Outgoing } from '../src/jobs/outgoing.js';
+import type { BackupTarget } from './dokploy.js';
 import { type Input, type Position, readInput } from './files.js';
+import { stableId } from './target.js';
 
 const SECOND = 1000;
 const DEADLINE = 10 * SECOND;
@@ -98,8 +100,11 @@ export class Sender {
 
   /** Keeps 30 minutes and 20 MB at most. The oldest go first. */
   private trim() {
-    const { queue } = this.state;
     const oldest = this.clock() - MAX_AGE;
+    const queue = this.state.queue.map((event) =>
+      Date.parse(event.at) < oldest ? this.renewed(event) : event,
+    );
+    this.state.queue = queue;
     const kept = queue.filter(({ at }) => Date.parse(at) >= oldest);
     let bytes = kept.reduce((sum, event) => sum + sizeOf(event), 0);
     let first = 0;
@@ -111,6 +116,20 @@ export class Sender {
     this.state.queue = kept.slice(first);
     this.state.dropped += dropped;
     this.log(`Dropped ${dropped} old events, ${this.state.dropped} in total`);
+  }
+
+  /**
+   * News about a backup is told only once and is worth as much hours later. So it is
+   * told again as of now, with the time at which the run really ended.
+   */
+  private renewed(event: Event): Event {
+    if (event.kind !== 'backup') return event;
+    const at = `${new Date(this.clock()).toISOString().slice(0, 19)}Z`;
+    const { id, data } = event;
+    return {
+      ...{ ...event, at, id: stableId('bk', id, at) },
+      data: { ...data, endedAt: data.endedAt ?? event.at },
+    };
   }
 
   /** True when the event is done with: stored, or refused for good. */
@@ -198,13 +217,14 @@ export function readSettings(text: string): Settings {
     throw new Error('inputs must list at least one file');
   }
   const files = new Set<string>();
-  for (const { type, file, routers, apps, service, env } of settings.inputs) {
+  for (const input of settings.inputs) {
+    const { type, file, routers, apps, backups, service, env } = input;
     if (typeof file !== 'string') throw new Error('an input has no file');
     const targets =
       type === 'traefik'
         ? Object.values(routers ?? {})
         : type === 'dokploy'
-          ? Object.values(apps ?? {})
+          ? [...Object.values(apps ?? {}), ...Object.values(backups ?? {})]
           : ['db', 'disk', 'exit'].includes(type)
             ? [{ service, env }]
             : [];
@@ -214,6 +234,11 @@ export function readSettings(text: string): Settings {
     );
     if (!targets.length || !valid) {
       throw new Error(`${file}: unknown type, or no service and env`);
+    }
+    for (const { dueHours } of Object.values<BackupTarget>(backups ?? {})) {
+      if (!Number.isInteger(dueHours) || dueHours < 1 || dueHours > 840) {
+        throw new Error(`${file}: dueHours must be from 1 to 840`);
+      }
     }
     if (files.has(`${type} ${file}`))
       throw new Error(`${file} is listed twice`);

@@ -29,7 +29,7 @@ and starts no commands. One sender needs one token, and one token may cover seve
 
 ```sh
 docker compose exec app node dist/src/sources/cli.js add stage-host --env stage \
-  --service orders --kind proxy --kind db --kind disk --kind exit --kind deploy
+  --service orders --kind proxy --kind db --kind disk --kind exit --kind deploy --kind backup
 ```
 
 ```json
@@ -40,7 +40,8 @@ docker compose exec app node dist/src/sources/cli.js add stage-host --env stage 
     { "type": "traefik", "file": "/in/access.log",
       "routers": { "orders@docker": { "service": "orders", "env": "stage" } } },
     { "type": "dokploy", "file": "/in/deploys.jsonl",
-      "apps": { "shop/orders": { "service": "orders", "env": "stage" } } },
+      "apps": { "shop/orders": { "service": "orders", "env": "stage" } },
+      "backups": { "shop/orders-db/orders": { "service": "orders", "env": "stage", "dueHours": 26 } } },
     { "type": "db", "file": "/in/db.jsonl", "service": "orders", "env": "stage" },
     { "type": "disk", "file": "/in/disk.jsonl", "service": "orders", "env": "stage" },
     { "type": "exit", "file": "/in/exits.jsonl", "service": "orders", "env": "stage" }
@@ -79,6 +80,9 @@ exits.jsonl  {"at":"2026-12-01T10:44:12Z","workload":"orders-worker","exitCode":
 deploys.jsonl  the body of a Dokploy "custom" notification
 ```
 
+- The keys of `apps` are `project/application`, and those of `backups` are
+  `project/application/database`, or the volume in place of the database. `dueHours` is by when the
+  next success has to come. The error text of a failed backup is not kept.
 - `at` is UTC. `db` and `disk` have one line per minute, dated at the start of the minute.
 - `used` counts client sessions, and `capacity` leaves out reserved connections.
 - `rejected` counts connections the database refused because it was full. Take it from the
@@ -86,7 +90,8 @@ deploys.jsonl  the body of a Dokploy "custom" notification
 - `planned` is `null` when nobody knows.
 
 While the server is away, the sender keeps 30 minutes or 20 MB and drops the oldest first. It
-logs how many it dropped or had refused, and keeps both counts in its state file.
+logs how many it dropped or had refused, and keeps both counts in its state file. The result of a backup
+is kept longer and sent when the server is back, with the time at which the run ended.
 
 ## Notifications
 
@@ -132,7 +137,8 @@ RASADIX cannot report that its own host is down. Have something outside it call 
 
 Every hour, and at startup, the app deletes events after 7 days, incidents 30 days after they
 closed, and the audit trail after 90. Open incidents stay. The periods are settings in `.env`.
-Deleting an event leaves the evidence snapshot in its incident.
+Deleting an event leaves the evidence snapshot in its incident. How a backup last succeeded, and what
+followed, is kept however old it is.
 
 ```sh
 umask 077 && openssl rand -hex 32 > ~/rasadix-backup.key    # keep a copy elsewhere
@@ -166,6 +172,8 @@ Never restore over the live database without a plan for the data it has received
 | A domain is reported that should not be | Add it to `DOMAINS_SKIP`, then `docker compose up -d` |
 | `enroll` fails after an upgrade | Someone disabled the source `collector`. The rest keeps running |
 | The collector gets 401 after `rotate` or a restore | `docker compose up -d`, then `docker compose restart collector`: it reads its token when it starts |
+| R11 returns for a backup nobody needs | Send one event for it with `"status":"retired"` |
+| There are no log codes | `LOG_CODES` is off by default, and only services in trouble are read. `docker compose logs collector` says when the gate answered 403 |
 | Detection is behind | Look at the oldest work and the watermark. Events are still stored; it catches up on 30 minutes |
 | `/ready` answers 503 | Restore the database. Senders keep their events and repeat them. Compare their dropped count |
 | The model does not answer | `MODEL_MODE=off`. The fixed report stays |
@@ -180,8 +188,8 @@ changes the monitored services.
 repeated event. Leave the database as it is. Migrations only add or loosen, and dropping a column
 waits for a later release, so the previous version still works.
 
-**Going back to a version before P8** is not complete. An incident with R9, or before P7 with R6 to
-R8, stays in the list, but its page answers with an error until you return. Go back with the
+**Going back to a version before P10** is not complete. An incident with R10 or R11, before P8 with R9, or
+before P7 with R6 to R8, stays in the list, but its page answers with an error until you return. Go back with the
 collector too: `docker compose up -d --build`. A version before P7 also cannot read a
 message about a silent collector, so first stop the app and delete those:
 

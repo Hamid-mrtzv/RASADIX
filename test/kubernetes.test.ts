@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 /** An API server with these objects, in pages of two. */
-async function cluster(lists: Lists, answer = 200) {
+async function cluster(lists: Lists, answer = 200, refused = '') {
   const asked: string[] = [];
   const server = createServer(({ method, url = '', headers }, response) => {
     const { pathname, searchParams } = new URL(url, 'http://api');
@@ -24,7 +24,7 @@ async function cluster(lists: Lists, answer = 200) {
     const items = lists[pathname.split('/').at(-1) ?? ''] ?? [];
     const from = Number(searchParams.get('continue') ?? 0);
     const more = from + 2 < items.length;
-    response.statusCode = answer;
+    response.statusCode = refused && url.includes(refused) ? 403 : answer;
     response.end(
       JSON.stringify({
         metadata: more ? { continue: String(from + 2) } : {},
@@ -152,7 +152,9 @@ test('AT68 counts what should run and what does, over several pages', async () =
   assert.deepEqual(shown['shop-web'], {
     ...{ desired: 5, running: 4, ready: 4, reason: 'none', app: 'other' },
     object: 'shop/deployment/web',
+    ...{ image: shown['shop-web']?.image, tag: '1' },
   });
+  assert.match(String(shown['shop-web']?.image), /^[0-9a-f]{12}$/);
   assert.deepEqual(
     [shown['shop-db']?.app, shown['shop-db']?.object, shown['shop-db']?.ready],
     ['postgres', 'shop/statefulset/db', 1],
@@ -510,4 +512,129 @@ test('AT68 a cluster that refuses or answers nonsense gives no state at all', as
   await assert.rejects(broken.platform.read(), {
     message: '/api/v1/pods returned an unexpected list',
   });
+});
+
+test('AT73 another image in the template is another version', async () => {
+  const version = async (image: string) => {
+    const { platform } = await cluster({
+      deployments: [workload('web', 1, image)],
+    });
+    const { services } = await platform.read();
+    return [services[0]?.state.image, services[0]?.state.tag];
+  };
+  const [first, tag] = await version('reg:5000/shop/web:1.4');
+  assert.equal(tag, '1.4');
+  assert.deepEqual(await version('reg:5000/shop/web:1.4'), [first, tag]);
+  assert.notEqual((await version('reg:5000/shop/web:1.5'))[0], first);
+});
+
+const cronjob = (hours: string | undefined, status: Json) => ({
+  metadata: meta('dump', {
+    annotations: {
+      other: SECRET,
+      ...(hours && { 'rasadix.io/backup-hours': hours }),
+    },
+  }),
+  spec: { jobTemplate: { spec: { template: { spec: spec() } } } },
+  status,
+});
+
+test('AT77 a marked CronJob tells how its last run ended, and only once', async () => {
+  const lists: Lists = { cronjobs: [cronjob(undefined, {})] };
+  const { platform, problems, memory } = await cluster(lists);
+  const next = async (...jobs: Json[]) => {
+    lists.cronjobs = jobs;
+    return (await platform.read()).backups?.map(({ service, data }) => [
+      ...[service, data.backup, data.status, data.dueHours],
+      data.endedAt?.slice(11, 16),
+    ]);
+  };
+  const first = {
+    lastScheduleTime: '2026-12-01T02:00:00Z',
+    lastSuccessfulTime: '2026-12-01T02:03:00Z',
+  };
+  const job = ['shop-dump', 'dump'];
+  assert.deepEqual(await next(cronjob(undefined, first)), []);
+  assert.deepEqual(await next(cronjob('26', {})), []);
+  assert.deepEqual(await next(cronjob('26', first)), [
+    [...job, 'success', 26, '02:03'],
+  ]);
+  assert.deepEqual(await next(cronjob('26', first)), []);
+  const second = { ...first, lastScheduleTime: '2026-12-01T08:00:00Z' };
+  assert.deepEqual(await next(cronjob('26', { ...second, active: [{}] })), []);
+  assert.deepEqual(await next(cronjob('26', second)), [
+    // The next run could be told by its time, however often this one is told.
+    [...job, 'failed', 26, '08:00'],
+  ]);
+  assert.deepEqual(await next(cronjob('26', second)), []);
+  assert.deepEqual(problems, []);
+  // A slip of the pen is told, and the backup is still expected as before.
+  assert.deepEqual(await next(cronjob('26h', second)), []);
+  assert.match(
+    problems[0] ?? '',
+    /^backups: 1 have a rasadix.io\/backup-hours/,
+  );
+  assert.deepEqual(await next(), [[...job, 'retired', 26, undefined]]);
+  assert.deepEqual(await next(), []);
+  assert.ok(!JSON.stringify([memory, problems]).includes(SECRET));
+});
+
+test('AT77 an account that may not list CronJobs still sees the services', async () => {
+  const lists = deployed('web', 1, RUNS);
+  const { platform, problems, memory } = await cluster(lists, 200, 'cronjobs');
+  const told = { service: 'shop-dump', dueHours: 26, object: 'x', told: 'y' };
+  Object.assign(memory, { backups: { uid: told } });
+  const { services, backups } = await platform.read();
+  assert.equal(services.length, 1);
+  assert.deepEqual(backups, []);
+  // Not seen is not gone.
+  assert.deepEqual(memory, { ...memory, backups: { uid: told } });
+  assert.deepEqual(problems, ['backups: /apis/batch/v1/cronjobs answered 403']);
+});
+
+test('AT73 an image with a tag nobody can pull does not hide its service', async () => {
+  const lists: Lists = { deployments: [workload('web', 1, 'web:1.2+build5')] };
+  const { platform } = await cluster(lists);
+  const state = (await platform.read()).services[0]?.state;
+  assert.equal(state?.tag, undefined);
+  assert.match(state?.image ?? '', /^[0-9a-f]{12}$/);
+});
+
+test('AT78 a container that came back also shows the log before its end', async () => {
+  const crashed = (finishedAt: string) => ({
+    ...{ ...RUNS, lastState: { terminated: { exitCode: 1, finishedAt } } },
+  });
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toJSON();
+  const { platform } = await cluster(
+    deployed('web', 2, crashed(ago(1)), crashed(ago(60))),
+  );
+  const paths = (await platform.read()).logs?.get('shop-web') ?? [];
+  assert.deepEqual(
+    paths.map((path) => path.split('/').slice(-2).join('/')),
+    [
+      'web-1-0/log?container=main&previous=true',
+      'web-1-0/log?container=main',
+      'web-1-1/log?container=main',
+    ],
+  );
+});
+
+test('AT78 the logs of a service, first of the pods and containers not ready', async () => {
+  const lists = deployed('web', 3, RUNS, waits('CrashLoopBackOff'), {
+    ...waits('CrashLoopBackOff'),
+    lastState: { terminated: { exitCode: 1, finishedAt: null } },
+  });
+  const { platform, asked } = await cluster(lists);
+  const { logs } = await platform.read();
+  const paths = logs?.get('shop-web') ?? [];
+  assert.deepEqual(
+    paths.map((path) => path.split('/').at(-2)),
+    // The second one never ran, so it has no log.
+    ['web-1-2', 'web-1-0'],
+  );
+  await platform.log(String(paths[0]), NOW);
+  assert.match(
+    asked.at(-1) ?? '',
+    /^GET \/api\/v1\/namespaces\/shop\/pods\/web-1-2\/log /,
+  );
 });

@@ -2,6 +2,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: rasadix
+# Add logs.yaml for LOG_CODES=on: it lets the collector read the logs of pods.
 resources: [access.yaml, collector.yaml]
 configMapGenerator:
   - name: collector

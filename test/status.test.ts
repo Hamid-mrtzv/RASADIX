@@ -93,3 +93,15 @@ test('AT55 off on purpose is only said when it is known', () => {
     'desired_unknown',
   ]);
 });
+
+test('AT76 AT77 a certificate or a backup does not make a running service broken', () => {
+  const look = (name: string) => {
+    const events = cases.find((item) => item.case === name)?.events ?? [];
+    const { state, notices } = serviceStatus(events, end, THRESHOLDS);
+    return [state, notices.map(({ rule }) => rule).join()];
+  };
+  assert.deepEqual(look('C68'), ['healthy', 'R10']);
+  assert.deepEqual(look('C74'), ['healthy', 'R11']);
+  assert.deepEqual(look('C75'), ['healthy', 'R11']);
+  assert.deepEqual(look('C69'), ['healthy', '']);
+});

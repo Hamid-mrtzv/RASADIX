@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { isIP } from 'node:net';
-import { appOf, type Snapshot, type State } from './docker.js';
+import { appOf, type Snapshot, type State, tagOf } from './docker.js';
+import { limited } from './logs.js';
 import type { Listed } from './routes.js';
 import { nameOf } from './target.js';
 
@@ -14,6 +16,7 @@ interface Meta {
   generation?: number;
   deletionTimestamp?: string;
   labels?: Record<string, string>;
+  annotations?: Record<string, string>;
   ownerReferences?: { kind: string; name: string; controller?: boolean }[];
 }
 interface Terminated {
@@ -34,7 +37,7 @@ interface ContainerStatus {
 }
 interface PodSpec {
   containers: { image?: string }[];
-  initContainers?: { name: string; restartPolicy?: string }[];
+  initContainers?: { name: string; image?: string; restartPolicy?: string }[];
   restartPolicy?: string;
 }
 interface RawPod {
@@ -58,6 +61,14 @@ interface RawWorkload {
 interface RawReplicaSet {
   metadata: Meta;
   spec: { replicas?: number };
+}
+interface RawCronJob {
+  metadata: Meta;
+  status?: {
+    active?: object[] | null;
+    lastScheduleTime?: string | null;
+    lastSuccessfulTime?: string | null;
+  };
 }
 interface RawService {
   metadata: Meta;
@@ -108,6 +119,9 @@ interface Pod {
   running: boolean;
   ready: boolean;
   reason: State['reason'];
+  version: Version;
+  /** Its containers, first those that are not ready, and when the run before ended. */
+  containers: { name: string; before: number }[];
   ends: { container: string; exitCode: number; oom: boolean; time: number }[];
 }
 interface Workload {
@@ -118,6 +132,18 @@ interface Workload {
   /** What its pods will carry, even when none exists. */
   labels: Record<string, string>;
   app: State['app'];
+  version: Version;
+}
+type Version = Pick<State, 'image' | 'tag'>;
+/** A CronJob that its owner marked as a backup. */
+interface BackupJob {
+  uid: string;
+  namespace: string;
+  name: string;
+  dueHours: number;
+  running: boolean;
+  startedAt: string | null;
+  succeededAt: string | null;
 }
 
 /** What to call the reasons for which the kubelet keeps a container waiting. */
@@ -145,10 +171,15 @@ const ORDER = [
 /** A container that was killed for lack of memory ends with SIGKILL. */
 const KILLED = 137;
 
+/** "26" means that a backup has to succeed at least every 26 hours. */
+const BACKUP_HOURS = 'rasadix.io/backup-hours';
+
 const DEADLINE = 10_000;
 const PAGE = 500;
 /** The server refuses older ones, and the state file may be lost with its pod. */
 const RECENT = 25 * 60_000;
+/** Its last lines may lie in the minute whose log is read. */
+const ENDED = 3 * 60_000;
 
 const controllerOf = ({ ownerReferences = [] }: Meta): Owner => {
   const owner = ownerReferences.find(({ controller }) => controller);
@@ -159,6 +190,29 @@ const appIn = ({ containers }: PodSpec): State['app'] =>
   containers
     .map(({ image = '' }) => appOf(image))
     .find((app) => app !== 'other') ?? 'other';
+
+/** The images as they are written. Under one name another one may be pulled later. */
+function versionOf({ initContainers = [], containers }: PodSpec): Version {
+  const images = [...initContainers, ...containers].map(({ image }) => image);
+  const hash = createHash('sha256').update(JSON.stringify(images));
+  return {
+    image: hash.digest('hex').slice(0, 12),
+    ...tagOf(containers[0]?.image ?? ''),
+  };
+}
+
+function backupOf({ metadata, status = {} }: RawCronJob): BackupJob | null {
+  const { uid, namespace, name, annotations } = metadata;
+  const hours = annotations?.[BACKUP_HOURS];
+  if (hours === undefined) return null;
+  const dueHours = Number(hours);
+  return {
+    ...{ uid, namespace, name, dueHours },
+    running: Boolean(status.active?.length),
+    startedAt: status.lastScheduleTime ?? null,
+    succeededAt: status.lastSuccessfulTime ?? null,
+  };
+}
 
 function endsOf({ name, state, lastState }: ContainerStatus): Pod['ends'] {
   return [state?.terminated, lastState?.terminated].flatMap((end) =>
@@ -231,6 +285,19 @@ function podOf({ metadata, spec, status }: RawPod): Pod | null {
     // A node also "owns" the pods that lie on it as files.
     owner: owner?.kind === 'Node' ? null : owner,
     app: appIn(spec),
+    version: versionOf(spec),
+    containers: [...init, ...main]
+      .filter(
+        ({ state, lastState }) => !state?.waiting || lastState?.terminated,
+      )
+      .sort((a, b) => Number(a.ready) - Number(b.ready))
+      .map(({ name, state, lastState }) => ({
+        name,
+        // While one waits, its log is still that of the last run.
+        before: state?.waiting
+          ? 0
+          : Date.parse(lastState?.terminated?.finishedAt ?? '') || 0,
+      })),
     lasting: (spec.restartPolicy ?? 'Always') === 'Always',
     failed,
     // One container that does not run keeps the whole pod from its visitors.
@@ -259,6 +326,7 @@ const workloadOf =
             : null,
       labels: spec.template.metadata?.labels ?? {},
       app: appIn(spec.template.spec),
+      version: versionOf(spec.template.spec),
     };
   };
 
@@ -311,11 +379,18 @@ interface Cluster {
   services: ReturnType<typeof serviceOf>[];
   slices: ReturnType<typeof sliceOf>[];
   ingresses: ReturnType<typeof ingressOf>[];
+  /** Null when they could not be listed. */
+  backups: (BackupJob | null)[] | null;
 }
 
 /** Which ends were handed over, so each one is an event once. */
 export interface Memory {
   ends: string[];
+  /** What was told about each backup, so its end is noticed as well. */
+  backups?: Record<
+    string,
+    { service: string; dueHours: number; object: string; told: string }
+  >;
 }
 
 interface Entry {
@@ -399,6 +474,23 @@ export function summarize(
     routes,
     left,
     owners: new Map(),
+    backups: backupsOf(cluster.backups, memory),
+    logs: new Map(
+      all.map((entry) => [
+        serviceName(entry),
+        entry.pods
+          .toSorted((a, b) => Number(a.ready) - Number(b.ready))
+          .flatMap(({ namespace, name, containers }) =>
+            containers.flatMap((it) => {
+              const path = `/api/v1/namespaces/${namespace}/pods/${name}/log?container=${it.name}`;
+              // Kubernetes keeps the log of each run by itself.
+              return now - it.before < ENDED
+                ? [`${path}&previous=true`, path]
+                : [path];
+            }),
+          ),
+      ]),
+    ),
     services: all.map((entry) => ({
       service: serviceName(entry),
       state: stateOf(entry),
@@ -445,7 +537,77 @@ function stateOf(entry: Entry): State {
           : (ORDER.find((it) => reasons.includes(it)) ?? 'none'),
     app: workload?.app ?? pods[0]?.app ?? 'other',
     object,
+    ...(workload ?? pods[0])?.version,
   };
+}
+
+/** Five weeks leave room for a monthly one. */
+const isDue = (hours: number) =>
+  Number.isInteger(hours) && hours >= 1 && hours <= 840;
+
+/** Told when something changed, not every minute. */
+function backupsOf(
+  jobs: Cluster['backups'],
+  memory: Memory,
+): Snapshot['backups'] {
+  // Not seen is not gone.
+  if (!jobs) return [];
+  const before = memory.backups ?? {};
+  const now: typeof before = {};
+  const news: NonNullable<Snapshot['backups']> = [];
+  for (const job of jobs) {
+    if (!job) continue;
+    const known = before[job.uid];
+    if (!isDue(job.dueHours)) {
+      // A slip of the pen does not end it.
+      if (known) now[job.uid] = known;
+      continue;
+    }
+    const { uid, namespace, name, dueHours } = job;
+    const service = nameOf([namespace, name]);
+    const object = `${namespace}/cronjob/${name}`;
+    const { startedAt, succeededAt, running } = job;
+    // Kubernetes notes the end of a run and its success at once.
+    const failed = !running && startedAt && startedAt > (succeededAt ?? '');
+    const told = `${dueHours}/${succeededAt}/${failed ? startedAt : ''}`;
+    now[uid] = { service, dueHours, object, told };
+    if (before[uid]?.told === told) continue;
+    const data = { backup: name, dueHours, object };
+    const id = [uid, told];
+    if (
+      succeededAt &&
+      !before[uid]?.told.startsWith(`${dueHours}/${succeededAt}/`)
+    ) {
+      const success = {
+        ...data,
+        status: 'success',
+        endedAt: succeededAt,
+      } as const;
+      news.push({ service, id: [...id, 'success'], data: success });
+    }
+    if (failed) {
+      // Its planned start: when it ended is not said, and this stays the same.
+      const failure = {
+        ...data,
+        status: 'failed',
+        endedAt: startedAt,
+      } as const;
+      news.push({ service, id: [...id, 'failed'], data: failure });
+    }
+  }
+  for (const [uid, { service, dueHours, object, told }] of Object.entries(
+    before,
+  )) {
+    if (now[uid]) continue;
+    const backup = object.split('/').at(-1) as string;
+    news.push({
+      service,
+      id: [uid, told, 'retired'],
+      data: { backup, dueHours, object, status: 'retired' },
+    });
+  }
+  memory.backups = now;
+  return news;
 }
 
 /** The domains of every Ingress, and how many of their names are not checked. */
@@ -531,20 +693,35 @@ export class Kubernetes {
   async read(): Promise<Snapshot> {
     // An owner exists before its pods, so in this order each pod finds its own.
     const pods = await this.list('/api/v1/pods', podOf);
-    const [replicaSets, services, slices, ingresses, ...workloads] =
+    let unlisted = '';
+    const [replicaSets, services, slices, ingresses, backups, ...workloads] =
       await Promise.all([
         this.list('/apis/apps/v1/replicasets', replicaSetOf),
         this.list('/api/v1/services', serviceOf),
         this.list('/apis/discovery.k8s.io/v1/endpointslices', sliceOf),
         this.list('/apis/networking.k8s.io/v1/ingresses', ingressOf),
+        this.list('/apis/batch/v1/cronjobs', backupOf).catch(
+          ({ code, message }) => {
+            // The rest of the cluster is worth more than its backups.
+            unlisted = String(code ?? message);
+            return null;
+          },
+        ),
         ...KINDS.map((kind) =>
           this.list(`/apis/apps/v1/${kind.toLowerCase()}s`, workloadOf(kind)),
         ),
       ]);
     const cluster = {
-      ...{ pods, replicaSets, services, slices, ingresses },
+      ...{ pods, replicaSets, services, slices, ingresses, backups },
       workloads: workloads.flat(),
     };
+    const wrong = backups?.filter((it) => it && !isDue(it.dueHours)).length;
+    this.report(
+      'backups',
+      wrong
+        ? `${wrong} have a ${BACKUP_HOURS} that is no whole number from 1 to 840`
+        : unlisted,
+    );
     const { left, ...snapshot } = summarize(cluster, this.memory, this.clock());
     this.report(
       'ingresses',
@@ -576,7 +753,25 @@ export class Kubernetes {
     return items;
   }
 
-  private get(path: string, address: string) {
+  /** The last lines of one log since `from`, each with its time. */
+  async log(path: string, from: number): Promise<string> {
+    const since = new Date(from).toISOString();
+    return limited(
+      await this.open(
+        'pods/log',
+        `${path}&timestamps=true&tailLines=500&sinceTime=${since}`,
+      ),
+    );
+  }
+
+  private async get(path: string, address: string) {
+    const response = await this.open(path, address);
+    let text = '';
+    for await (const part of response.setEncoding('utf8')) text += part;
+    return text;
+  }
+
+  private open(path: string, address: string) {
     const { url, ca, token } = this.api;
     const options = {
       ...(ca && { ca }),
@@ -585,21 +780,14 @@ export class Kubernetes {
       signal: AbortSignal.timeout(DEADLINE),
     };
     const { get } = url.startsWith('https:') ? https : http;
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<http.IncomingMessage>((resolve, reject) => {
       get(`${url}${address}`, options as https.RequestOptions, (response) => {
         if (response.statusCode !== 200) {
           response.resume();
           reject(new Error(`${path} answered ${response.statusCode}`));
           return;
         }
-        let text = '';
-        response
-          .setEncoding('utf8')
-          .on('data', (part) => {
-            text += part;
-          })
-          .on('end', () => resolve(text))
-          .on('error', reject);
+        resolve(response);
       }).on('error', reject);
     });
   }

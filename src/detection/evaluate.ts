@@ -1,5 +1,7 @@
 import type { Event } from '../events/event.js';
 import {
+  backupMissing,
+  certificateEnding,
   connectionPressure,
   currentTraffic,
   diskSpace,
@@ -10,6 +12,7 @@ import {
   noOriginAnswer,
   outOfMemory,
   repeatedExits,
+  type Settled,
   type Signal,
   serviceDown,
   serviceNotReady,
@@ -20,6 +23,7 @@ import {
 export {
   type Facts,
   type Gap,
+  type Settled,
   THRESHOLDS,
   type Thresholds,
 } from './rules.js';
@@ -35,9 +39,17 @@ const RULES = {
   R7: { find: serviceNotReady, verdict: 'strong', checkId: 'HEALTH_CHECK' },
   R8: { find: outOfMemory, verdict: 'strong', checkId: 'MEMORY_LIMIT' },
   R9: { find: domainDown, verdict: 'strong', checkId: 'ROUTE_HEALTH' },
+  R10: { find: certificateEnding, verdict: 'strong', checkId: 'CERT_RENEWAL' },
+  R11: { find: backupMissing, verdict: 'strong', checkId: 'BACKUP_RUN' },
 } as const;
 
 export type Rule = keyof typeof RULES;
+/** What will become a problem. The service itself works. */
+const NOTICES: string[] = ['R10', 'R11'] satisfies Rule[];
+export const isNotice = ({ rule }: { rule: string }) => NOTICES.includes(rule);
+/** R10 comes after R9, not after R1. */
+export const inOrder = (a: { rule: string }, b: { rule: string }) =>
+  Number(a.rule.slice(1)) - Number(b.rule.slice(1));
 export type Severity = 'warning' | 'critical';
 export type Verdict = 'strong' | 'context' | 'unknown' | 'clear';
 
@@ -52,6 +64,7 @@ export interface Finding extends Signal {
  * The active findings for the five minutes before `windowEnd`, in display order.
  * The events must belong to one service in one environment and reach back 20
  * minutes. Nothing before `since` raises a signal; it only serves as a baseline.
+ * A notice in `settled` stays quiet until there is something new to say.
  *
  * An empty result does not mean healthy: ask `verdict` whether data was missing.
  */
@@ -60,8 +73,9 @@ export function evaluate(
   windowEnd: Date,
   thresholds: Thresholds,
   since?: Date,
+  settled?: Settled[],
 ): Finding[] {
-  const input = view(events, windowEnd, thresholds, since);
+  const input = view(events, windowEnd, thresholds, since, settled);
   const traffic = currentTraffic(input);
   const manyErrors =
     traffic !== null &&

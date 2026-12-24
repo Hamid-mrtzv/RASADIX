@@ -101,6 +101,7 @@ test('AT55 every service has one of four states, the worst first', async () => {
     state: 'broken',
     reason: null,
     rules: ['R6'],
+    notices: [],
     incidentId: null,
     ready: 0,
     desired: 1,
@@ -233,4 +234,83 @@ test('AT55 a broken service links to its open incident', async () => {
   assert.equal(await incident(), id);
   await db.incident.update({ where: { id }, data: { state: 'closed' } });
   assert.equal(await incident(), null);
+});
+
+test('AT76 AT77 what is about to go wrong stands beside a healthy service', async () => {
+  const at = minutes('10:39', 6);
+  await state('web', at, UP);
+  const domain = {
+    ...{ route: 'shop.example.com', tls: true, status: 200, failure: 'none' },
+    ...{ backend: 'open', port: 3000, cert: 'valid' },
+    certFrom: '2026-09-10T00:00:00Z',
+    certTo: '2026-12-09T00:00:00Z',
+  };
+  await report('route', 'web', at, domain);
+  const run = (day: string, status: string, service = 'pg') =>
+    report('backup', service, [day], { backup: 'dump', status, dueHours: 26 });
+  await run('2026-11-20T02:00:00Z', 'success');
+  await run('2026-12-01T02:00:00Z', 'success', 'web');
+  await run('2026-12-01T10:44:00Z', 'failed', 'web');
+  const seen = await overview(db, time('10:45:30'));
+  assert.deepEqual(
+    seen.services.map(({ service, state, rules, notices }) => ({
+      ...{ service, state, rules, notices },
+    })),
+    [
+      {
+        ...{ service: 'web', state: 'healthy', rules: [] },
+        notices: ['R10', 'R11'],
+      },
+    ],
+  );
+  // One that only reports backups is no service nobody watches.
+  assert.deepEqual(seen.unwatched, []);
+  assert.deepEqual(seen.backups, [
+    {
+      ...{ env: 'prod', service: 'pg', backup: 'dump', state: 'late' },
+      ...{ lastSuccessAt: '2026-11-20T02:00:00Z', lastFailureAt: null },
+      dueAt: '2026-11-21T04:00:00Z',
+    },
+    {
+      ...{ env: 'prod', service: 'web', backup: 'dump', state: 'failed' },
+      lastSuccessAt: '2026-12-01T02:00:00Z',
+      lastFailureAt: '2026-12-01T10:44:00Z',
+      dueAt: '2026-12-02T04:00:00Z',
+    },
+  ]);
+  assert.deepEqual(
+    seen.certificates.map(({ route, cert, until }) => [route, cert, until]),
+    [['shop.example.com', 'valid', '2026-12-09T00:00:00Z']],
+  );
+});
+
+test('AT74 AT75 each disk has its estimate, and Docker its share', async () => {
+  const at = minutes('04:00', 405);
+  for (const [index, it] of at.entries()) {
+    if (index % 5) continue;
+    const freePct = Math.round((30 - index / 60) * 100) / 100;
+    await report('disk', 'host', [it], { mount: 'docker', freePct });
+  }
+  await report('disk', 'host', at.slice(-1), { mount: 'data', freePct: 50 });
+  const parts = { images: 5, containers: 6, volumes: 7, buildCache: 8 };
+  await report('storage', 'host', ['2026-12-01T09:00:00Z'], parts);
+  const last = { ...parts, images: 9 };
+  await report('storage', 'host', ['2026-12-01T10:00:00Z'], last);
+  const { disks } = await overview(db, time('10:45:30'));
+  assert.deepEqual(
+    disks.mounts.map(({ mount, freePct, full }) => [
+      mount,
+      freePct,
+      full.state,
+    ]),
+    [
+      ['data', 50, 'unknown'],
+      ['docker', 23.33, 'filling'],
+    ],
+  );
+  assert.deepEqual(disks.storage, [
+    { env: 'prod', service: 'host', at: time('10:00:00'), ...last },
+  ]);
+  const { disks: old } = await overview(db, time('13:00:30'));
+  assert.deepEqual(old.storage, []);
 });

@@ -54,6 +54,9 @@ const NUMBERS: Record<
   R8: { name: 'exits', worst: Math.max, of: (it) => Number(it.exits) },
   // Zero when there was no answer at all.
   R9: { name: 'status', worst: Math.max, of: (it) => Number(it.status) },
+  R10: { name: 'daysLeft', worst: Math.min, of: (it) => Number(it.daysLeft) },
+  // Since the last success, or since the last failure when there was none.
+  R11: { name: 'hours', worst: Math.max, of: (it) => Number(it.hours) },
 };
 
 export interface Question {

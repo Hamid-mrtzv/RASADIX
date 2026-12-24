@@ -1,7 +1,14 @@
 import { Logger } from '@nestjs/common';
-import { evaluate, type Finding, THRESHOLDS } from '../detection/evaluate.js';
+import {
+  evaluate,
+  type Finding,
+  isNotice,
+  type Settled,
+  THRESHOLDS,
+} from '../detection/evaluate.js';
 import { causeOf } from '../errors.js';
 import {
+  LATE,
   lastWindowEnd,
   readEvents,
   type Scope,
@@ -21,7 +28,6 @@ const MINUTE = 60 * SECOND;
 const CATCH_UP = 30;
 /** The oldest baseline minute lies this far before the end of a window. */
 const LOOKBACK = 20 * MINUTE;
-const LATE = 2 * MINUTE;
 
 const minutesFrom = (date: Date, count: number) =>
   new Date(date.getTime() + count * MINUTE);
@@ -53,12 +59,12 @@ export class Scanner {
   /** One failing service does not hold back the others; its next scan retries. */
   async scan(): Promise<void> {
     const target = lastWindowEnd(this.clock());
+    const since = new Date(minutesFrom(target, -CATCH_UP).getTime() - LOOKBACK);
     const scopes = await this.db.event.groupBy({
       by: ['env', 'service'],
       where: {
-        at: {
-          gte: new Date(minutesFrom(target, -CATCH_UP).getTime() - LOOKBACK),
-        },
+        // A backup that is missing sends nothing, so an old one counts, too.
+        OR: [{ at: { gte: since } }, { kind: 'backup' }],
       },
       orderBy: [{ env: 'asc' }, { service: 'asc' }],
     });
@@ -170,6 +176,7 @@ export class Scanner {
         scope,
         new Date(windowEnd.getTime() - LOOKBACK),
         windowEnd,
+        firstEvaluatedAt,
       );
       const usable = events.filter(({ id }) => {
         const row = rows.get(id);
@@ -180,12 +187,19 @@ export class Scanner {
           isInTime(row)
         );
       });
-      const findings = evaluate(
-        usable,
-        windowEnd,
-        THRESHOLDS,
-        lastClosed?.closedAt ?? undefined,
-      );
+      const judge = (settled?: Settled[]) =>
+        evaluate(
+          usable,
+          windowEnd,
+          THRESHOLDS,
+          lastClosed?.closedAt ?? undefined,
+          settled,
+        );
+      let findings = judge();
+      const notices = findings.filter(isNotice);
+      if (lastClosed && notices.length) {
+        findings = judge(await settledNotices(tx, scope, notices));
+      }
       const decision = merge(
         incident ? await readActive(tx, incident.id, windowEnd) : null,
         findings,
@@ -334,6 +348,29 @@ function toRow(
       }),
     },
   };
+}
+
+/** What the last closed incident that held each of these notices said about it. */
+async function settledNotices(
+  tx: Prisma.TransactionClient,
+  { env, service }: Scope,
+  notices: Finding[],
+): Promise<Settled[]> {
+  const found: Settled[] = [];
+  for (const { rule, resource } of notices) {
+    const last = await tx.finding.findFirst({
+      where: {
+        ...{ rule, resource, supersededAt: null },
+        incident: { env, service, state: 'closed' },
+      },
+      orderBy: [{ incident: { closedAt: 'desc' } }, { windowEnd: 'desc' }],
+      include: { incident: { select: { closedAt: true } } },
+    });
+    if (!last?.incident.closedAt) continue;
+    const facts = last.facts as unknown as Settled['facts'];
+    found.push({ rule, resource, closedAt: last.incident.closedAt, facts });
+  }
+  return found;
 }
 
 async function readActive(

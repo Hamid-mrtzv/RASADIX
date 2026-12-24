@@ -16,7 +16,10 @@ const rules = Object.keys(
 );
 
 test('AT66 every rule offers a command, and every command only reads', () => {
-  assert.deepEqual([...new Set(found.map(({ rule }) => rule))].sort(), rules);
+  assert.deepEqual(
+    [...new Set(found.map(({ rule }) => rule))].sort(),
+    rules.toSorted(),
+  );
   for (const finding of found) {
     const commands = commandsFor(finding, 'shop-api');
     assert.ok(commands.length > 0, finding.rule);

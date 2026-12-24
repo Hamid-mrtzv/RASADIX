@@ -21,7 +21,19 @@ export interface Line {
   value: string;
 }
 
-const RULES = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'];
+const RULES = [
+  'R1',
+  'R2',
+  'R3',
+  'R4',
+  'R5',
+  'R6',
+  'R7',
+  'R8',
+  'R9',
+  'R10',
+  'R11',
+];
 const MODES = ['manual', 'off', 'on'];
 const DAY = 86_400_000;
 const ENOUGH = 30;

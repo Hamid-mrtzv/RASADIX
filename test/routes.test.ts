@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { createServer as createSecure } from 'node:https';
 import { type AddressInfo, createServer as createTcp } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import {
   type Container,
   type Snapshot,
@@ -578,4 +581,66 @@ test('AT70 between pods every address counts, IPv6 as well', async () => {
   const ask = (url: string) => checkBackend([url], 300, null);
   assert.equal(await ask(`http://127.0.0.1:${open}`), 'open');
   assert.equal(await ask('http://[::1]:1'), 'refused');
+});
+
+test('AT76 tells a good, an old, a foreign and an unknown certificate apart', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'rasadix-cert-'));
+  const trusted = getCACertificates('default');
+  t.after(() => {
+    setDefaultCACertificates(trusted);
+    rmSync(dir, { recursive: true });
+  });
+  const openssl = (...args: string[]) =>
+    execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
+  const file = (name: string) => readFileSync(join(dir, name), 'utf8');
+  writeFileSync(
+    join(dir, 'conf'),
+    [
+      ...['[ca]', 'default_ca=x', '[x]', 'database=index', 'serial=serial'],
+      ...['new_certs_dir=.', 'default_md=sha256', 'policy=p'],
+      ...['unique_subject=no', 'x509_extensions=e'],
+      ...['[p]', 'commonName=supplied', '[e]', 'subjectAltName=DNS:a.test'],
+      ...['[client]', 'extendedKeyUsage=clientAuth', ''],
+    ].join('\n'),
+  );
+  writeFileSync(join(dir, 'index'), '');
+  writeFileSync(join(dir, 'serial'), '01\n');
+  const key = ['-newkey', 'rsa:2048', '-nodes', '-keyout'];
+  openssl(
+    ...['req', '-x509', ...key, 'ca.key', '-out', 'ca.crt'],
+    ...['-subj', '/CN=test-ca', '-days', '2'],
+  );
+  openssl('req', ...key, 'a.key', '-out', 'a.csr', '-subj', '/CN=a.test');
+  const signed = (from: string, to: string, extensions = 'e') => {
+    openssl(
+      ...['ca', '-batch', '-config', 'conf', '-cert', 'ca.crt'],
+      ...['-keyfile', 'ca.key', '-in', 'a.csr', '-out', 'a.crt'],
+      ...['-startdate', from, '-enddate', to, '-extensions', extensions],
+    );
+    return file('a.crt');
+  };
+  const good = signed('20260101000000Z', '20990101000000Z');
+  const old = signed('20200101000000Z', '20200201000000Z');
+  const purpose = signed('20260101000000Z', '20990101000000Z', 'client');
+  const early = signed('20980101000000Z', '20990101000000Z');
+  const ask = async (cert: string, host = 'a.test') => {
+    const port = await listen(
+      createSecure({ cert, key: file('a.key') }, (_, response) =>
+        response.end(),
+      ),
+    );
+    return checkDomain({ host, tls: true }, { host: '127.0.0.1', port }, 3_000);
+  };
+  const bad = { status: null, failure: 'tls' };
+  assert.deepEqual(await ask(good), { ...bad, cert: 'chain' });
+  setDefaultCACertificates([...trusted, file('ca.crt')]);
+  assert.deepEqual(await ask(good), {
+    ...{ status: 200, failure: 'none', cert: 'valid' },
+    certFrom: '2026-01-01T00:00:00Z',
+    certTo: '2099-01-01T00:00:00Z',
+  });
+  assert.deepEqual(await ask(purpose), { ...bad, cert: 'chain' });
+  assert.deepEqual(await ask(old), { ...bad, cert: 'expired' });
+  assert.deepEqual(await ask(early), { ...bad, cert: 'early' });
+  assert.deepEqual(await ask(good, 'b.test'), { ...bad, cert: 'name' });
 });

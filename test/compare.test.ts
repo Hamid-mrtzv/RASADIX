@@ -16,7 +16,8 @@ const pairs = async (model: typeof fake) => {
       ...['C29', 'C35', 'C37', 'C38', 'C39', 'C40'],
       ...['C43', 'C44', 'C45', 'C46', 'C47', 'C48', 'C49', 'C50', 'C51'],
       ...['C52', 'C53', 'C54', 'C60'],
-      ...['C61', 'C62', 'C64', 'C65', 'C66', 'C67'],
+      ...['C61', 'C62', 'C64', 'C65', 'C66', 'C67', 'C68'],
+      ...['C70', 'C71', 'C72', 'C74', 'C75'],
     ],
   );
   return off.map((row, index) => [row, on[index]] as const);
@@ -29,7 +30,7 @@ test('AT30 the same cases give comparable steps with and without a model', async
     assert.equal(on?.fallback, '');
     // The model may choose the step, not the rules.
     const rules = (steps: string[] = []) =>
-      [...new Set(steps.map((step) => step.slice(0, 2)))].sort();
+      [...new Set(steps.map((step) => step.split(':')[0]))].sort();
     assert.deepEqual(rules(off.steps), off.truth, off.incident);
     assert.deepEqual(rules(on?.steps), off.truth, off.incident);
     assert.notDeepEqual(on?.steps, off.steps, off.incident);

@@ -16,6 +16,25 @@ const event = (change: object) =>
   }) as Event;
 const counts = (total: number, errors: number, up: number, gw: number) =>
   event({ data: { total, errors, upstream5xx: up, gatewayNoOrigin: gw } });
+const backup = (change: object) =>
+  event({
+    kind: 'backup',
+    at: '2026-12-01T10:44:07Z',
+    data: { backup: 'orders-db', status: 'success', dueHours: 26, ...change },
+  });
+const CERT = {
+  ...{ cert: 'valid', certFrom: '2026-09-12T10:00:00Z' },
+  certTo: '2026-12-11T10:00:00Z',
+};
+const route = (change: object) =>
+  event({
+    kind: 'route',
+    data: {
+      ...{ route: 'a.example.com', tls: true, status: 200, failure: 'none' },
+      ...{ backend: 'open', port: 80 },
+      ...change,
+    },
+  });
 const exit = { workload: 'api', exitCode: 1, planned: null };
 
 for (const [name, sample, expected] of [
@@ -49,6 +68,27 @@ for (const [name, sample, expected] of [
     event({ kind: 'exit', data: { ...exit, oom: true } }),
     null,
   ],
+  [
+    'a backup that ended before it was reported',
+    backup({ endedAt: '2026-11-30T02:10:00Z' }),
+    null,
+  ],
+  [
+    'a backup that ends tomorrow',
+    backup({ endedAt: '2026-12-02T02:10:00Z' }),
+    'inconsistent_times',
+  ],
+  ['a certificate with its time', route(CERT), null],
+  [
+    'a certificate without its time',
+    route({ cert: 'valid' }),
+    'inconsistent_times',
+  ],
+  [
+    'a refused certificate with a time',
+    route({ ...CERT, cert: 'name', status: null, failure: 'tls' }),
+    'inconsistent_times',
+  ],
 ] as const) {
   test(`meaning: ${name}`, () => {
     assert.ok(isEvent(sample));
@@ -59,4 +99,12 @@ for (const [name, sample, expected] of [
 test('a date that does not exist is malformed', () => {
   assert.equal(isEvent(event({ at: '2026-02-30T10:44:00Z' })), false);
   assert.equal(isEvent(event({ at: '2026-12-01T25:00:00Z' })), false);
+});
+
+test('AT78 a log event holds a known code and a count, and no text', () => {
+  const log = (data: object) => isEvent(event({ kind: 'log', data }));
+  assert.ok(log({ code: 'connection_refused', count: 3 }));
+  assert.ok(!log({ code: 'canary text', count: 3 }));
+  assert.ok(!log({ code: 'dns', count: 3, text: 'canary' }));
+  assert.ok(!log({ code: 'dns', count: 0 }));
 });

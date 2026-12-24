@@ -10,6 +10,9 @@ export const KINDS = [
   'deploy',
   'state',
   'route',
+  'storage',
+  'backup',
+  'log',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -50,6 +53,10 @@ type Data = {
     app: 'postgres' | 'mysql' | 'redis' | 'mongodb' | 'proxy' | 'other';
     /** Where to find it in Kubernetes: "shop/deployment/web". */
     object?: string;
+    /** Changes with the image. Two builds with one tag differ here. */
+    image?: string;
+    /** What its owner calls that version. */
+    tag?: string;
   };
   /** One request to one domain, filed under the service behind it. */
   route: {
@@ -68,8 +75,46 @@ type Data = {
     /** Whether the address the proxy forwards to accepts connections. */
     backend: 'open' | 'refused' | 'timeout' | 'no_address' | 'unknown';
     port: number | null;
+    /** What the visitor's program says about the certificate. Absent when not seen. */
+    cert?: 'valid' | 'expired' | 'early' | 'name' | 'chain';
+    /** The time in which a valid one may be used. */
+    certFrom?: string;
+    certTo?: string;
   };
+  /** What Docker itself says fills its disk, in bytes. Logs are not in it. */
+  storage: {
+    images: number;
+    containers: number;
+    volumes: number;
+    buildCache: number;
+  };
+  /** How one run of a backup ended. */
+  backup: {
+    backup: string;
+    /** Retired: nobody expects it any more. */
+    status: 'success' | 'failed' | 'retired';
+    /** The next success has to come within so many hours. */
+    dueHours: number;
+    /** When it ended, if that was before it was reported. */
+    endedAt?: string;
+    /** Where to find it in Kubernetes: "shop/cronjob/dump". */
+    object?: string;
+  };
+  /** How often a known error was in the log of one minute. Never the text. */
+  log: { code: LogCode; count: number };
 };
+
+export type LogCode =
+  | 'connection_refused'
+  | 'too_many_connections'
+  | 'auth_failed'
+  | 'disk_full'
+  | 'out_of_memory'
+  | 'port_in_use'
+  | 'dns'
+  | 'timeout'
+  | 'permission_denied'
+  | 'module_missing';
 
 /** The shape contracts/event.schema.json accepts. */
 export type Event = {
@@ -120,6 +165,18 @@ export function checkMeaning(event: Event, now: Date): string | null {
     const { status, failure } = event.data;
     if ((status === null) !== (failure !== 'none'))
       return 'inconsistent_counts';
+    const { cert, certFrom = '', certTo = '' } = event.data;
+    // Only a certificate that was accepted has a time to run out.
+    if (cert === 'valid' ? !(certFrom < certTo) : certFrom || certTo) {
+      return 'inconsistent_times';
+    }
+  }
+  if (event.kind === 'backup') {
+    const { endedAt = event.at } = event.data;
+    // A clock may differ a little.
+    if (Date.parse(endedAt) > now.getTime() + 2 * MINUTE) {
+      return 'inconsistent_times';
+    }
   }
   return null;
 }
@@ -132,7 +189,9 @@ export function slotKey(event: Event): string | null {
       ? event.data.mount
       : event.kind === 'route'
         ? event.data.route
-        : '';
+        : event.kind === 'log'
+          ? event.data.code
+          : '';
   // Names cannot contain "/", so the parts never run together.
   return [event.env, event.service, event.kind, part, event.at].join('/');
 }
@@ -146,5 +205,5 @@ export function digest(event: Event): string {
     .digest('hex');
 }
 
-const isSample = (event: Event) =>
-  event.kind !== 'exit' && event.kind !== 'deploy';
+const isSample = ({ kind }: Event) =>
+  kind !== 'exit' && kind !== 'deploy' && kind !== 'backup';

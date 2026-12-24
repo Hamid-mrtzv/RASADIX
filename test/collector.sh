@@ -66,7 +66,8 @@ http:
 FILE
 on run -d --name traefik --network web -v /srv/routes:/routes:ro \
   -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.8.0 --api.insecure \
-  --entrypoints.web.address=:80 --providers.file.directory=/routes \
+  --entrypoints.web.address=:80 --entrypoints.web.asdefault=true \
+  --entrypoints.websecure.address=:443 --providers.file.directory=/routes \
   --providers.docker.exposedbydefault=false >/dev/null
 # site <name> <port of the domain> [options...]: an app on 8080 with the domain <name>.test.
 site() {
@@ -89,6 +90,9 @@ site wrongport 9999 --no-healthcheck
 site skipped 8080 --no-healthcheck
 site closing 8080 --no-healthcheck --init
 site sick 8080 --health-cmd 'test ! -e /tmp/sick' --health-interval 1s --health-retries 1
+# Traefik answers for this one with a certificate it made up.
+site secure 8080 --no-healthcheck --label traefik.http.routers.secure.tls=true \
+  --label traefik.http.routers.secure.entrypoints=websecure
 site stranger 3100 --no-healthcheck --network-alias app --network-alias gate
 
 on compose up -d >/dev/null 2>&1 || fail "docker compose up -d failed"
@@ -114,20 +118,32 @@ ask() {
 db=$(on compose ps -q db)
 ask 200 "GET /containers/json?all=1"
 ask 200 "GET /events?since=1&until=2"
+ask 200 "GET /system/df"
 for request in "POST /containers/json" "HEAD /containers/json" "DELETE /containers/$db" \
   "POST /containers/$db/exec" "POST /containers/create" "GET /containers/$db/json" \
   "GET /containers/$db/logs?stdout=1" "GET /containers/$db/archive?path=/etc" \
   "GET /v1.51/containers/json" "GET //containers/json" "GET /containers/json/" \
   "GET /containers/./json" "GET /containers/x/../json" "GET /containers/%6ason" \
   "GET /containers/json%2f..%2f$db%2fjson" "GET /events/../info" "GET /services" \
-  "GET /secrets" "GET /configs" "GET /images/json" "GET /system/df" "GET /info" "GET /"; do
+  "GET /secrets" "GET /configs" "GET /images/json" "GET /system/df/" "GET /info" "GET /"; do
   ask 403 "$request"
 done
 ask 403 "GET /containers/json" 'Connection: Upgrade\r\nUpgrade: tcp\r\n'
 ask 403 "GET /containers/json" 'Content-Length: 3\r\n\r\nabc'
 ask 403 "GET /containers/json" 'Transfer-Encoding: chunked\r\n'
+# From here on, the logs are switched on.
+docker exec "$machine" sed -i 's/^LOG_CODES=.*/LOG_CODES=on/' /srv/rasadix/.env
+on compose up -d gate collector >/dev/null 2>&1 || fail "the logs could not be switched on"
+until_true 60 "the gate after the change" on exec asker nc -z gate 2375
+ask 200 "GET /containers/$db/logs?stdout=1&tail=1"
+for request in "POST /containers/$db/logs" "HEAD /containers/$db/logs" "GET /containers/$db/json" \
+  "GET /containers/rasadix-db-1/logs?stdout=1" "GET /containers/$db/logs/" "GET /containers/$db/attach/logs" \
+  "GET /containers/$db/archive?path=/logs" "GET /services/$db/logs?stdout=1" "GET /v1.51/containers/$db/logs"; do
+  ask 403 "$request"
+done
+ask 403 "GET /containers/$db/logs?stdout=1" 'Connection: Upgrade\r\nUpgrade: tcp\r\n'
 on rm -f asker >/dev/null
-pass "AT49 the gate answers two questions and refuses everything else"
+pass "AT49 AT78 the gate answers three questions, logs only when switched on, and nothing else"
 
 for name in app collector db enroll migrate; do
   mounts=$(on inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$(on compose ps -aq "$name")")
@@ -145,7 +161,7 @@ start() { # start <name> <options and command...>
   on run -d --name "$name" -e "SECRET=$secret" --label "secret=$secret" "$@" >/dev/null
 }
 image=postgres:18.7-alpine
-start crash --restart always $image sh -c "echo $secret; sleep 2; exit 3"
+start crash --restart always $image sh -c "echo '$secret connect ECONNREFUSED $secret'; sleep 2; exit 3"
 start stopped --init $image sleep 9999
 start memory --memory 16m --memory-swap 16m $image sh -c 'x=$(head -c 200m /dev/zero | tr "\0" x); exit 4'
 start unhealthy --health-cmd false --health-interval 1s --health-retries 1 $image sleep 9999
@@ -156,7 +172,7 @@ on kill old >/dev/null
 
 domains() { sql "SELECT DISTINCT ON (payload_json->>'route') service || ' ' || concat_ws(' ', payload_json->>'route', payload_json->>'status', payload_json->>'backend', payload_json->>'port')
   FROM event WHERE kind = 'route' ORDER BY payload_json->>'route', at DESC"; }
-routed() { [ "$(domains | wc -l)" -ge 6 ]; }
+routed() { [ "$(domains | wc -l)" -ge 7 ]; }
 until_true 200 "a sample of every domain" routed
 shown=$(domains)
 for line in "good good.test 302 open 8080" "good file.test 302 open 8080" \
@@ -224,14 +240,54 @@ cause() { sql "SELECT DISTINCT facts_json->'observed'->>'cause' FROM finding f J
 [ "$(cause wrongport)" = refused ] || fail "the wrong port was explained by: $(cause wrongport)"
 [ "$(cause sick)" = not_ready ] || fail "the unhealthy service was explained by: $(cause sick)"
 pass "AT64 a broken domain is found, with the cause that was seen"
+until_true 300 "a certificate nobody can trust is reported" found secure "R9 critical"
+[ "$(cause secure)" = cert_chain ] || fail "the made-up certificate was explained by: $(cause secure)"
+pass "AT76 a certificate of the proxy itself is told apart from a domain that is down"
 until_true 420 "an unready service is reported" found unhealthy "R7 warning"
 [ "$(rules unhealthy)" = "R7 warning" ] || fail "the unready service has: $(rules unhealthy)"
-[ "$(sql "SELECT string_agg(DISTINCT service, ' ' ORDER BY service) FROM incident")" = "crash memory sick unhealthy wrongport" ] ||
+[ "$(sql "SELECT string_agg(DISTINCT service, ' ' ORDER BY service) FROM incident")" = "crash memory secure sick unhealthy wrongport" ] ||
   fail "unexpected incidents: $(sql "SELECT service, rule FROM incident JOIN finding f ON f.incident_id = incident.id")"
 until_true 30 "a message for each incident" sh -c "docker exec $machine docker logs receiver 2>&1 | grep -q unhealthy"
 # One message when it opens, one when it becomes critical, however often it restarts.
 case $(told '"service":"crash"') in [12]) ;; *) fail "the crash loop was told $(told '"service":"crash"') times" ;; esac
 pass "AT56 AT57 AT58 down, not ready and out of memory are found, and nothing else"
+
+[ "$(sql "SELECT string_agg(DISTINCT payload_json->>'code', ' ') FROM event WHERE kind = 'log' AND service = 'crash'")" = connection_refused ] ||
+  fail "the log of the crash gave: $(sql "SELECT service, payload_json FROM event WHERE kind = 'log' LIMIT 9")"
+[ "$(sql "SELECT count(*) FROM event WHERE kind = 'log' AND service IN ('good', 'stopped', 'finished', 'old')")" = 0 ] ||
+  fail "the log of a service without a problem was read"
+pass "AT78 a known error arrives as a code and a count"
+
+real=$(on inspect -f '{{.Image}}' rasadix-db-1 | cut -c 8-19)
+[ "$(sql "SELECT DISTINCT payload_json->>'image' || ' ' || (payload_json->>'tag') FROM event WHERE kind = 'state' AND service = 'rasadix-db'")" = "$real 18.7-alpine" ] ||
+  fail "the version of the database is not $real 18.7-alpine"
+pass "AT73 a service is reported with the image it runs"
+
+# What docker system df prints is rounded, and other containers write in the meantime.
+part() { sql "SELECT payload_json->>'$1' FROM event WHERE kind = 'storage' ORDER BY at DESC LIMIT 1"; }
+for pair in "Images images" "Containers containers" "LocalVolumes volumes" "BuildCache buildCache"; do
+  size=$(on system df --format '{{.Type}}|{{.Size}}' | tr -d ' ' | sed -n "s/^${pair% *}|//p")
+  awk -v said="$size" -v sent="$(part "${pair#* }")" 'BEGIN {
+    unit = said; sub(/[0-9.]+/, "", unit); value = said + 0
+    value *= unit == "GB" ? 1e9 : unit == "MB" ? 1e6 : unit == "kB" ? 1e3 : 1
+    gap = value - sent; if (gap < 0) gap = -gap
+    exit !(sent != "" && gap <= 5e7 + value * 0.02) }' || fail "${pair#* } is $(part "${pair#* }"), docker system df says $size"
+done
+pass "AT74 the share of images, containers, volumes and build cache agrees with docker system df"
+
+# One simple request, as a backup script would send it.
+key=$(on compose exec -T app node dist/src/sources/cli.js add backups --env production --service dump --kind backup)
+on compose exec -T app node -e '
+  const [token, at] = process.argv.slice(1);
+  fetch("http://127.0.0.1:3100/v1/events", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ v: 1, id: "backup-1", kind: "backup", service: "dump", env: "production", at,
+      data: { backup: "orders", status: "failed", dueHours: 26 } }),
+  }).then(({ status }) => process.exit(status === 202 ? 0 : 1))' "$key" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ||
+  fail "the event of a backup was not taken"
+until_true 180 "a failed backup is reported" found dump "R11 warning"
+pass "AT77 one request reports a backup, and its failure is found"
 
 password=$(on compose exec -T app node dist/src/web/cli.js add tester --role viewer)
 statuses() {
