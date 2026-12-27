@@ -442,6 +442,7 @@ test('AT57 Swarm stopping an unhealthy task is no wish to have it off', () => {
       'com.docker.swarm.service.name': 'web',
       'com.docker.swarm.task.name': 'web.1.x',
     },
+    others: Container[] = [],
   ) => {
     const lifecycle = new Lifecycle(memory());
     for (const [index, [Action, attributes = {}]] of events.entries()) {
@@ -452,7 +453,7 @@ test('AT57 Swarm stopping an unhealthy task is no wish to have it off', () => {
     }
     const ended = { State: 'exited', Status: `Exited (137) ${ago} ago` };
     const { services } = summarize(
-      [container('x', { ...ended, Labels })],
+      [...others, container('x', { ...ended, Labels })],
       lifecycle,
     );
     const { desired, running, ready, reason } = Object(services[0]?.state);
@@ -461,6 +462,14 @@ test('AT57 Swarm stopping an unhealthy task is no wish to have it off', () => {
   const waiting = [1, 0, 0, 'unhealthy'];
   assert.deepEqual(stateAfter(life, '35 seconds'), waiting);
   assert.deepEqual(stateAfter(life, 'About a minute'), waiting);
+  // The next one is there, but Swarm waits before it starts it.
+  const Labels = {
+    'com.docker.swarm.service.name': 'web',
+    'com.docker.swarm.task.name': 'web.1.y',
+  };
+  const next = { Labels, Created: 2, State: 'created', Status: 'Created' };
+  const created = container('y', next);
+  assert.deepEqual(stateAfter(life, '2 seconds', Labels, [created]), waiting);
   // Swarm made no new one: somebody may have scaled the service to zero.
   const unknown = [null, 0, 0, 'unknown'];
   assert.deepEqual(stateAfter(life, '2 minutes'), unknown);

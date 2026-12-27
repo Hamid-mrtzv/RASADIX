@@ -226,15 +226,17 @@ export function summarize(
     }
     const state = judge(container, swarm, lifecycle);
     service.all.push({ container, ready: state.ready });
-    const other = service.current.get(instance);
-    // An update may start the new container while the old one still serves.
-    if (
-      !other ||
-      state.ready > other.state.ready ||
-      (state.ready === other.state.ready && Created >= other.container.Created)
-    ) {
-      service.current.set(instance, { container, state });
-    }
+    const mine = { container, state };
+    const other = service.current.get(instance) ?? mine;
+    const [old, latest] =
+      Created >= other.container.Created ? [other, mine] : [mine, other];
+    // An update may start the new container while the old one still serves. And one
+    // that waits for its start does not hide that the last one was unhealthy.
+    const oldCounts =
+      old.state.ready > latest.state.ready ||
+      (latest.container.State === 'created' &&
+        old.state.reason === 'unhealthy');
+    service.current.set(instance, oldCounts ? old : latest);
   }
 
   const plain = Map.groupBy(services.values(), ({ parts }) => parts.join('-'));
