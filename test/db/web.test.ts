@@ -1112,6 +1112,17 @@ test('AT25 without a key the app runs, says so and cancels what waits', async ()
   assert.match(logs.join('\n'), /ANTHROPIC_API_KEY is empty/);
 });
 
+test('without an address ollama is off, and the log names that setting', async () => {
+  logs.length = 0;
+  await withModel({ ...FAKE, mode: 'ollama' }, async () => {
+    const { text } = await viewer.get('/sources');
+    assert.match(text, /data-model="off"/);
+    assert.ok(text.includes('نشانی آن تنظیم نشده است'));
+  });
+  assert.match(logs.join('\n'), /OLLAMA_URL is empty/);
+  assert.doesNotMatch(logs.join('\n'), /ANTHROPIC_API_KEY/);
+});
+
 test('the sources page shows the model, the queue and the calls of today', async () => {
   const off = await viewer.get('/sources');
   assert.match(off.text, /data-model="off"/);

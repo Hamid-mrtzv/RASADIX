@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.js';
 import { createModel } from '../src/explanation/model.js';
@@ -57,6 +58,10 @@ test('a malformed key is refused without printing it', () => {
     (error: Error) =>
       /ANTHROPIC_API_KEY/.test(error.message) && !/s3cret/.test(error.message),
   );
+});
+
+test('a line added to the example settings does not join the last one', () => {
+  assert.match(readFileSync('.env.example', 'utf8'), /\n$/);
 });
 
 test('ollama stays off without an address and uses the default 1.5B model', () => {

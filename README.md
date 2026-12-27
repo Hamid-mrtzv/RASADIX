@@ -335,8 +335,9 @@ For a new problem, or one that got worse, the app sends one request. It holds th
 temporary evidence IDs, one rounded number per rule and the allowed checks: no service names,
 releases, paths, comments or secrets. For `claude`, the address is fixed in
 [model.ts](src/explanation/model.ts), and the model is Claude Opus 5.6, which needs 30 days
-of data retention at Anthropic. For `ollama`, the request goes to `OLLAMA_URL/api/chat` on your
-own host with the same JSON schema, so nothing leaves the server.
+of data retention at Anthropic. For `ollama`, the request goes to `OLLAMA_URL/api/chat`. It stays on
+your server only while that address is on it and Ollama runs the model itself: another address, or
+a cloud model of Ollama, sends the same request elsewhere.
 
 The answer may only order the rules and pick one allowed check for each. Every word and number
 on the page comes from the server. An answer that is late (10 seconds), malformed, about other

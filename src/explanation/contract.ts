@@ -140,6 +140,28 @@ export const ANSWER_SCHEMA = {
   },
 };
 
+/**
+ * The same for one question: only its rules, and as many items. A small local model
+ * leaves rules out or adds some when it may, and it does not give up by itself.
+ */
+export function answerSchemaOf({ evidence }: Question) {
+  const { items } = ANSWER_SCHEMA.properties;
+  const asked = items.items.anyOf.filter(({ properties }) =>
+    evidence.has(properties.rule.const),
+  );
+  return {
+    ...ANSWER_SCHEMA,
+    properties: {
+      items: {
+        ...items,
+        minItems: evidence.size,
+        maxItems: evidence.size,
+        items: { anyOf: asked },
+      },
+    },
+  };
+}
+
 const isAnswer = new Ajv2020({ allowUnionTypes: true }).compile<{
   items: Item[];
 }>(schema);

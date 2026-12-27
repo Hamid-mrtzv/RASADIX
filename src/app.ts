@@ -121,7 +121,8 @@ export async function createApp(
   const model = createModel(config.model);
   const { mode, perDay } = config.model;
   if (mode !== 'off' && !model) {
-    new Logger('Explain').warn('ANTHROPIC_API_KEY is empty: the model is off');
+    const setting = mode === 'ollama' ? 'OLLAMA_URL' : 'ANTHROPIC_API_KEY';
+    new Logger('Explain').warn(`${setting} is empty: the model is off`);
   }
   const modelState = { mode, perDay, name: model?.name ?? null };
   const { notifyUrl, heartbeatUrl, keep } = config;

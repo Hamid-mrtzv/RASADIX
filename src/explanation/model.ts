@@ -1,6 +1,7 @@
 import type { Config } from '../config.js';
 import {
   ANSWER_SCHEMA,
+  answerSchemaOf,
   checkAnswer,
   type Item,
   PROMPT,
@@ -94,7 +95,7 @@ export const fake: Model = {
 
 const CLAUDE = 'claude-opus-5-6';
 
-/** The one real provider. Its address is fixed and no setting changes it. */
+/** Its address is fixed and no setting changes it. */
 export const claude = (apiKey: string, send: typeof fetch = fetch): Model => ({
   name: CLAUDE,
   async ask({ input }, signal) {
@@ -138,14 +139,14 @@ export const claude = (apiKey: string, send: typeof fetch = fetch): Model => ({
   },
 });
 
-/** A local model served by Ollama. Sends the same schema and facts, nothing else. */
+/** A model served by Ollama. Sends the schema of the asked rules and the facts, nothing else. */
 export const ollama = (
   baseUrl: string,
   modelName: string,
   send: typeof fetch = fetch,
 ): Model => ({
   name: modelName,
-  async ask({ input }, signal) {
+  async ask(question, signal) {
     const response = await send(`${baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
       redirect: 'error',
@@ -154,11 +155,11 @@ export const ollama = (
       body: JSON.stringify({
         model: modelName,
         stream: false,
-        format: ANSWER_SCHEMA,
+        format: answerSchemaOf(question),
         options: { temperature: 0 },
         messages: [
           { role: 'system', content: PROMPT },
-          { role: 'user', content: input },
+          { role: 'user', content: question.input },
         ],
       }),
     });
