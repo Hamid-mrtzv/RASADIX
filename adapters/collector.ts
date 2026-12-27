@@ -13,6 +13,11 @@ import { nameOf, stableId } from './target.js';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const RETRY = 15 * SECOND;
+/**
+ * A sample is not taken later than this in its minute. Taken at its end, it would stand
+ * a moment before the next one, and three in a row could cover little more than a minute.
+ */
+const LATEST = 30 * SECOND;
 /** Docker has to measure every volume for it, so it is not asked every minute. */
 const STORAGE_EVERY = 60 * MINUTE;
 const STORAGE_RETRY = 10 * MINUTE;
@@ -82,7 +87,11 @@ export class Collector {
     const memory = remembered(this.sender);
     const minute = Math.floor(this.clock() / MINUTE) * MINUTE;
     // A second sample of a minute would contradict the first after a restart.
-    if (memory.minute !== minute && this.clock() >= this.nextTry) {
+    if (
+      memory.minute !== minute &&
+      this.clock() - minute <= LATEST &&
+      this.clock() >= this.nextTry
+    ) {
       try {
         const snapshot = await this.platform.read();
         this.sender.push(this.events(snapshot, minute));

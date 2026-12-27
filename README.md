@@ -277,9 +277,10 @@ service. The limits are in `THRESHOLDS` in [rules.ts](src/detection/rules.ts).
 R10 and R11 are notices: they open an incident, but do not make a service broken on `/status`. Once
 you close it, the same certificate stays quiet there, and a backup until the next run that fails or is missed.
 
-R6 to R9 read what the collector saw once a minute. Three minutes are three samples in a row, so
-R6 can also report an outage that ended after a little more than two. R7 needs six samples, so
-that a start of less than five minutes raises nothing.
+R6 to R9 read what the collector saw once a minute, in its first 30 seconds: one that starts later
+waits for the next minute. Three minutes are three samples in a row, so R6 and R9 can also report an
+outage that ended after a little more than two, or after 90 seconds when the first sample was late.
+R7 needs six samples, so that a start of less than four and a half minutes raises nothing.
 
 After an outage the app catches up on 30 minutes at most. Data up to two minutes late
 corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`
