@@ -138,16 +138,77 @@ export const claude = (apiKey: string, send: typeof fetch = fetch): Model => ({
   },
 });
 
+/** A local model served by Ollama. Sends the same schema and facts, nothing else. */
+export const ollama = (
+  baseUrl: string,
+  modelName: string,
+  send: typeof fetch = fetch,
+): Model => ({
+  name: modelName,
+  async ask({ input }, signal) {
+    const response = await send(`${baseUrl.replace(/\/+$/, '')}/api/chat`, {
+      method: 'POST',
+      redirect: 'error',
+      signal,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: modelName,
+        stream: false,
+        format: ANSWER_SCHEMA,
+        options: { temperature: 0 },
+        messages: [
+          { role: 'system', content: PROMPT },
+          { role: 'user', content: input },
+        ],
+      }),
+    });
+    if (!response.ok) throw new ModelError('service_error');
+    const answer = (await response.json()) as {
+      done?: boolean;
+      done_reason?: string;
+      message?: { content?: string };
+      prompt_eval_count?: number;
+      eval_count?: number;
+    };
+    if (!answer || typeof answer !== 'object') {
+      throw new ModelError('service_error');
+    }
+    const usage =
+      typeof answer.prompt_eval_count === 'number' &&
+      typeof answer.eval_count === 'number'
+        ? { input: answer.prompt_eval_count, output: answer.eval_count }
+        : undefined;
+    if (
+      !answer.done ||
+      (answer.done_reason !== undefined && answer.done_reason !== 'stop')
+    ) {
+      throw new ModelError('incomplete', usage);
+    }
+    const text =
+      typeof answer.message?.content === 'string' ? answer.message.content : '';
+    return { text, ...(usage && { usage }) };
+  },
+});
+
 /** What the pages say about the model. */
 export interface ModelState {
   mode: Config['model']['mode'];
-  /** Null while it is off, also when only the key is missing. */
+  /** Null while it is off, also when its key or address is missing. */
   name: string | null;
   perDay: number;
 }
 
-/** Null means off. Without a key the provider stays off too. */
-export function createModel({ mode, apiKey }: Config['model']): Model | null {
+/** Null means off. Without a key (claude) or address (ollama) it stays off too. */
+export function createModel({
+  mode,
+  apiKey,
+  ollamaUrl,
+  ollamaModel,
+}: Config['model']): Model | null {
   if (mode === 'fake') return fake;
-  return mode === 'claude' && apiKey ? claude(apiKey) : null;
+  if (mode === 'claude') return apiKey ? claude(apiKey) : null;
+  if (mode === 'ollama') {
+    return ollamaUrl ? ollama(ollamaUrl, ollamaModel || 'qwen2.5:1.5b') : null;
+  }
+  return null;
 }

@@ -13,6 +13,7 @@ import {
   fake,
   type Model,
   ModelError,
+  ollama,
 } from '../src/explanation/model.js';
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -424,4 +425,93 @@ test('a refused answer still reports what it cost', async () => {
   const { usage } = await explain(model, ask([R1()]), never);
   assert.deepEqual(usage, { input: 700, output: 90 });
   assert.ok(new ModelError('incomplete') instanceof Error);
+});
+
+const ollamaService = (status: number, body: unknown) => {
+  const sent: Sent[] = [];
+  const send = async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: String(url), init: init ?? {} });
+    return new Response(
+      typeof body === 'string' ? body : JSON.stringify(body),
+      { status },
+    );
+  };
+  return {
+    sent,
+    model: ollama('http://127.0.0.1:11434/', 'qwen2.5:1.5b', send),
+  };
+};
+const ollamaReply = (text: string, doneReason = 'stop', done = true) => ({
+  done,
+  done_reason: doneReason,
+  message: { role: 'assistant', content: text },
+  prompt_eval_count: 520,
+  eval_count: 64,
+});
+
+test('ollama sends one structured request with only prompt, schema and facts', async () => {
+  const question = ask([R1(), R5('canary-release')]);
+  const { sent, model } = ollamaService(
+    200,
+    ollamaReply(JSON.stringify({ items: [two, one] })),
+  );
+  const result = await explain(model, question, never);
+  assert.deepEqual(
+    result.items?.map(({ rule }) => rule),
+    ['R5', 'R1'],
+  );
+  assert.deepEqual(result.usage, { input: 520, output: 64 });
+
+  assert.equal(sent.length, 1);
+  const { url, init } = sent[0] as Sent;
+  assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+  assert.equal(init.redirect, 'error');
+  const text = String(init.body);
+  const body = JSON.parse(text);
+  assert.equal(body.model, 'qwen2.5:1.5b');
+  assert.equal(body.stream, false);
+  assert.deepEqual(body.options, { temperature: 0 });
+  assert.deepEqual(body.messages, [
+    { role: 'system', content: body.messages[0].content },
+    { role: 'user', content: question.input },
+  ]);
+  assert.match(body.messages[0].content, /^You rank approved next checks/);
+  assert.equal(body.format.type, 'object');
+  assert.doesNotMatch(text, /canary|orders|row-/);
+  assert.ok(Buffer.byteLength(text) <= 8192);
+});
+
+for (const [name, status, body, reason] of [
+  ['a server error', 500, 'canary-body', 'service_error'],
+  ['a page instead of JSON', 200, '<html>', 'service_error'],
+  [
+    'an answer cut short',
+    200,
+    ollamaReply('{"items":[', 'length'),
+    'incomplete',
+  ],
+  ['an unfinished reply', 200, ollamaReply('', 'stop', false), 'incomplete'],
+] as const) {
+  test(`ollama ${name} ends as ${reason} after one request`, async () => {
+    const { sent, model } = ollamaService(status, body);
+    const result = await explain(model, ask([R1()]), never);
+    assert.equal(result.reason, reason);
+    assert.equal(sent.length, 1);
+  });
+}
+
+test('ollama deadline cancels the request itself', async () => {
+  let cancelled = false;
+  const model = ollama('http://127.0.0.1:11434', 'qwen2.5:1.5b', (_, init) => {
+    return new Promise((_, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        cancelled = true;
+        reject(init.signal?.reason);
+      });
+    });
+  });
+  const alive = setTimeout(() => {}, 5000);
+  const result = await explain(model, ask([R1()]), AbortSignal.timeout(30));
+  clearTimeout(alive);
+  assert.deepEqual([result.reason, cancelled], ['timeout', true]);
 });

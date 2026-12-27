@@ -10,7 +10,13 @@ test('reads the port and database URL', () => {
     port: 8080,
     databaseUrl: DATABASE_URL,
     detection: true,
-    model: { mode: 'off', apiKey: '', perDay: 20 },
+    model: {
+      mode: 'off',
+      apiKey: '',
+      perDay: 20,
+      ollamaUrl: '',
+      ollamaModel: 'qwen2.5:1.5b',
+    },
     notifyUrl: '',
     heartbeatUrl: '',
     telegram: null,
@@ -51,6 +57,58 @@ test('a malformed key is refused without printing it', () => {
     (error: Error) =>
       /ANTHROPIC_API_KEY/.test(error.message) && !/s3cret/.test(error.message),
   );
+});
+
+test('ollama stays off without an address and uses the default 1.5B model', () => {
+  const model = (env: NodeJS.ProcessEnv) =>
+    loadConfig({ DATABASE_URL, ...env }).model;
+  assert.equal(createModel(model({ MODEL_MODE: 'ollama' })), null);
+  assert.equal(
+    createModel(model({ MODEL_MODE: 'ollama', OLLAMA_URL: '' })),
+    null,
+  );
+  // An address alone does not switch it on.
+  assert.equal(
+    createModel(model({ OLLAMA_URL: 'http://127.0.0.1:11434' })),
+    null,
+  );
+  assert.equal(
+    createModel(
+      model({ MODEL_MODE: 'ollama', OLLAMA_URL: 'http://127.0.0.1:11434' }),
+    )?.name,
+    'qwen2.5:1.5b',
+  );
+  assert.equal(
+    createModel(
+      model({
+        MODEL_MODE: 'ollama',
+        OLLAMA_URL: 'http://127.0.0.1:11434',
+        OLLAMA_MODEL: 'llama3.2:1b',
+      }),
+    )?.name,
+    'llama3.2:1b',
+  );
+});
+
+test('malformed ollama settings are refused without printing them', () => {
+  for (const wrong of [
+    's3cret-canary',
+    'ftp://s3cret.test:11434',
+    'http://s3cret@127.0.0.1:11434',
+  ]) {
+    assert.throws(
+      () => loadConfig({ DATABASE_URL, OLLAMA_URL: wrong }),
+      (error: Error) =>
+        /OLLAMA_URL/.test(error.message) && !/s3cret/.test(error.message),
+    );
+  }
+  for (const wrong of ['s3cret canary', 's3cret\ncanary']) {
+    assert.throws(
+      () => loadConfig({ DATABASE_URL, OLLAMA_MODEL: wrong }),
+      (error: Error) =>
+        /OLLAMA_MODEL/.test(error.message) && !/s3cret/.test(error.message),
+    );
+  }
 });
 
 test('detection is on unless it is switched off', () => {

@@ -185,7 +185,9 @@ export function Sources({
                   text.state,
                   model.name || model.mode === 'off'
                     ? say(text.modes, model.mode)
-                    : text.noKey,
+                    : model.mode === 'ollama'
+                      ? text.noOllamaUrl
+                      : text.noKey,
                 ],
                 [
                   text.today,

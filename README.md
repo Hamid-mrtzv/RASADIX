@@ -325,15 +325,18 @@ Off unless you switch it on in `.env`, followed by `docker compose up -d`:
 
 | Setting | Meaning |
 |---|---|
-| `MODEL_MODE` | `off`, `fake` (a test answer without a network) or `claude` |
+| `MODEL_MODE` | `off`, `fake` (a test answer without a network), `claude` or `ollama` |
 | `ANTHROPIC_API_KEY` | Needed by `claude`. While it is empty, the model stays off |
+| `OLLAMA_URL` | Needed by `ollama`. While it is empty, the model stays off. In Docker, `http://host.docker.internal:11434` reaches Ollama on the host |
+| `OLLAMA_MODEL` | Model name for `ollama`, `qwen2.5:1.5b` by default |
 | `MODEL_CALLS_PER_DAY` | 20 by default, from midnight UTC. Failed calls count too |
 
 For a new problem, or one that got worse, the app sends one request. It holds the rule codes,
 temporary evidence IDs, one rounded number per rule and the allowed checks: no service names,
-releases, paths, comments or secrets. The address is fixed in
+releases, paths, comments or secrets. For `claude`, the address is fixed in
 [model.ts](src/explanation/model.ts), and the model is Claude Opus 5.6, which needs 30 days
-of data retention at Anthropic.
+of data retention at Anthropic. For `ollama`, the request goes to `OLLAMA_URL/api/chat` on your
+own host with the same JSON schema, so nothing leaves the server.
 
 The answer may only order the rules and pick one allowed check for each. Every word and number
 on the page comes from the server. An answer that is late (10 seconds), malformed, about other

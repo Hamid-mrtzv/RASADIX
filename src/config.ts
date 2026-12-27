@@ -5,8 +5,14 @@ export interface Config {
   databaseUrl: string;
   /** Off stops the scans. Events are still received and stored. */
   detection: boolean;
-  /** Off by default. Without a key, claude stays off too. */
-  model: { mode: 'off' | 'fake' | 'claude'; apiKey: string; perDay: number };
+  /** Off by default. Without a key (claude) or address (ollama), it stays off too. */
+  model: {
+    mode: 'off' | 'fake' | 'claude' | 'ollama';
+    apiKey: string;
+    perDay: number;
+    ollamaUrl?: string;
+    ollamaModel?: string;
+  };
   /** Where new incidents are announced. Empty means off. May hold a secret. */
   notifyUrl: string;
   /** Asked after every complete scan. Empty means off. May hold a secret. */
@@ -44,8 +50,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
 
   const mode = env.MODEL_MODE ?? 'off';
-  if (mode !== 'off' && mode !== 'fake' && mode !== 'claude') {
-    throw new Error('MODEL_MODE must be off, fake or claude');
+  if (
+    mode !== 'off' &&
+    mode !== 'fake' &&
+    mode !== 'claude' &&
+    mode !== 'ollama'
+  ) {
+    throw new Error('MODEL_MODE must be off, fake, claude or ollama');
   }
   const perDay = Number(env.MODEL_CALLS_PER_DAY ?? 20);
   if (!Number.isInteger(perDay) || perDay < 1 || perDay > 1000) {
@@ -56,6 +67,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const apiKey = env.ANTHROPIC_API_KEY ?? '';
   if (!/^[\x21-\x7e]*$/.test(apiKey)) {
     throw new Error('ANTHROPIC_API_KEY must not contain spaces or line breaks');
+  }
+  const ollamaModel = env.OLLAMA_MODEL || 'qwen2.5:1.5b';
+  if (!/^[\w.:/@-]+$/.test(ollamaModel)) {
+    throw new Error(
+      'OLLAMA_MODEL must be a model name without spaces or line breaks',
+    );
   }
 
   const address = (name: string) => {
@@ -76,6 +93,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   };
   const notifyUrl = address('NOTIFY_URL');
   const heartbeatUrl = address('HEARTBEAT_URL');
+  const ollamaUrl = address('OLLAMA_URL');
 
   const token = env.TELEGRAM_BOT_TOKEN ?? '';
   const chat = env.TELEGRAM_CHAT_ID ?? '';
@@ -107,7 +125,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port,
     databaseUrl,
     detection: detection === 'on',
-    model: { mode, apiKey, perDay },
+    model: { mode, apiKey, perDay, ollamaUrl, ollamaModel },
     notifyUrl,
     heartbeatUrl,
     telegram: token ? { token, chat } : null,
