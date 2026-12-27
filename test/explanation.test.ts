@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Facts, Rule } from '../src/detection/evaluate.js';
 import {
   buildQuestion,
@@ -479,6 +480,19 @@ test('ollama sends one structured request with only prompt, schema and facts', a
   assert.equal(body.format.type, 'object');
   assert.doesNotMatch(text, /canary|orders|row-/);
   assert.ok(Buffer.byteLength(text) <= 8192);
+});
+
+test('ollama may only answer about the rules it was asked about', async () => {
+  const { sent, model } = ollamaService(200, ollamaReply('{"items":[]}'));
+  await explain(model, ask([R1(), R5('rel-v2')]), never);
+  const { format } = JSON.parse(String(sent[0]?.init.body));
+  const accepts = new Ajv2020({ allowUnionTypes: true }).compile(format);
+  assert.equal(accepts({ items: [two, one] }), true);
+  // What small models did with the schema of all rules: leave one out, or add one.
+  assert.equal(accepts({ items: [one] }), false);
+  assert.equal(accepts({ items: [one, two, one] }), false);
+  const other = { rule: 'R3', check: checks.R3[0], evidence: ['E1'] };
+  assert.equal(accepts({ items: [one, other] }), false);
 });
 
 for (const [name, status, body, reason] of [
