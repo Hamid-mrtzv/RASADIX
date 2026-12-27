@@ -425,6 +425,61 @@ test('AT51 an old Swarm task that still serves counts during an update', () => {
   assert.equal(web?.state.running, 1);
 });
 
+test('AT57 Swarm stopping an unhealthy task is no wish to have it off', () => {
+  // What Docker 29 reported, on a service whose health check always fails.
+  const life: [string, Record<string, string>?][] = [
+    ['start'],
+    ['health_status: unhealthy'],
+    ['kill', { signal: '2' }],
+    ['kill', { signal: '9' }],
+    ['stop'],
+    ['die', { exitCode: '137' }],
+  ];
+  const stateAfter = (
+    events: typeof life,
+    ago: string,
+    Labels: Record<string, string> = {
+      'com.docker.swarm.service.name': 'web',
+      'com.docker.swarm.task.name': 'web.1.x',
+    },
+    others: Container[] = [],
+  ) => {
+    const lifecycle = new Lifecycle(memory());
+    for (const [index, [Action, attributes = {}]] of events.entries()) {
+      lifecycle.add({
+        ...{ Action, time: 100 + index, timeNano: (100 + index) * 1e9 },
+        Actor: { ID: 'id-x', Attributes: { name: 'x', ...attributes } },
+      });
+    }
+    const ended = { State: 'exited', Status: `Exited (137) ${ago} ago` };
+    const { services } = summarize(
+      [...others, container('x', { ...ended, Labels })],
+      lifecycle,
+    );
+    const { desired, running, ready, reason } = Object(services[0]?.state);
+    return [desired, running, ready, reason];
+  };
+  const waiting = [1, 0, 0, 'unhealthy'];
+  assert.deepEqual(stateAfter(life, '35 seconds'), waiting);
+  assert.deepEqual(stateAfter(life, 'About a minute'), waiting);
+  // The next one is there, but Swarm waits before it starts it.
+  const Labels = {
+    'com.docker.swarm.service.name': 'web',
+    'com.docker.swarm.task.name': 'web.1.y',
+  };
+  const next = { Labels, Created: 2, State: 'created', Status: 'Created' };
+  const created = container('y', next);
+  assert.deepEqual(stateAfter(life, '2 seconds', Labels, [created]), waiting);
+  // Swarm made no new one: somebody may have scaled the service to zero.
+  const unknown = [null, 0, 0, 'unknown'];
+  assert.deepEqual(stateAfter(life, '2 minutes'), unknown);
+  // It was well again before it was stopped.
+  const recovered = life.toSpliced(2, 0, ['health_status: healthy']);
+  assert.deepEqual(stateAfter(recovered, '5 seconds'), unknown);
+  // Without Swarm only a person stops a container that is unhealthy.
+  assert.deepEqual(stateAfter(life, '5 seconds', {}), [0, 0, 0, 'none']);
+});
+
 test('AT73 the version is that of the container started last, also when it fails', () => {
   const id = (digit: string) => `sha256:${digit.repeat(64)}`;
   const version = (...all: Partial<Container>[]) => {

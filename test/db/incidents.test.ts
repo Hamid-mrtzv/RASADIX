@@ -125,7 +125,7 @@ test('AT18 a finding opens one incident with its evidence', async () => {
   });
   assert.deepEqual(
     [finding?.incidentId, finding?.ruleVersion, finding?.checkId],
-    [id, 5, 'DB_CAPACITY'],
+    [id, 6, 'DB_CAPACITY'],
   );
 
   // The snapshot outlives the event it came from.

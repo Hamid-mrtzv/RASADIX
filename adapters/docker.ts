@@ -56,7 +56,9 @@ const SLOW = 120_000;
 /** Docker repeats its recent events at once. */
 const REPLAY = 1000;
 const HALF_HOUR = 1800;
-const ACTIONS = ['start', 'kill', 'stop', 'oom', 'die', 'destroy'];
+const ACTIONS = [
+  ...['start', 'health_status', 'kill', 'stop', 'oom', 'die', 'destroy'],
+];
 
 interface Identity {
   /** What names the service. Two different lists are two services. */
@@ -147,7 +149,12 @@ function judge(
 
   const end = lifecycle.endOf(Id);
   // Swarm also stops the old version when the new one cannot start.
-  const off = swarm ? UNKNOWN : OFF;
+  let off = swarm ? UNKNOWN : OFF;
+  // It replaces what is unhealthy, and that may take a while. When nothing new comes
+  // within two minutes, somebody may have scaled the service to zero.
+  if (swarm && end?.unhealthy && /second|About a minute/.test(Status)) {
+    off = { ...DOWN, reason: 'unhealthy' };
+  }
   if (end?.exitCode !== Number(code)) return code === '0' ? OFF : UNKNOWN;
   if (end.planned) return off;
   if (code === '0') return OFF;
@@ -219,15 +226,17 @@ export function summarize(
     }
     const state = judge(container, swarm, lifecycle);
     service.all.push({ container, ready: state.ready });
-    const other = service.current.get(instance);
-    // An update may start the new container while the old one still serves.
-    if (
-      !other ||
-      state.ready > other.state.ready ||
-      (state.ready === other.state.ready && Created >= other.container.Created)
-    ) {
-      service.current.set(instance, { container, state });
-    }
+    const mine = { container, state };
+    const other = service.current.get(instance) ?? mine;
+    const [old, latest] =
+      Created >= other.container.Created ? [other, mine] : [mine, other];
+    // An update may start the new container while the old one still serves. And one
+    // that waits for its start does not hide that the last one was unhealthy.
+    const oldCounts =
+      old.state.ready > latest.state.ready ||
+      (latest.container.State === 'created' &&
+        old.state.reason === 'unhealthy');
+    service.current.set(instance, oldCounts ? old : latest);
   }
 
   const plain = Map.groupBy(services.values(), ({ parts }) => parts.join('-'));

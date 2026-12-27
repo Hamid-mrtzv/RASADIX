@@ -78,7 +78,27 @@ test('AT52 sends one sample a minute, also after a restart', async () => {
   assert.equal(received.length, 2);
 });
 
+test('AT62 a start in the middle of a minute is not a sample of its own', async () => {
+  // Everything started at once, and the app answers after 80 seconds. With a sample at
+  // 10:44:55 they would hold three, as if it had been down for three minutes.
+  now = Date.parse('2026-12-01T10:44:55Z');
+  const ready = now + 80_000;
+  const seen: boolean[] = [];
+  const collector = start(undefined, {
+    samples: async () => {
+      seen.push(now >= ready);
+      return [];
+    },
+  });
+  for (let second = 0; second < 130; second++) {
+    await collector.run();
+    now += 1000;
+  }
+  assert.deepEqual(seen, [false, false, true]);
+});
+
 test('AT50 a failed reading sends nothing, and is tried again', async () => {
+  now -= 10_000;
   const good = read;
   read = async () => {
     throw new Error('Docker returned no list');
