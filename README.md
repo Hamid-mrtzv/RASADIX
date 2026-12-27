@@ -69,7 +69,7 @@ reports every exit, and the free space of the partition Docker uses.
 |---|---|
 | Stopped on purpose, or crashed | Docker reports a signal before a stop, and none before a crash |
 | Killed for lack of memory | Docker reports it before the end |
-| Running but failing its health check | The state Docker shows |
+| Running but failing its health check | The state Docker shows. Swarm replaces such an instance, and Docker reports the failed check before that |
 | Not known | It ended while nobody watched, Swarm replaced it, or the collector was away for longer than Docker remembers |
 
 R3, R4 and R6 to R10 [report problems](#detection), and `/status` shows every service. A service
@@ -161,7 +161,8 @@ a request, shows whether the address behind the domain is open.
   the collector first ran. The service is reported then, the domain is not. When a file of Traefik names the
   domain, as in Dokploy, its finding is on the proxy until the service has been seen once.
 - **A changing cause on Swarm.** Swarm replaces an instance that fails, so the cause of one failure may change from
-  minute to minute between "off", "not ready" and "unknown".
+  minute to minute between "off", "not ready" and "unknown". A failed health check stays "not ready", unless Swarm
+  makes no new instance within two minutes.
 - **Other networks.** The address of a service that shares no network with the collector is unknown.
 
 Traefik's folder of settings is never mounted, because certificates and their keys are in it
@@ -280,7 +281,8 @@ you close it, the same certificate stays quiet there, and a backup until the nex
 R6 to R9 read what the collector saw once a minute, in its first 30 seconds: one that starts later
 waits for the next minute. Three minutes are three samples in a row, so R6 and R9 can also report an
 outage that ended after a little more than two, or after 90 seconds when the first sample was late.
-R7 needs six samples, so that a start of less than four and a half minutes raises nothing.
+R7 needs six samples, so that a start of less than four and a half minutes raises nothing. An
+instance that Swarm replaces because its health check failed counts for R7, not for R6.
 
 After an outage the app catches up on 30 minutes at most. Data up to two minutes late
 corrects a result; the old one stays, marked as superseded. Set `DETECTION=off` in `.env`

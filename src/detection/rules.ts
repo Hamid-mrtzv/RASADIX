@@ -2,7 +2,7 @@ import type { Event, Kind } from '../events/event.js';
 
 /** Raise the version with every change here: stored findings refer to it. */
 export const THRESHOLDS = {
-  version: 5,
+  version: 6,
   usedPct: 90,
   rejected: 1,
   requests: 100,
@@ -369,6 +369,10 @@ export function stateSamples({ end, since, history }: View, count: number) {
 const STUCK = ['crash_loop', 'image_pull', 'config'];
 const FAILS_TO_START = [...STUCK, 'unschedulable'];
 
+/** Swarm replaces what fails its health check, so nothing may run for a moment. */
+const isDown = ({ data: { running, reason } }: Of<'state'>) =>
+  running === 0 && reason !== 'unhealthy';
+
 /** R6: a service that should run, and nothing of it does. */
 export function serviceDown(input: View): Signal[] {
   const { downMinutes } = input.limits;
@@ -377,7 +381,7 @@ export function serviceDown(input: View): Signal[] {
   if (
     !last ||
     gaps.length ||
-    !samples.every(({ data }) => Number(data.desired) > 0 && data.running === 0)
+    !samples.every((it) => Number(it.data.desired) > 0 && isDown(it))
   ) {
     return [];
   }
@@ -666,7 +670,7 @@ function causeOf(routes: Of<'route'>[], states: Of<'state'>[]) {
     shownByState,
   });
   if (failure === 'dns') return from('dns');
-  if (state && states.every(({ data }) => data.running === 0)) {
+  if (state && states.every(isDown)) {
     return from('off', true);
   }
   for (const { data } of states.toReversed()) {

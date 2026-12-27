@@ -493,6 +493,18 @@ test('AT57 not ready needs five minutes, or three of a crash loop', () => {
   assert.equal(judge('R7', 'orders', slow.slice(1)), 'unknown');
 });
 
+test('AT57 what Swarm replaces for its health is not ready, and neither down nor off', () => {
+  // Every sample fell between the end of one task and the start of the next.
+  const between = minutes(39, 45).map((minute) =>
+    state(minute, [1, 0, 0], 'unhealthy'),
+  );
+  assert.deepEqual(rules(between), ['R7']);
+  const routes = load('C43').events.filter(({ kind }) => kind === 'route');
+  const cause = run([...between, ...routes]).find(({ rule }) => rule === 'R9')
+    ?.facts.observed.cause;
+  assert.equal(cause, 'not_ready');
+});
+
 test('AT69 a service that is down is told with the sign the platform gave', () => {
   const [r6] = run(load('C65').events);
   assert.deepEqual(r6?.facts.observed, {

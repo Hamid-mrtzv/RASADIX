@@ -16,7 +16,9 @@ interface Run {
   /** The last signal someone sent that a program can handle or ignore. */
   signal?: { at: number; reload: boolean };
   oomAt?: number;
-  end?: { exitCode: number; planned: boolean | null };
+  /** What its health check said last. */
+  unhealthy?: boolean;
+  end?: { exitCode: number; planned: boolean | null; unhealthy?: boolean };
 }
 
 export interface Exit {
@@ -82,6 +84,7 @@ export class Lifecycle {
     if (!this.memory.last) return;
     for (const run of Object.values(this.memory.runs)) {
       run.known = false;
+      delete run.unhealthy;
       delete run.end;
     }
   }
@@ -107,6 +110,9 @@ export class Lifecycle {
     }
     run.at = nano;
     if (Action === 'oom') run.oomAt = nano;
+    if (Action.startsWith('health_status: ')) {
+      run.unhealthy = Action === 'health_status: unhealthy';
+    }
     if (Action === 'stop') {
       run.asked = true;
       // Some versions of Docker report the stop after the end.
@@ -133,7 +139,7 @@ export class Lifecycle {
       run.oomAt !== undefined &&
       nano - run.oomAt < SOON;
     const planned = oom ? false : isPlanned(run, nano);
-    run.end = { exitCode, planned };
+    run.end = { exitCode, planned, unhealthy: run.unhealthy === true };
     memory.exits.push({
       container: ID,
       name: Attributes.name ?? '',
