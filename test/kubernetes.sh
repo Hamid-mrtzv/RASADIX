@@ -251,9 +251,20 @@ sleep 5
 until_true 60 "the collector is back" $own wait --for=condition=Available deployment/collector --timeout=5s
 $own exec deployment/collector -c collector -- sh -c 'cat /state/token' >"$work/token"
 [ -s "$work/token" ] || fail "the collector has no token"
-case $($own logs deployment/collector -c collector; $own logs deployment/collector -c collector --previous) in
-  *refused*) fail "the server refused an event of the collector" ;;
+# The same pod kept its memory, so it repeats nothing.
+case $($own logs deployment/collector -c collector) in
+  *refused*) fail "the server refused an event after the restart" ;;
 esac
+# The log before that begins with the pod of the rollout, which started without a memory. It may
+# repeat the minute in which it was made (docs/kubernetes.md), but only what the server has.
+made=$($own get pod -l app.kubernetes.io/component=collector -o jsonpath='{.items[0].metadata.creationTimestamp}')
+$own logs deployment/collector -c collector --previous >"$work/previous"
+grep refused "$work/previous" >"$work/refused" || true
+while read -r line; do
+  id=$(echo "$line" | sed -n 's/^The server refused [a-z]* \([a-z]*-[0-9a-f]*\): 409$/\1/p')
+  [ "$(sql "SELECT count(*) FROM event WHERE external_id = '$id' AND at = date_trunc('minute', timestamptz '$made')" </dev/null)" = 1 ] ||
+    fail "an event of the collector was lost: $line"
+done <"$work/refused"
 kubectl delete clusterrolebinding rasadix-collector >/dev/null
 sleep 5
 last=$(sql "SELECT max(at) FROM event WHERE kind = 'state'")
